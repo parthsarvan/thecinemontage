@@ -38,12 +38,21 @@ export default function RootLayout({
                   theCineMontage
                 </span>
                 <span className="text-zinc-600">•</span>
-                <span className="text-xs sm:text-sm">
-                  100% Ad-Free Cinema Reviews
+                <span className="text-xs sm:text-sm text-zinc-400">
+                  Created by{" "}
+                  <Link
+                    href="/founder"
+                    className="font-semibold text-zinc-200 hover:text-yellow-400 transition"
+                  >
+                    Parth Sarvan
+                  </Link>
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-400">
+                <Link href="/founder" className="hover:text-white transition">
+                  The Founder
+                </Link>
                 <Link href="/explore" className="hover:text-white transition">
                   Explore
                 </Link>
