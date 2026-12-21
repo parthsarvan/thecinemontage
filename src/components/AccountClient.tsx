@@ -1,0 +1,620 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  User as UserIcon,
+  Shield,
+  AlertTriangle,
+  Trash2,
+  CheckCircle2,
+  Loader2,
+  ExternalLink,
+  Lock,
+  Calendar,
+  Mail,
+  Bookmark,
+  KeyRound,
+  X,
+} from "lucide-react";
+import { useAuth } from "./AuthProvider";
+import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
+import type { PublicTitleDTO } from "@/lib/serializers";
+
+interface AccountReview {
+  id: string;
+  score: number;
+  comment: string | null;
+  updatedAt: string;
+  title: {
+    id: string;
+    slug: string;
+    title: string;
+    type: MediaType;
+    posterUrl: string;
+    releaseYear: number;
+  };
+}
+
+interface AccountDetails {
+  userId: string;
+  email: string;
+  name: string;
+  role: "MEMBER" | "ADMIN";
+  createdAt: string;
+  reviewCount: number;
+  reviews: AccountReview[];
+}
+
+export function AccountClient() {
+  const router = useRouter();
+  const { user, loading: authLoading, refreshUser, openAuthModal } = useAuth();
+  const [account, setAccount] = useState<AccountDetails | null>(null);
+  const [loadingAccount, setLoadingAccount] = useState(true);
+
+  const [displayName, setDisplayName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [nameFeedback, setNameFeedback] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  const [watchlist, setWatchlist] = useState<PublicTitleDTO[]>([]);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [savingPass, setSavingPass] = useState(false);
+  const [passFeedback, setPassFeedback] = useState<string | null>(null);
+  const [passError, setPassError] = useState<string | null>(null);
+
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletedSuccess, setDeletedSuccess] = useState(false);
+
+  const loadAccount = useCallback(async () => {
+    setLoadingAccount(true);
+    try {
+      const [accRes, wlRes] = await Promise.all([
+        fetch("/api/account", { cache: "no-store" }),
+        fetch("/api/watchlist", { cache: "no-store" }),
+      ]);
+      if (!accRes.ok) {
+        setAccount(null);
+        return;
+      }
+      const data = await accRes.json();
+      setAccount(data.account);
+      setDisplayName(data.account.name);
+
+      if (wlRes.ok) {
+        const wlData = await wlRes.json();
+        setWatchlist(wlData.titles ?? []);
+      }
+    } finally {
+      setLoadingAccount(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      loadAccount();
+    } else if (!authLoading) {
+      setAccount(null);
+      setLoadingAccount(false);
+    }
+  }, [user, authLoading, loadAccount]);
+
+  const handleUpdateName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingName(true);
+    setNameError(null);
+    setNameFeedback(null);
+    try {
+      const res = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: displayName }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNameError(data.error || "Could not update name.");
+        return;
+      }
+      setAccount((prev) => (prev ? { ...prev, name: data.user.name } : prev));
+      await refreshUser();
+      setNameFeedback("Display name updated.");
+    } catch {
+      setNameError("Network error while updating profile.");
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const handleRemoveFromWatchlist = async (titleId: string) => {
+    const res = await fetch(
+      `/api/watchlist?titleId=${encodeURIComponent(titleId)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      setWatchlist((prev) => prev.filter((t) => t.id !== titleId));
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPass(true);
+    setPassError(null);
+    setPassFeedback(null);
+    try {
+      const res = await fetch("/api/account/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPassError(data.error || "Could not update password.");
+        return;
+      }
+      setPassFeedback("Password updated successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+    } catch {
+      setPassError("Network error while updating password.");
+    } finally {
+      setSavingPass(false);
+    }
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          password: deletePassword,
+          confirmation: deleteConfirm,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteError(data.error || "Could not delete account.");
+        return;
+      }
+      setDeletedSuccess(true);
+      await refreshUser();
+      setTimeout(() => {
+        router.push("/");
+      }, 2200);
+    } catch {
+      setDeleteError("Network error while deleting account.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (deletedSuccess) {
+    return (
+      <div className="mx-auto max-w-md px-4 pt-28 pb-20 text-center space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+          <CheckCircle2 className="h-7 w-7" />
+        </div>
+        <h1 className="text-2xl font-black text-white">Account Deleted</h1>
+        <p className="text-sm text-zinc-400">
+          Your theCineMontage account and all of your Room reviews have been
+          permanently removed. Redirecting you home…
+        </p>
+      </div>
+    );
+  }
+
+  if (authLoading || loadingAccount) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center pt-20">
+        <Loader2 className="h-7 w-7 animate-spin text-yellow-400" />
+      </div>
+    );
+  }
+
+  if (!user || !account) {
+    return (
+      <div className="mx-auto max-w-md px-4 pt-28 pb-20 text-center space-y-5">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/5 text-yellow-400">
+          <Lock className="h-7 w-7" />
+        </div>
+        <h1 className="text-2xl sm:text-3xl font-black text-white">
+          Your theCineMontage Account
+        </h1>
+        <p className="text-sm text-zinc-400">
+          Sign in to manage your profile, view your Room reviews, or permanently
+          delete your account. Don&apos;t have an account yet? Create one for
+          free.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => openAuthModal("register")}
+            className="flex-1 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
+          >
+            Create Account
+          </button>
+          <button
+            type="button"
+            onClick={() => openAuthModal("login")}
+            className="flex-1 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10 transition cursor-pointer"
+          >
+            Sign In
+          </button>
+        </div>
+        <p className="text-xs text-zinc-500 pt-2">
+          Questions about your data? Read our{" "}
+          <Link href="/privacy" className="text-yellow-400 hover:underline">
+            Privacy Policy
+          </Link>
+          .
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pt-24 pb-20 space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-6">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-yellow-400">
+            <UserIcon className="h-3.5 w-3.5" />
+            Account &amp; Privacy
+          </span>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-black tracking-tight text-white">
+            Account Settings
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            Manage your profile, Room reviews, and data preferences.
+          </p>
+        </div>
+        <Link
+          href="/privacy"
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition"
+        >
+          <Shield className="h-3.5 w-3.5 text-yellow-400" />
+          Privacy Policy
+        </Link>
+      </div>
+
+      {/* Profile Summary + Edit Name */}
+      <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-600 text-base font-black text-black uppercase">
+              {account.name.slice(0, 2)}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-extrabold text-white truncate">
+                  {account.name}
+                </h2>
+                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-300">
+                  {account.role === "ADMIN" ? "Founder Admin" : "Room Member"}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+                <span className="inline-flex items-center gap-1 break-all">
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
+                  {account.email}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 shrink-0" />
+                  Joined{" "}
+                  {new Date(account.createdAt).toLocaleDateString("en-US", {
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleUpdateName}
+          className="pt-4 border-t border-white/10 flex flex-col sm:flex-row gap-3 sm:items-end"
+        >
+          <div className="flex-1">
+            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+              Display Name
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={60}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white focus:border-yellow-400 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingName}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-black hover:bg-yellow-400 disabled:opacity-60 transition cursor-pointer"
+          >
+            {savingName && <Loader2 className="h-4 w-4 animate-spin" />}
+            Save Name
+          </button>
+        </form>
+
+        {nameError && (
+          <p className="text-xs text-rose-400">{nameError}</p>
+        )}
+        {nameFeedback && (
+          <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {nameFeedback}
+          </p>
+        )}
+      </section>
+
+      {/* My Watchlist */}
+      <section
+        id="watchlist"
+        className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+            <Bookmark className="h-4 w-4 text-yellow-400" />
+            My Watchlist ({watchlist.length})
+          </h2>
+          <Link
+            href="/explore"
+            className="text-xs font-semibold text-yellow-400 hover:underline"
+          >
+            Browse Catalog →
+          </Link>
+        </div>
+
+        {watchlist.length === 0 ? (
+          <p className="text-sm text-zinc-400">
+            Your watchlist is empty. Tap <strong>Add to Watchlist</strong> on any
+            movie or TV series page to save it here.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {watchlist.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#08090d] p-3"
+              >
+                <Link href={`/title/${item.slug}`} className="shrink-0">
+                  <img
+                    src={item.posterUrl}
+                    alt={item.title}
+                    className="h-16 w-11 rounded-lg object-cover border border-white/10"
+                  />
+                </Link>
+                <Link
+                  href={`/title/${item.slug}`}
+                  className="min-w-0 flex-1 group"
+                >
+                  <p className="text-sm font-bold text-white truncate group-hover:text-yellow-300 transition">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] text-zinc-400">
+                    {item.type === "TV_SERIES" ? "TV Series" : "Movie"} •{" "}
+                    {item.releaseYear}
+                  </p>
+                  <span
+                    className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${item.foundersCutVerdict.badgeClass}`}
+                  >
+                    {formatScore(item.foundersCutScore)} / 5 •{" "}
+                    {item.foundersCutVerdict.shortTag}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveFromWatchlist(item.id)}
+                  className="rounded-lg border border-white/10 p-1.5 text-zinc-400 hover:border-rose-500/40 hover:text-rose-400 transition cursor-pointer shrink-0"
+                  title="Remove from watchlist"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Change Password */}
+      <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-4">
+        <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-yellow-400" />
+          Change Password
+        </h2>
+        <form onSubmit={handleChangePassword} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Current Password
+              </label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                New Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {passError && <p className="text-xs text-rose-400">{passError}</p>}
+          {passFeedback && (
+            <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {passFeedback}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={savingPass}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/15 disabled:opacity-60 transition cursor-pointer"
+          >
+            {savingPass && <Loader2 className="h-4 w-4 animate-spin" />}
+            Update Password
+          </button>
+        </form>
+      </section>
+
+      {/* My Reviews in The Room */}
+      <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-white">
+            Your Reviews in The Room ({account.reviewCount})
+          </h2>
+        </div>
+
+        {account.reviews.length === 0 ? (
+          <p className="text-sm text-zinc-400">
+            You haven&apos;t posted any reviews yet.{" "}
+            <Link href="/explore" className="text-yellow-400 hover:underline">
+              Browse titles
+            </Link>{" "}
+            to rate your first Movie or TV Series.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {account.reviews.map((rev) => {
+              const v = getVerdict(rev.score, rev.title.type);
+              return (
+                <Link
+                  key={rev.id}
+                  href={`/title/${rev.title.slug}`}
+                  className="flex items-start gap-3.5 rounded-xl border border-white/10 bg-[#08090d] p-3.5 hover:border-yellow-400/40 transition"
+                >
+                  <img
+                    src={rev.title.posterUrl}
+                    alt={rev.title.title}
+                    className="h-16 w-11 rounded-lg object-cover border border-white/10 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-white truncate">
+                        {rev.title.title} ({rev.title.releaseYear})
+                      </h3>
+                      <span
+                        className={`shrink-0 rounded-md border px-2 py-0.5 text-xs font-black tabular-nums ${v.badgeClass}`}
+                      >
+                        {formatScore(rev.score)} / 5
+                      </span>
+                    </div>
+                    <p className={`text-[11px] font-semibold mt-0.5 ${v.accentText}`}>
+                      {v.message}
+                    </p>
+                    {rev.comment && (
+                      <p className="text-xs text-zinc-400 mt-1 line-clamp-2">
+                        {rev.comment}
+                      </p>
+                    )}
+                  </div>
+                  <ExternalLink className="h-4 w-4 text-zinc-500 shrink-0 mt-0.5" />
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Danger Zone: Permanent Account Deletion (App Store 5.1.1(v) Compliant) */}
+      <section
+        id="delete-account"
+        className="rounded-2xl border border-rose-500/35 bg-rose-950/15 p-5 sm:p-6 space-y-5"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-rose-200">
+              Delete Account Permanently
+            </h2>
+            <p className="text-xs sm:text-sm text-rose-200/75 mt-1 leading-relaxed">
+              Deleting your account permanently removes your profile, sign-in
+              credentials, and all {account.reviewCount} of your reviews from{" "}
+              <strong>The Room</strong>. This action cannot be undone.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleDeleteAccount} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-rose-200 mb-1.5">
+                Current Password *
+              </label>
+              <input
+                type="password"
+                required
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full rounded-xl border border-rose-500/30 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-rose-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-rose-200 mb-1.5">
+                Type <span className="font-black text-white">DELETE</span> to
+                confirm *
+              </label>
+              <input
+                type="text"
+                required
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                placeholder="DELETE"
+                className="w-full rounded-xl border border-rose-500/30 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-rose-400 focus:outline-none uppercase"
+              />
+            </div>
+          </div>
+
+          {deleteError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
+              {deleteError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={deleting || deleteConfirm.trim().toUpperCase() !== "DELETE"}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-50 transition cursor-pointer w-full sm:w-auto"
+          >
+            {deleting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+            Permanently Delete My Account
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

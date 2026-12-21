@@ -1,0 +1,185 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
+import { toAdminTitle } from "@/lib/serializers";
+import {
+  computeFoundersCutFromPlatforms,
+  snapToSteppedScale,
+} from "@/lib/scoring";
+import { slugifyTitle } from "@/lib/slug";
+
+function parseOptionalFloat(value: unknown, max: number): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  if (Number.isNaN(n)) return null;
+  return Math.max(0, Math.min(max, n));
+}
+
+function parseOptionalBigInt(value: unknown): bigint | null {
+  if (value === null || value === undefined || value === "") return null;
+  const cleaned = String(value).replace(/[$,\s]/g, "");
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  if (Number.isNaN(n) || n <= 0) return null;
+  return BigInt(Math.round(n));
+}
+
+function parseOptionalDate(value: unknown): Date | null {
+  if (!value || typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const d = new Date(`${trimmed}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+  }
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
+  const titles = await prisma.title.findMany({
+    orderBy: { createdAt: "desc" },
+  });
+
+  return NextResponse.json({
+    titles: titles.map(toAdminTitle),
+  });
+}
+
+export async function POST(request: Request) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const titleName = String(body.title ?? "").trim();
+    const type = body.type === "TV_SERIES" ? "TV_SERIES" : "MOVIE";
+    const releaseYear = Number(body.releaseYear) || new Date().getFullYear();
+    const releaseDate = parseOptionalDate(body.releaseDate);
+    const runtime = body.runtime ? String(body.runtime).trim() : null;
+    const status = body.status ? String(body.status).trim() : null;
+    const language = String(body.language ?? "English").trim() || "English";
+    const budget = parseOptionalBigInt(body.budget);
+    const revenue = parseOptionalBigInt(body.revenue);
+    const genres = parseStringArray(body.genres);
+    const castMembers = parseStringArray(body.castMembers);
+    const castDetails = Array.isArray(body.castDetails)
+      ? body.castDetails
+      : undefined;
+    const intro = String(body.intro ?? "").trim();
+    const posterUrl = String(body.posterUrl ?? "").trim();
+    const backdropUrl = body.backdropUrl ? String(body.backdropUrl).trim() : null;
+    const isFeatured = Boolean(body.isFeatured);
+    const isPersonalReview = Boolean(body.isPersonalReview);
+    const tmdbId =
+      body.tmdbId !== null && body.tmdbId !== undefined && body.tmdbId !== ""
+        ? Number(body.tmdbId)
+        : null;
+    const imdbId = body.imdbId ? String(body.imdbId).trim() : null;
+    const foundersCutReview = body.foundersCutReview
+      ? String(body.foundersCutReview).trim()
+      : null;
+
+    if (!titleName || !intro || !posterUrl) {
+      return NextResponse.json(
+        { error: "Title, short intro, and poster are required." },
+        { status: 400 }
+      );
+    }
+
+    const platformInputs = {
+      imdbScore: parseOptionalFloat(body.imdbScore, 10),
+      rottenTomatoesScore: parseOptionalFloat(body.rottenTomatoesScore, 100),
+      toiScore: parseOptionalFloat(body.toiScore, 5),
+      letterboxdScore: parseOptionalFloat(body.letterboxdScore, 5),
+      justWatchScore: parseOptionalFloat(body.justWatchScore, 100),
+      traktScore: parseOptionalFloat(body.traktScore, 100),
+      bollywoodHungamaScore: parseOptionalFloat(body.bollywoodHungamaScore, 5),
+      moctaleScore: parseOptionalFloat(body.moctaleScore, 100),
+    };
+
+    let foundersCutScore: number;
+    if (
+      body.foundersCutScore !== null &&
+      body.foundersCutScore !== undefined &&
+      body.foundersCutScore !== ""
+    ) {
+      foundersCutScore = snapToSteppedScale(Number(body.foundersCutScore));
+    } else {
+      const generated = computeFoundersCutFromPlatforms(platformInputs);
+      if (!generated) {
+        return NextResponse.json(
+          {
+            error:
+              "Enter at least one platform score and generate, or pick a Founder's Cut score directly.",
+          },
+          { status: 400 }
+        );
+      }
+      foundersCutScore = generated.snappedScore;
+    }
+
+    // Ensure unique slug
+    const baseSlug = slugifyTitle(titleName, releaseYear);
+    let slug = baseSlug;
+    let suffix = 2;
+    while (await prisma.title.findUnique({ where: { slug } })) {
+      slug = `${baseSlug}-${suffix}`;
+      suffix += 1;
+    }
+
+    const created = await prisma.title.create({
+      data: {
+        slug,
+        tmdbId: tmdbId && !Number.isNaN(tmdbId) ? tmdbId : null,
+        imdbId,
+        title: titleName,
+        type,
+        releaseYear,
+        releaseDate,
+        runtime,
+        status,
+        language,
+        budget,
+        revenue,
+        genres,
+        castMembers,
+        castDetails,
+        intro,
+        posterUrl,
+        backdropUrl,
+        isFeatured,
+        foundersCutScore,
+        foundersCutReview,
+        isPersonalReview,
+        ...platformInputs,
+      },
+    });
+
+    return NextResponse.json({ title: toAdminTitle(created) }, { status: 201 });
+  } catch (error) {
+    console.error("POST /api/admin/titles error:", error);
+    return NextResponse.json(
+      { error: "Failed to publish title." },
+      { status: 500 }
+    );
+  }
+}

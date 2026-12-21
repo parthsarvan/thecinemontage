@@ -1,0 +1,1513 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ShieldCheck,
+  Sparkles,
+  Plus,
+  Pencil,
+  Trash2,
+  ExternalLink,
+  Upload,
+  Lock,
+  CheckCircle2,
+  Loader2,
+  Calculator,
+  UserCheck,
+  RotateCcw,
+  Search,
+  DownloadCloud,
+  Wand2,
+} from "lucide-react";
+import { useAuth } from "./AuthProvider";
+import { SteppedScorePicker } from "./SteppedScorePicker";
+import type { AdminTitleDTO, CastDetailDTO } from "@/lib/serializers";
+import {
+  PLATFORM_CONFIGS,
+  computeFoundersCutFromPlatforms,
+  formatScore,
+  getVerdict,
+  type GeneratedScoreResult,
+  type MediaType,
+  type PlatformScoresInput,
+} from "@/lib/scoring";
+
+interface FormState {
+  id: string | null;
+  tmdbId: number | null;
+  imdbId: string | null;
+  title: string;
+  type: MediaType;
+  releaseYear: string;
+  releaseDate: string;
+  runtime: string;
+  status: string;
+  language: string;
+  budget: string;
+  revenue: string;
+  genres: string;
+  castMembers: string;
+  castDetails: CastDetailDTO[];
+  intro: string;
+  posterUrl: string;
+  backdropUrl: string;
+  isFeatured: boolean;
+  isPersonalReview: boolean;
+  foundersCutScore: number | null;
+  foundersCutReview: string;
+  imdbScore: string;
+  rottenTomatoesScore: string;
+  toiScore: string;
+  letterboxdScore: string;
+  justWatchScore: string;
+  traktScore: string;
+  bollywoodHungamaScore: string;
+  moctaleScore: string;
+}
+
+interface TmdbSearchHit {
+  tmdbId: number;
+  title: string;
+  type: MediaType;
+  releaseYear: number | null;
+  posterUrl: string | null;
+  overview: string;
+  voteAverage: number;
+  language: string;
+}
+
+interface BatchImportResult {
+  mode: "IMDB_OR_RT" | "TMDB_WITH_IMDB_ID_BASELINE";
+  imported: number;
+  skippedExisting: number;
+  skippedNoImdb: number;
+  skippedNoRatings: number;
+  countBoth: number;
+  countImdbOnly: number;
+  countRtOnly: number;
+  importedTitles: Array<{ title: string; year: number; score: number }>;
+}
+
+const EMPTY_FORM: FormState = {
+  id: null,
+  tmdbId: null,
+  imdbId: null,
+  title: "",
+  type: "MOVIE",
+  releaseYear: String(new Date().getFullYear()),
+  releaseDate: "",
+  runtime: "",
+  status: "Released",
+  language: "English",
+  budget: "",
+  revenue: "",
+  genres: "",
+  castMembers: "",
+  castDetails: [],
+  intro: "",
+  posterUrl: "",
+  backdropUrl: "",
+  isFeatured: false,
+  isPersonalReview: false,
+  foundersCutScore: null,
+  foundersCutReview: "",
+  imdbScore: "",
+  rottenTomatoesScore: "",
+  toiScore: "",
+  letterboxdScore: "",
+  justWatchScore: "",
+  traktScore: "",
+  bollywoodHungamaScore: "",
+  moctaleScore: "",
+};
+
+function formToPlatformInputs(form: FormState): PlatformScoresInput {
+  const toNum = (s: string) => {
+    if (!s.trim()) return null;
+    const n = Number(s);
+    return Number.isNaN(n) ? null : n;
+  };
+  return {
+    imdbScore: toNum(form.imdbScore),
+    rottenTomatoesScore: toNum(form.rottenTomatoesScore),
+    toiScore: toNum(form.toiScore),
+    letterboxdScore: toNum(form.letterboxdScore),
+    justWatchScore: toNum(form.justWatchScore),
+    traktScore: toNum(form.traktScore),
+    bollywoodHungamaScore: toNum(form.bollywoodHungamaScore),
+    moctaleScore: toNum(form.moctaleScore),
+  };
+}
+
+export function AdminStudioClient() {
+  const { user, loading: authLoading, openAuthModal } = useAuth();
+  const [titles, setTitles] = useState<AdminTitleDTO[]>([]);
+  const [loadingTitles, setLoadingTitles] = useState(true);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [generatedPreview, setGeneratedPreview] =
+    useState<GeneratedScoreResult | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadingField, setUploadingField] = useState<
+    "posterUrl" | "backdropUrl" | null
+  >(null);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [filterText, setFilterText] = useState("");
+
+  // TMDB Integration state
+  const [apiStatus, setApiStatus] = useState<{
+    tmdbConfigured: boolean;
+    omdbConfigured: boolean;
+  }>({ tmdbConfigured: false, omdbConfigured: false });
+  const [tmdbQuery, setTmdbQuery] = useState("");
+  const [tmdbResults, setTmdbResults] = useState<TmdbSearchHit[]>([]);
+  const [searchingTmdb, setSearchingTmdb] = useState(false);
+  const [autofillingId, setAutofillingId] = useState<number | null>(null);
+  const [autofillNote, setAutofillNote] = useState<string | null>(null);
+
+  // Batch 2020-2026 Importer state
+  const [batchYearStart, setBatchYearStart] = useState("2020");
+  const [batchYearEnd, setBatchYearEnd] = useState("2026");
+  const [batchType, setBatchType] = useState<MediaType>("MOVIE");
+  const [batchLang, setBatchLang] = useState("ALL");
+  const [batchLimit, setBatchLimit] = useState("20");
+  const [importingBatch, setImportingBatch] = useState(false);
+  const [batchResult, setBatchResult] = useState<BatchImportResult | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+
+  const fetchTitles = useCallback(async () => {
+    setLoadingTitles(true);
+    try {
+      const res = await fetch("/api/admin/titles", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setTitles(data.titles ?? []);
+    } finally {
+      setLoadingTitles(false);
+    }
+  }, []);
+
+  const fetchTmdbStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/tmdb/status", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setApiStatus(data);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.role === "ADMIN") {
+      fetchTitles();
+      fetchTmdbStatus();
+    } else if (!authLoading) {
+      setLoadingTitles(false);
+    }
+  }, [user, authLoading, fetchTitles, fetchTmdbStatus]);
+
+  const handleTmdbSearch = async () => {
+    const q = tmdbQuery.trim();
+    if (q.length < 2) return;
+    setSearchingTmdb(true);
+    setAutofillNote(null);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/tmdb/search?q=${encodeURIComponent(q)}&type=${form.type}`
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "TMDB search failed.");
+        return;
+      }
+      setTmdbResults(data.results ?? []);
+      if ((data.results ?? []).length === 0) {
+        setAutofillNote("No matching results found on TMDB.");
+      }
+    } catch {
+      setError("Network error contacting TMDB.");
+    } finally {
+      setSearchingTmdb(false);
+    }
+  };
+
+  const handleTmdbAutofill = async (hit: TmdbSearchHit) => {
+    setAutofillingId(hit.tmdbId);
+    setError(null);
+    setAutofillNote(null);
+    try {
+      const res = await fetch(
+        `/api/admin/tmdb/details?tmdbId=${hit.tmdbId}&type=${hit.type}`
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not load details from TMDB.");
+        return;
+      }
+
+      const d = data.details;
+      const nextForm: FormState = {
+        ...form,
+        tmdbId: d.tmdbId,
+        imdbId: d.imdbId,
+        title: d.title,
+        type: d.type,
+        releaseYear: String(d.releaseYear),
+        releaseDate: d.releaseDate ?? "",
+        runtime: d.runtime ?? "",
+        status: d.status ?? "Released",
+        language: d.language,
+        budget: d.budget !== null && d.budget !== undefined ? String(d.budget) : "",
+        revenue: d.revenue !== null && d.revenue !== undefined ? String(d.revenue) : "",
+        genres: (d.genres ?? []).join(", "),
+        castMembers: (d.castMembers ?? []).join(", "),
+        castDetails: d.castDetails ?? [],
+        intro: d.intro,
+        posterUrl: d.posterUrl ?? form.posterUrl,
+        backdropUrl: d.backdropUrl ?? "",
+        imdbScore: d.imdbScore !== null ? String(d.imdbScore) : form.imdbScore,
+        rottenTomatoesScore:
+          d.rottenTomatoesScore !== null
+            ? String(d.rottenTomatoesScore)
+            : form.rottenTomatoesScore,
+      };
+
+      const maybeComputed = computeFoundersCutFromPlatforms(
+        formToPlatformInputs(nextForm)
+      );
+      if (maybeComputed) {
+        nextForm.foundersCutScore = maybeComputed.snappedScore;
+        setGeneratedPreview(maybeComputed);
+      }
+
+      setForm(nextForm);
+      setTmdbResults([]);
+      setTmdbQuery("");
+
+      if (d.imdbScore !== null || d.rottenTomatoesScore !== null) {
+        setAutofillNote(
+          `Autofilled "${d.title}" from TMDB + OMDb (IMDb: ${d.imdbScore ?? "—"}, RT: ${d.rottenTomatoesScore ?? "—"}%). Add any other platforms and publish!`
+        );
+      } else {
+        setAutofillNote(
+          `Autofilled "${d.title}" (real HD poster, backdrop, cast & intro). Enter your platform scores and click Generate!`
+        );
+      }
+    } catch {
+      setError("Failed to autofill from TMDB.");
+    } finally {
+      setAutofillingId(null);
+    }
+  };
+
+  const handleBatchImport = async () => {
+    setImportingBatch(true);
+    setBatchError(null);
+    setBatchResult(null);
+    try {
+      const res = await fetch("/api/admin/tmdb/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          yearStart: Number(batchYearStart),
+          yearEnd: Number(batchYearEnd),
+          type: batchType,
+          languageCode: batchLang,
+          limit: Number(batchLimit),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBatchError(data.error || "Batch import failed.");
+        return;
+      }
+      setBatchResult(data);
+      await fetchTitles();
+    } catch {
+      setBatchError("Network error while running batch import.");
+    } finally {
+      setImportingBatch(false);
+    }
+  };
+
+  const handleGenerate = () => {
+    setError(null);
+    const result = computeFoundersCutFromPlatforms(formToPlatformInputs(form));
+    if (!result) {
+      setGeneratedPreview(null);
+      setError("Enter at least one platform score before clicking Generate.");
+      return;
+    }
+    setGeneratedPreview(result);
+    setForm((prev) => ({
+      ...prev,
+      isPersonalReview: false,
+      foundersCutScore: result.snappedScore,
+    }));
+  };
+
+  const handleUpload = async (
+    file: File,
+    field: "posterUrl" | "backdropUrl"
+  ) => {
+    setUploadingField(field);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Image upload failed.");
+        return;
+      }
+      setForm((prev) => ({ ...prev, [field]: data.url }));
+    } catch {
+      setError("Failed to upload image.");
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
+  const handleEdit = (item: AdminTitleDTO) => {
+    setError(null);
+    setSuccess(null);
+    setAutofillNote(null);
+    const loaded: FormState = {
+      id: item.id,
+      tmdbId: null,
+      imdbId: null,
+      title: item.title,
+      type: item.type,
+      releaseYear: String(item.releaseYear),
+      releaseDate: item.releaseDate ?? "",
+      runtime: item.runtime ?? "",
+      status: item.status ?? "",
+      language: item.language,
+      budget: item.budget !== null ? String(item.budget) : "",
+      revenue: item.revenue !== null ? String(item.revenue) : "",
+      genres: item.genres.join(", "),
+      castMembers: item.castMembers.join(", "),
+      castDetails: item.castDetails ?? [],
+      intro: item.intro,
+      posterUrl: item.posterUrl,
+      backdropUrl: item.backdropUrl ?? "",
+      isFeatured: item.isFeatured,
+      isPersonalReview: item.isPersonalReview,
+      foundersCutScore: item.foundersCutScore,
+      foundersCutReview: item.foundersCutReview ?? "",
+      imdbScore: item.imdbScore !== null ? String(item.imdbScore) : "",
+      rottenTomatoesScore:
+        item.rottenTomatoesScore !== null
+          ? String(item.rottenTomatoesScore)
+          : "",
+      toiScore: item.toiScore !== null ? String(item.toiScore) : "",
+      letterboxdScore:
+        item.letterboxdScore !== null ? String(item.letterboxdScore) : "",
+      justWatchScore:
+        item.justWatchScore !== null ? String(item.justWatchScore) : "",
+      traktScore: item.traktScore !== null ? String(item.traktScore) : "",
+      bollywoodHungamaScore:
+        item.bollywoodHungamaScore !== null
+          ? String(item.bollywoodHungamaScore)
+          : "",
+      moctaleScore: item.moctaleScore !== null ? String(item.moctaleScore) : "",
+    };
+    setForm(loaded);
+    setGeneratedPreview(
+      computeFoundersCutFromPlatforms(formToPlatformInputs(loaded))
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleReset = () => {
+    setForm(EMPTY_FORM);
+    setGeneratedPreview(null);
+    setError(null);
+    setSuccess(null);
+    setAutofillNote(null);
+    setTmdbResults([]);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+
+    if (form.foundersCutScore === null) {
+      setError(
+        "Click 'Generate Score' from the 8 platforms or switch to Personal Score before saving."
+      );
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        tmdbId: form.tmdbId,
+        imdbId: form.imdbId,
+        title: form.title,
+        type: form.type,
+        releaseYear: Number(form.releaseYear),
+        releaseDate: form.releaseDate || null,
+        runtime: form.runtime,
+        status: form.status,
+        language: form.language,
+        budget: form.budget,
+        revenue: form.revenue,
+        genres: form.genres,
+        castMembers: form.castMembers,
+        castDetails: form.castDetails,
+        intro: form.intro,
+        posterUrl: form.posterUrl,
+        backdropUrl: form.backdropUrl || null,
+        isFeatured: form.isFeatured,
+        isPersonalReview: form.isPersonalReview,
+        foundersCutScore: form.foundersCutScore,
+        foundersCutReview: form.foundersCutReview,
+        ...formToPlatformInputs(form),
+      };
+
+      const isEdit = Boolean(form.id);
+      const endpoint = isEdit
+        ? `/api/admin/titles/${form.id}`
+        : "/api/admin/titles";
+      const res = await fetch(endpoint, {
+        method: isEdit ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to save title.");
+        return;
+      }
+
+      setSuccess(
+        isEdit
+          ? `Updated "${data.title.title}" successfully.`
+          : `Published "${data.title.title}" to theCineMontage!`
+      );
+      await fetchTitles();
+      if (!isEdit) {
+        setForm(EMPTY_FORM);
+        setGeneratedPreview(null);
+        setAutofillNote(null);
+      }
+    } catch {
+      setError("Network error while saving.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (item: AdminTitleDTO) => {
+    if (
+      !window.confirm(
+        `Delete "${item.title}" and all its Room reviews? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/admin/titles/${item.id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setTitles((prev) => prev.filter((t) => t.id !== item.id));
+      if (form.id === item.id) {
+        handleReset();
+      }
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center pt-16">
+        <Loader2 className="h-7 w-7 animate-spin text-yellow-400" />
+      </div>
+    );
+  }
+
+  if (!user || user.role !== "ADMIN") {
+    return (
+      <div className="mx-auto max-w-md px-4 pt-32 pb-20 text-center space-y-5">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-yellow-400/30 bg-yellow-400/10 text-yellow-400">
+          <Lock className="h-7 w-7" />
+        </div>
+        <h1 className="text-2xl font-black text-white">
+          Founder Admin Studio
+        </h1>
+        <p className="text-sm text-zinc-400">
+          This area is private to theCineMontage Founder. Sign in with your
+          Admin account to manage titles and use the 8-platform score generator.
+        </p>
+        <button
+          type="button"
+          onClick={() => openAuthModal("login")}
+          className="rounded-full bg-yellow-400 px-6 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
+        >
+          Sign In as Founder
+        </button>
+      </div>
+    );
+  }
+
+  const activeVerdict =
+    form.foundersCutScore !== null
+      ? getVerdict(form.foundersCutScore, form.type)
+      : null;
+
+  const filteredTitles = titles.filter((t) =>
+    t.title.toLowerCase().includes(filterText.trim().toLowerCase())
+  );
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 pb-20 space-y-10">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-yellow-300">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Private Founder Portal
+          </span>
+          <h1 className="mt-2 text-3xl font-black tracking-tight text-white">
+            theCineMontage Admin Studio
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1">
+            Autofill real posters &amp; cast from TMDB, batch-import 2020–2026
+            releases, or generate{" "}
+            <strong className="text-yellow-300">The Founder&apos;s Cut</strong>.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleReset}
+          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition cursor-pointer self-start sm:self-auto"
+        >
+          <Plus className="h-4 w-4 text-yellow-400" />
+          New Title
+        </button>
+      </div>
+
+      {/* 2020-2026 TMDB + IMDb/RT Smart Batch Importer */}
+      <section className="rounded-2xl border border-indigo-400/25 bg-gradient-to-br from-[#121628] via-[#10131d] to-[#0d1019] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+              <DownloadCloud className="h-5 w-5 text-indigo-400" />
+              2020–2026 TMDB Batch Importer (Auto-Publish)
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Pulls popular releases from TMDB with real HD posters, hero
+              backdrops, cast &amp; intros, skips duplicates, and publishes
+              immediately so you can edit or add extra platform scores anytime.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+            <span
+              className={`rounded-full border px-2.5 py-1 ${
+                apiStatus.tmdbConfigured
+                  ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                  : "border-rose-500/30 bg-rose-500/15 text-rose-300"
+              }`}
+            >
+              TMDB: {apiStatus.tmdbConfigured ? "Connected" : "Not Set"}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-1 ${
+                apiStatus.omdbConfigured
+                  ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                  : "border-amber-500/30 bg-amber-500/15 text-amber-300"
+              }`}
+              title="Uses IMDb, Rotten Tomatoes, or both when available"
+            >
+              OMDb (IMDb / RT):{" "}
+              {apiStatus.omdbConfigured ? "Active (IMDb or RT)" : "Optional (Add Key)"}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+              From Year
+            </label>
+            <select
+              value={batchYearStart}
+              onChange={(e) => setBatchYearStart(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-400 focus:outline-none"
+            >
+              {["2020", "2021", "2022", "2023", "2024", "2025", "2026"].map(
+                (y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+              To Year
+            </label>
+            <select
+              value={batchYearEnd}
+              onChange={(e) => setBatchYearEnd(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-400 focus:outline-none"
+            >
+              {["2020", "2021", "2022", "2023", "2024", "2025", "2026"].map(
+                (y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+              Category
+            </label>
+            <select
+              value={batchType}
+              onChange={(e) => setBatchType(e.target.value as MediaType)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="MOVIE">Movies</option>
+              <option value="TV_SERIES">TV Series</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+              Language
+            </label>
+            <select
+              value={batchLang}
+              onChange={(e) => setBatchLang(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="ALL">All Popular</option>
+              <option value="en">English (Hollywood)</option>
+              <option value="hi">Hindi (Bollywood)</option>
+              <option value="ko">Korean</option>
+              <option value="ja">Japanese</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+              Batch Size
+            </label>
+            <select
+              value={batchLimit}
+              onChange={(e) => setBatchLimit(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="10">10 titles</option>
+              <option value="20">20 titles</option>
+              <option value="35">35 titles</option>
+              <option value="50">50 titles</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            disabled={importingBatch || !apiStatus.tmdbConfigured}
+            onClick={handleBatchImport}
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-50 transition cursor-pointer h-[34px]"
+          >
+            {importingBatch ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Importing...
+              </>
+            ) : (
+              <>
+                <DownloadCloud className="h-3.5 w-3.5" />
+                Pull Batch
+              </>
+            )}
+          </button>
+        </div>
+
+        {!apiStatus.omdbConfigured && (
+          <p className="text-[11px] text-amber-200/80">
+            Currently verifying official <strong>IMDb IDs</strong> via TMDB.
+            Drop a free{" "}
+            <code className="rounded bg-black/40 px-1 py-0.5 text-amber-300">
+              OMDB_API_KEY
+            </code>{" "}
+            into <code className="rounded bg-black/40 px-1 py-0.5">.env</code>{" "}
+            to strictly require and auto-fill both live{" "}
+            <strong>IMDb</strong> and <strong>Rotten Tomatoes</strong> scores.
+          </p>
+        )}
+
+        {batchError && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+            {batchError}
+          </div>
+        )}
+
+        {batchResult && (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+              <span>
+                Imported {batchResult.imported} new{" "}
+                {batchType === "TV_SERIES" ? "TV series" : "movies"} live!
+              </span>
+              <span className="text-[11px] text-emerald-300/80">
+                {batchResult.mode === "IMDB_OR_RT"
+                  ? `Both IMDb+RT: ${batchResult.countBoth} • IMDb only: ${batchResult.countImdbOnly} • RT only: ${batchResult.countRtOnly} | `
+                  : ""}
+                Skipped: {batchResult.skippedExisting} existing •{" "}
+                {batchResult.skippedNoImdb + batchResult.skippedNoRatings} unrated
+              </span>
+            </div>
+            {batchResult.importedTitles.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {batchResult.importedTitles.map((t) => (
+                  <span
+                    key={`${t.title}-${t.year}`}
+                    className="rounded-md bg-black/35 border border-emerald-400/20 px-2 py-0.5 text-[11px] text-white"
+                  >
+                    {t.title} ({t.year}) — {formatScore(t.score)}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Editor + Score Generator */}
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+        {/* Left: Title Details + 1-Click TMDB Autofill */}
+        <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-extrabold text-white">
+              {form.id ? "Edit Title" : "1. Movie / TV Series Details"}
+            </h2>
+            {form.id && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          {/* 1-Click TMDB Search & Autofill Box */}
+          {apiStatus.tmdbConfigured && (
+            <div className="rounded-xl border border-yellow-400/25 bg-[#0a0d16] p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-yellow-300">
+                  <Wand2 className="h-3.5 w-3.5" />
+                  1-Click TMDB Autofill ({form.type === "TV_SERIES" ? "TV Series" : "Movies"})
+                </span>
+                <span className="text-[10px] text-zinc-400">
+                  Fills poster, backdrop, cast &amp; intro
+                </span>
+              </div>
+
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    type="text"
+                    value={tmdbQuery}
+                    onChange={(e) => setTmdbQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleTmdbSearch();
+                      }
+                    }}
+                    placeholder={`Search TMDB for a ${form.type === "TV_SERIES" ? "TV show" : "movie"}...`}
+                    className="w-full rounded-lg border border-white/10 bg-[#111524] pl-8 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleTmdbSearch}
+                  disabled={searchingTmdb || tmdbQuery.trim().length < 2}
+                  className="rounded-lg bg-yellow-400 px-3.5 py-2 text-xs font-bold text-black hover:bg-yellow-300 disabled:opacity-50 transition cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+                >
+                  {searchingTmdb && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  Search
+                </button>
+              </div>
+
+              {tmdbResults.length > 0 && (
+                <div className="max-h-64 overflow-y-auto divide-y divide-white/5 rounded-lg border border-white/10 bg-[#08090d]">
+                  {tmdbResults.map((hit) => (
+                    <button
+                      key={hit.tmdbId}
+                      type="button"
+                      disabled={autofillingId === hit.tmdbId}
+                      onClick={() => handleTmdbAutofill(hit)}
+                      className="w-full flex items-center gap-3 p-2.5 text-left hover:bg-white/5 transition cursor-pointer"
+                    >
+                      {hit.posterUrl ? (
+                        <img
+                          src={hit.posterUrl}
+                          alt={hit.title}
+                          className="h-12 w-8 rounded object-cover shrink-0 border border-white/10"
+                        />
+                      ) : (
+                        <div className="h-12 w-8 rounded bg-white/5 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-white truncate">
+                          {hit.title}{" "}
+                          {hit.releaseYear && (
+                            <span className="text-zinc-400 font-normal">
+                              ({hit.releaseYear})
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-zinc-400 truncate">
+                          {hit.language} • TMDB {hit.voteAverage}/10
+                        </p>
+                      </div>
+                      <span className="rounded-md bg-yellow-400/15 border border-yellow-400/30 px-2 py-1 text-[10px] font-bold text-yellow-300 shrink-0">
+                        {autofillingId === hit.tmdbId ? "Loading..." : "Autofill"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {autofillNote && (
+                <p className="text-[11px] text-emerald-300">{autofillNote}</p>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Title *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder="e.g. Dune: Part Two"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Category *
+              </label>
+              <div className="flex rounded-xl bg-[#08090d] border border-white/10 p-1">
+                {(["MOVIE", "TV_SERIES"] as MediaType[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setForm({ ...form, type: t });
+                      setTmdbResults([]);
+                    }}
+                    className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer ${
+                      form.type === t
+                        ? "bg-yellow-400 text-black"
+                        : "text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {t === "MOVIE" ? "Movie" : "TV Series"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Release Year *
+              </label>
+              <input
+                type="number"
+                required
+                min={1920}
+                max={2035}
+                value={form.releaseYear}
+                onChange={(e) =>
+                  setForm({ ...form, releaseYear: e.target.value })
+                }
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Release Date
+              </label>
+              <input
+                type="date"
+                value={form.releaseDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm({
+                    ...form,
+                    releaseDate: val,
+                    releaseYear: val ? val.slice(0, 4) : form.releaseYear,
+                  });
+                }}
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Runtime / Seasons
+              </label>
+              <input
+                type="text"
+                value={form.runtime}
+                onChange={(e) => setForm({ ...form, runtime: e.target.value })}
+                placeholder={
+                  form.type === "TV_SERIES" ? "e.g. 2 Seasons" : "e.g. 2h 46m"
+                }
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Original Language
+              </label>
+              <input
+                type="text"
+                value={form.language}
+                onChange={(e) => setForm({ ...form, language: e.target.value })}
+                placeholder="English, Hindi, Korean..."
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Status
+              </label>
+              <input
+                type="text"
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value })}
+                placeholder="Released, Returning Series, Ended..."
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Budget (USD)
+              </label>
+              <input
+                type="text"
+                value={form.budget}
+                onChange={(e) => setForm({ ...form, budget: e.target.value })}
+                placeholder="e.g. 225000000"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Revenue (USD)
+              </label>
+              <input
+                type="text"
+                value={form.revenue}
+                onChange={(e) => setForm({ ...form, revenue: e.target.value })}
+                placeholder="e.g. 714000000"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Genres (comma-separated)
+              </label>
+              <input
+                type="text"
+                value={form.genres}
+                onChange={(e) => setForm({ ...form, genres: e.target.value })}
+                placeholder="Sci-Fi, Adventure, Drama"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Cast (comma-separated)
+              </label>
+              <input
+                type="text"
+                value={form.castMembers}
+                onChange={(e) =>
+                  setForm({ ...form, castMembers: e.target.value })
+                }
+                placeholder="Timothée Chalamet, Zendaya, Rebecca Ferguson"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Short Intro *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={form.intro}
+                onChange={(e) => setForm({ ...form, intro: e.target.value })}
+                placeholder="A crisp 2–3 sentence intro about the story..."
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-none"
+              />
+            </div>
+
+            {/* Poster URL + File Upload + Live Preview */}
+            <div className="sm:col-span-2 space-y-2">
+              <label className="block text-xs font-semibold text-zinc-300">
+                Poster Image * (Autofilled, Paste URL, or Upload)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  required
+                  value={form.posterUrl}
+                  onChange={(e) =>
+                    setForm({ ...form, posterUrl: e.target.value })
+                  }
+                  placeholder="https://image.tmdb.org/t/p/w500/..."
+                  className="flex-1 rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                />
+                <label className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-white/15 transition cursor-pointer shrink-0">
+                  {uploadingField === "posterUrl" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4 text-yellow-400" />
+                  )}
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUpload(f, "posterUrl");
+                    }}
+                  />
+                </label>
+              </div>
+              {form.posterUrl && (
+                <div className="flex items-center gap-3 pt-1">
+                  <img
+                    src={form.posterUrl}
+                    alt="Poster preview"
+                    className="h-20 w-14 rounded-lg object-cover border border-white/15"
+                  />
+                  <span className="text-[11px] text-zinc-400">
+                    Poster preview loaded
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Backdrop URL + Upload */}
+            <div className="sm:col-span-2 space-y-2">
+              <label className="block text-xs font-semibold text-zinc-300">
+                Wide Hero Backdrop (optional — falls back to poster)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={form.backdropUrl}
+                  onChange={(e) =>
+                    setForm({ ...form, backdropUrl: e.target.value })
+                  }
+                  placeholder="Optional widescreen artwork URL"
+                  className="flex-1 rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                />
+                <label className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-white/15 transition cursor-pointer shrink-0">
+                  {uploadingField === "backdropUrl" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4 text-zinc-300" />
+                  )}
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUpload(f, "backdropUrl");
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={form.isFeatured}
+                  onChange={(e) =>
+                    setForm({ ...form, isFeatured: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded accent-yellow-400"
+                />
+                Feature this title in the Netflix-style Home Hero Banner
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: The Founder's Cut Score Generator */}
+        <div className="lg:col-span-6 rounded-2xl border border-yellow-400/25 bg-[#10131d] p-5 sm:p-6 space-y-5 flex flex-col justify-between">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-yellow-400" />
+                2. The Founder&apos;s Cut Generator
+              </h2>
+              <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Private Inputs
+              </span>
+            </div>
+
+            <div className="flex rounded-xl bg-[#08090d] border border-white/10 p-1">
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, isPersonalReview: false })}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+                  !form.isPersonalReview
+                    ? "bg-yellow-400 text-black"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <Calculator className="h-3.5 w-3.5" />
+                Generate from 8 Platforms
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    isPersonalReview: true,
+                    foundersCutScore: form.foundersCutScore ?? 4,
+                  })
+                }
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+                  form.isPersonalReview
+                    ? "bg-yellow-400 text-black"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                My Personal Score
+              </button>
+            </div>
+
+            {!form.isPersonalReview ? (
+              <div className="space-y-4">
+                <p className="text-xs text-zinc-400">
+                  Enter available scores in each platform&apos;s native scale
+                  (leave blank if unavailable), then click{" "}
+                  <strong className="text-white">Generate Score</strong>.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {PLATFORM_CONFIGS.map((cfg) => (
+                    <div
+                      key={cfg.key}
+                      className="rounded-xl border border-white/10 bg-[#08090d] px-3 py-2.5"
+                    >
+                      <div className="flex items-center justify-between text-[11px] mb-1">
+                        <label className="font-bold text-zinc-200">
+                          {cfg.label}
+                        </label>
+                        <span className="font-semibold text-zinc-500">
+                          {cfg.unit}
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        max={cfg.max}
+                        step={cfg.step}
+                        value={form[cfg.key]}
+                        onChange={(e) =>
+                          setForm({ ...form, [cfg.key]: e.target.value })
+                        }
+                        placeholder={cfg.placeholder}
+                        className="w-full bg-transparent text-sm font-semibold text-white placeholder-zinc-600 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 py-3 text-sm font-black text-black hover:from-yellow-300 hover:to-amber-400 shadow-lg shadow-yellow-500/20 transition cursor-pointer"
+                >
+                  <Calculator className="h-4 w-4" />
+                  Generate Founder&apos;s Cut Score &amp; Verdict
+                </button>
+
+                {generatedPreview && (
+                  <div className="rounded-xl border border-white/10 bg-[#08090d] p-3.5 text-xs space-y-2">
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>
+                        Normalized from{" "}
+                        <strong className="text-white">
+                          {generatedPreview.sourceCount}/8
+                        </strong>{" "}
+                        platforms
+                      </span>
+                      <span className="tabular-nums">
+                        Raw avg:{" "}
+                        <strong className="text-zinc-200">
+                          {generatedPreview.rawAverage.toFixed(2)} / 5
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {generatedPreview.breakdown.map((item) => (
+                        <span
+                          key={item.key}
+                          className="rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] text-zinc-300 tabular-nums"
+                        >
+                          {item.label}: {item.normalizedOutOf5.toFixed(2)}/5
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <SteppedScorePicker
+                value={form.foundersCutScore ?? 4}
+                onChange={(s) => setForm({ ...form, foundersCutScore: s })}
+                mediaType={form.type}
+                label="Your Direct Founder's Cut Score"
+              />
+            )}
+
+            {activeVerdict && form.foundersCutScore !== null && (
+              <div className="rounded-2xl border border-yellow-400/40 bg-yellow-400/10 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-yellow-300">
+                    Public Result — The Founder&apos;s Cut
+                  </span>
+                  <span className="text-2xl font-black text-white tabular-nums">
+                    {formatScore(form.foundersCutScore)}{" "}
+                    <span className="text-sm font-bold text-zinc-400">/ 5</span>
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-bold ${activeVerdict.badgeClass}`}
+                >
+                  {activeVerdict.message}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Founder&apos;s Cut Written Review (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={form.foundersCutReview}
+                onChange={(e) =>
+                  setForm({ ...form, foundersCutReview: e.target.value })
+                }
+                placeholder="Write your personal take if you've watched it, or leave blank to display just the score & verdict..."
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-4 border-t border-white/10">
+            {error && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                {error}
+              </div>
+            )}
+            {success && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-300">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                {success}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-sm font-black text-black hover:bg-yellow-400 disabled:opacity-60 transition cursor-pointer"
+            >
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              {form.id ? "Save Changes" : "Publish to theCineMontage"}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Catalog Management Table */}
+      <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-black text-white">
+              Published Catalog ({titles.length})
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Click Edit on any title to update its 8-platform scores or switch
+              to your personal review.
+            </p>
+          </div>
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Filter catalog..."
+            className="w-full sm:w-64 rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+          />
+        </div>
+
+        {loadingTitles ? (
+          <div className="py-12 text-center">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-yellow-400" />
+          </div>
+        ) : filteredTitles.length === 0 ? (
+          <div className="py-12 text-center text-sm text-zinc-400">
+            No titles found.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[640px]">
+              <thead>
+                <tr className="border-b border-white/10 text-zinc-400 uppercase tracking-wider text-[11px]">
+                  <th className="py-3 pr-4">Title</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className="py-3 px-3">Founder&apos;s Cut</th>
+                  <th className="py-3 px-3">Source Mode</th>
+                  <th className="py-3 px-3">The Room</th>
+                  <th className="py-3 pl-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filteredTitles.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-white/[0.02] transition"
+                  >
+                    <td className="py-3 pr-4">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={item.posterUrl}
+                          alt={item.title}
+                          className="h-12 w-8 rounded object-cover border border-white/10 shrink-0"
+                        />
+                        <div>
+                          <p className="font-bold text-white text-sm">
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-zinc-500">
+                            {item.releaseYear} • {item.language}
+                            {item.isFeatured && (
+                              <span className="ml-2 text-yellow-400 font-semibold">
+                                ★ Featured
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-zinc-300 font-semibold">
+                      {item.type === "TV_SERIES" ? "TV Series" : "Movie"}
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-yellow-400 px-2 py-0.5 font-black text-black tabular-nums">
+                          {formatScore(item.foundersCutScore)}
+                        </span>
+                        <span className="text-zinc-300 line-clamp-1 max-w-[200px]">
+                          {item.foundersCutVerdict.shortTag}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-3">
+                      {item.isPersonalReview ? (
+                        <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                          Personal
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
+                          8-Site Mix
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-zinc-300 tabular-nums">
+                      {item.roomScore !== null
+                        ? `${formatScore(item.roomScore)} (${item.roomReviewCount})`
+                        : "No reviews"}
+                    </td>
+                    <td className="py-3 pl-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/title/${item.slug}`}
+                          className="rounded-lg border border-white/10 p-1.5 text-zinc-400 hover:text-white hover:bg-white/10 transition"
+                          title="View live page"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(item)}
+                          className="rounded-lg border border-white/10 p-1.5 text-zinc-300 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                          title="Edit"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          className="rounded-lg border border-white/10 p-1.5 text-zinc-400 hover:border-rose-500/40 hover:text-rose-400 transition cursor-pointer"
+                          title="Delete"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

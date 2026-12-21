@@ -1,0 +1,67 @@
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import "./globals.css";
+import { AuthProvider } from "@/components/AuthProvider";
+import { Navbar } from "@/components/Navbar";
+
+export const metadata: Metadata = {
+  title: "theCineMontage — Ad-Free Movie & TV Review Platform",
+  description:
+    "Clean, ad-free Movie & TV reviews featuring The Founder's Cut and The Room on theCineMontage's signature 0–5 stepped scale.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#08090d",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className="dark">
+      <body className="bg-[#08090d] text-zinc-100 antialiased selection:bg-yellow-400/30 selection:text-yellow-100">
+        <AuthProvider>
+          <Navbar />
+          <main className="min-h-screen">{children}</main>
+          <footer className="border-t border-white/10 bg-[#06070a] py-10 mt-16">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-5 text-sm text-zinc-500">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-gradient-to-br from-yellow-400 to-amber-600 text-[11px] font-black text-black">
+                  CM
+                </span>
+                <span className="font-semibold text-zinc-300 tracking-tight">
+                  theCineMontage
+                </span>
+                <span className="text-zinc-600">•</span>
+                <span className="text-xs sm:text-sm">
+                  100% Ad-Free Cinema Reviews
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-400">
+                <Link href="/explore" className="hover:text-white transition">
+                  Explore
+                </Link>
+                <Link href="/account" className="hover:text-white transition">
+                  Account &amp; Deletion
+                </Link>
+                <Link href="/privacy" className="hover:text-white transition">
+                  Privacy Policy
+                </Link>
+                <span className="text-zinc-600">•</span>
+                <span className="text-zinc-500">
+                  Metadata &amp; posters via TMDB
+                </span>
+              </div>
+            </div>
+          </footer>
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}

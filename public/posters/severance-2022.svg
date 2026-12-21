@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#041214" />
+      <stop offset="52%" stop-color="#0e4d57" />
+      <stop offset="100%" stop-color="#06070b" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="55%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#041214" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#05060a" stop-opacity="0.35" />
+      <stop offset="45%" stop-color="#05060a" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#05060a" stop-opacity="0.95" />
+    </linearGradient>
+  </defs>
+
+  <rect width="600" height="900" fill="url(#bg)" />
+  <rect width="600" height="900" fill="url(#glow)" />
+  
+        <g stroke="#2dd4bf" stroke-width="1.2" opacity="0.45">
+          <line x1="150" y1="0" x2="150" y2="900" />
+          <line x1="300" y1="0" x2="300" y2="900" />
+          <line x1="450" y1="0" x2="450" y2="900" />
+          <line x1="0" y1="225" x2="600" y2="225" />
+          <line x1="0" y1="450" x2="600" y2="450" />
+          <line x1="0" y1="675" x2="600" y2="675" />
+        </g>
+        <rect x="230" y="283" width="140" height="190" rx="8" fill="none" stroke="#ccfbf1" stroke-width="3" opacity="0.85" />
+      
+  <rect width="600" height="900" fill="url(#fade)" />
+  <rect x="22" y="22" width="556" height="856" rx="14" fill="none" stroke="#ccfbf1" stroke-opacity="0.22" stroke-width="1.5" />
+
+  <text x="300" y="72" text-anchor="middle" fill="#ccfbf1" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="5" opacity="0.85">THERE'S MORE TO WORK THAN LIFE</text>
+
+  <text x="300" y="695" text-anchor="middle" fill="#ffffff" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="56" font-weight="900" letter-spacing="3">SEVERANCE</text>
+  <text x="300" y="736" text-anchor="middle" fill="#ccfbf1" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="20" font-weight="800" letter-spacing="8">ORIGINAL SERIES</text>
+
+  <line x1="180" y1="766" x2="420" y2="766" stroke="#ccfbf1" stroke-opacity="0.35" stroke-width="1.5" />
+  <text x="300" y="805" text-anchor="middle" fill="#d4d4d8" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="2.5">ADAM SCOTT • BRITT LOWER • TURTURRO</text>
+  <text x="300" y="844" text-anchor="middle" fill="#a1a1aa" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4">2022 • THECINEMONTAGE</text>
+</svg>

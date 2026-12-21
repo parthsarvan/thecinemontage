@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#120307" />
+      <stop offset="52%" stop-color="#6b0b1a" />
+      <stop offset="100%" stop-color="#06070b" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="55%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#120307" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#05060a" stop-opacity="0.35" />
+      <stop offset="45%" stop-color="#05060a" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#05060a" stop-opacity="0.95" />
+    </linearGradient>
+  </defs>
+
+  <rect width="600" height="900" fill="url(#bg)" />
+  <rect width="600" height="900" fill="url(#glow)" />
+  
+        <polygon points="90,0 270,0 510,900 330,900" fill="#ef4444" opacity="0.4" />
+        <line x1="120" y1="135" x2="480" y2="648" stroke="#fca5a5" stroke-width="5" opacity="0.8" />
+      
+  <rect width="600" height="900" fill="url(#fade)" />
+  <rect x="22" y="22" width="556" height="856" rx="14" fill="none" stroke="#fca5a5" stroke-opacity="0.22" stroke-width="1.5" />
+
+  <text x="300" y="72" text-anchor="middle" fill="#fca5a5" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="5" opacity="0.85">NO STOPS. NO MERCY.</text>
+
+  <text x="300" y="695" text-anchor="middle" fill="#ffffff" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="56" font-weight="900" letter-spacing="3">KILL</text>
+  <text x="300" y="736" text-anchor="middle" fill="#fca5a5" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="20" font-weight="800" letter-spacing="8">MIDNIGHT EXPRESS</text>
+
+  <line x1="180" y1="766" x2="420" y2="766" stroke="#fca5a5" stroke-opacity="0.35" stroke-width="1.5" />
+  <text x="300" y="805" text-anchor="middle" fill="#d4d4d8" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="2.5">LAKSHYA • RAGHAV JUYAL • TANYA MANIKTALA</text>
+  <text x="300" y="844" text-anchor="middle" fill="#a1a1aa" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4">2024 • THECINEMONTAGE</text>
+</svg>

@@ -1,0 +1,189 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
+import { toAdminTitle } from "@/lib/serializers";
+import {
+  computeFoundersCutFromPlatforms,
+  snapToSteppedScale,
+} from "@/lib/scoring";
+
+function parseOptionalFloat(value: unknown, max: number): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  if (Number.isNaN(n)) return null;
+  return Math.max(0, Math.min(max, n));
+}
+
+function parseOptionalBigInt(value: unknown): bigint | null {
+  if (value === null || value === undefined || value === "") return null;
+  const cleaned = String(value).replace(/[$,\s]/g, "");
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  if (Number.isNaN(n) || n <= 0) return null;
+  return BigInt(Math.round(n));
+}
+
+function parseOptionalDate(value: unknown): Date | null {
+  if (!value || typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const d = new Date(`${trimmed}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+    }
+
+    const { id } = await context.params;
+    const existing = await prisma.title.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Title not found." }, { status: 404 });
+    }
+
+    const body = await request.json();
+
+    const platformInputs = {
+      imdbScore: parseOptionalFloat(body.imdbScore, 10),
+      rottenTomatoesScore: parseOptionalFloat(body.rottenTomatoesScore, 100),
+      toiScore: parseOptionalFloat(body.toiScore, 5),
+      letterboxdScore: parseOptionalFloat(body.letterboxdScore, 5),
+      justWatchScore: parseOptionalFloat(body.justWatchScore, 100),
+      traktScore: parseOptionalFloat(body.traktScore, 100),
+      bollywoodHungamaScore: parseOptionalFloat(body.bollywoodHungamaScore, 5),
+      moctaleScore: parseOptionalFloat(body.moctaleScore, 100),
+    };
+
+    let foundersCutScore = existing.foundersCutScore;
+    if (
+      body.foundersCutScore !== null &&
+      body.foundersCutScore !== undefined &&
+      body.foundersCutScore !== ""
+    ) {
+      foundersCutScore = snapToSteppedScale(Number(body.foundersCutScore));
+    } else {
+      const generated = computeFoundersCutFromPlatforms(platformInputs);
+      if (generated) {
+        foundersCutScore = generated.snappedScore;
+      }
+    }
+
+    const updated = await prisma.title.update({
+      where: { id },
+      data: {
+        title: body.title ? String(body.title).trim() : existing.title,
+        type:
+          body.type === "TV_SERIES"
+            ? "TV_SERIES"
+            : body.type === "MOVIE"
+              ? "MOVIE"
+              : existing.type,
+        releaseYear: Number(body.releaseYear) || existing.releaseYear,
+        releaseDate:
+          body.releaseDate !== undefined
+            ? parseOptionalDate(body.releaseDate)
+            : existing.releaseDate,
+        runtime:
+          body.runtime !== undefined
+            ? String(body.runtime).trim() || null
+            : existing.runtime,
+        status:
+          body.status !== undefined
+            ? String(body.status).trim() || null
+            : existing.status,
+        language: body.language ? String(body.language).trim() : existing.language,
+        budget:
+          body.budget !== undefined
+            ? parseOptionalBigInt(body.budget)
+            : existing.budget,
+        revenue:
+          body.revenue !== undefined
+            ? parseOptionalBigInt(body.revenue)
+            : existing.revenue,
+        genres:
+          body.genres !== undefined
+            ? parseStringArray(body.genres)
+            : existing.genres,
+        castMembers:
+          body.castMembers !== undefined
+            ? parseStringArray(body.castMembers)
+            : existing.castMembers,
+        castDetails:
+          Array.isArray(body.castDetails) && body.castDetails.length > 0
+            ? body.castDetails
+            : undefined,
+        intro: body.intro !== undefined ? String(body.intro).trim() : existing.intro,
+        posterUrl: body.posterUrl
+          ? String(body.posterUrl).trim()
+          : existing.posterUrl,
+        backdropUrl:
+          body.backdropUrl !== undefined
+            ? String(body.backdropUrl).trim() || null
+            : existing.backdropUrl,
+        isFeatured:
+          body.isFeatured !== undefined
+            ? Boolean(body.isFeatured)
+            : existing.isFeatured,
+        isPersonalReview:
+          body.isPersonalReview !== undefined
+            ? Boolean(body.isPersonalReview)
+            : existing.isPersonalReview,
+        foundersCutScore,
+        foundersCutReview:
+          body.foundersCutReview !== undefined
+            ? String(body.foundersCutReview).trim() || null
+            : existing.foundersCutReview,
+        ...platformInputs,
+      },
+    });
+
+    return NextResponse.json({ title: toAdminTitle(updated) });
+  } catch (error) {
+    console.error("PATCH /api/admin/titles/[id] error:", error);
+    return NextResponse.json(
+      { error: "Failed to update title." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+    }
+
+    const { id } = await context.params;
+    await prisma.title.delete({ where: { id } });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("DELETE /api/admin/titles/[id] error:", error);
+    return NextResponse.json(
+      { error: "Failed to delete title." },
+      { status: 500 }
+    );
+  }
+}

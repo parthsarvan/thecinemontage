@@ -1,0 +1,358 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { Search, SlidersHorizontal, X, RotateCcw } from "lucide-react";
+import type { PublicTitleDTO } from "@/lib/serializers";
+import type { VerdictTier } from "@/lib/scoring";
+import { getReleaseTimestamp } from "@/lib/feed";
+import { PosterCard } from "./PosterCard";
+
+interface ExploreClientProps {
+  initialTitles: PublicTitleDTO[];
+  initialType?: string;
+  initialTier?: string;
+  initialQuery?: string;
+  initialGenre?: string;
+  initialLanguage?: string;
+  initialYear?: string;
+}
+
+const TIER_FILTERS: Array<{ id: VerdictTier | "ALL"; label: string }> = [
+  { id: "ALL", label: "All Verdicts" },
+  { id: "premium", label: "4 – 5 • IMAX / 4K" },
+  { id: "theater", label: "3.5 – 3.7 • Big Screen / Binge" },
+  { id: "flex", label: "3 – 3.3 • Flexible / Weekend" },
+  { id: "home", label: "2 – 2.7 • Couch / Optional" },
+  { id: "skip", label: "0 – 1.7 • Hard Pass" },
+];
+
+export function ExploreClient({
+  initialTitles,
+  initialType = "ALL",
+  initialTier = "ALL",
+  initialQuery = "",
+  initialGenre = "ALL",
+  initialLanguage = "ALL",
+  initialYear = "ALL",
+}: ExploreClientProps) {
+  const [typeFilter, setTypeFilter] = useState<string>(initialType || "ALL");
+  const [tierFilter, setTierFilter] = useState<string>(initialTier || "ALL");
+  const [genreFilter, setGenreFilter] = useState<string>(initialGenre || "ALL");
+  const [languageFilter, setLanguageFilter] = useState<string>(
+    initialLanguage || "ALL"
+  );
+  const [yearFilter, setYearFilter] = useState<string>(initialYear || "ALL");
+  const [query, setQuery] = useState<string>(initialQuery || "");
+  const [sortBy, setSortBy] = useState<"release" | "founders" | "room" | "added">(
+    "release"
+  );
+
+  // Dynamically derive available Genres, Languages, and Years from catalog
+  const { availableGenres, availableLanguages, availableYears } = useMemo(() => {
+    const genreSet = new Set<string>();
+    const langSet = new Set<string>();
+    const yearSet = new Set<number>();
+
+    for (const t of initialTitles) {
+      t.genres.forEach((g) => genreSet.add(g));
+      if (t.language) langSet.add(t.language);
+      yearSet.add(t.releaseYear);
+    }
+
+    return {
+      availableGenres: Array.from(genreSet).sort((a, b) => a.localeCompare(b)),
+      availableLanguages: Array.from(langSet).sort((a, b) => a.localeCompare(b)),
+      availableYears: Array.from(yearSet).sort((a, b) => b - a),
+    };
+  }, [initialTitles]);
+
+  const hasActiveFilters =
+    typeFilter !== "ALL" ||
+    tierFilter !== "ALL" ||
+    genreFilter !== "ALL" ||
+    languageFilter !== "ALL" ||
+    yearFilter !== "ALL" ||
+    query.trim().length > 0;
+
+  const resetAll = () => {
+    setTypeFilter("ALL");
+    setTierFilter("ALL");
+    setGenreFilter("ALL");
+    setLanguageFilter("ALL");
+    setYearFilter("ALL");
+    setQuery("");
+  };
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let list = initialTitles.filter((t) => {
+      if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
+      if (tierFilter !== "ALL" && t.foundersCutVerdict.tier !== tierFilter)
+        return false;
+      if (
+        genreFilter !== "ALL" &&
+        !t.genres.some((g) => g.toLowerCase() === genreFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        languageFilter !== "ALL" &&
+        t.language.toLowerCase() !== languageFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (yearFilter !== "ALL" && String(t.releaseYear) !== yearFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = [
+          t.title,
+          t.intro,
+          t.language,
+          String(t.releaseYear),
+          ...t.genres,
+          ...t.castMembers,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (sortBy === "release") {
+      list = [...list].sort(
+        (a, b) =>
+          getReleaseTimestamp(b) - getReleaseTimestamp(a) ||
+          b.foundersCutScore - a.foundersCutScore
+      );
+    } else if (sortBy === "founders") {
+      list = [...list].sort(
+        (a, b) =>
+          b.foundersCutScore - a.foundersCutScore ||
+          getReleaseTimestamp(b) - getReleaseTimestamp(a)
+      );
+    } else if (sortBy === "room") {
+      list = [...list].sort(
+        (a, b) =>
+          (b.roomScore ?? -1) - (a.roomScore ?? -1) ||
+          b.foundersCutScore - a.foundersCutScore
+      );
+    }
+
+    return list;
+  }, [
+    initialTitles,
+    typeFilter,
+    tierFilter,
+    genreFilter,
+    languageFilter,
+    yearFilter,
+    query,
+    sortBy,
+  ]);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-7">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+            Explore &amp; Filter
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1">
+            Find your exact watch by Genre, Language, Year, Verdict, Cast, or
+            Score.
+          </p>
+        </div>
+
+        <div className="relative w-full md:w-80">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search title, actor, genre..."
+            className="w-full rounded-xl border border-white/10 bg-[#121521] pl-10 pr-9 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+              aria-label="Clear search"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Power Filter Bar */}
+      <div className="rounded-2xl border border-white/10 bg-[#10131d] p-4 space-y-4">
+        {/* Row 1: Type + Watch Verdict */}
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "ALL", label: "All Titles" },
+            { id: "MOVIE", label: "Movies" },
+            { id: "TV_SERIES", label: "TV Series" },
+          ].map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => setTypeFilter(btn.id)}
+              className={`rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                typeFilter === btn.id
+                  ? "bg-yellow-400 text-black"
+                  : "bg-white/5 text-zinc-300 hover:bg-white/15"
+              }`}
+            >
+              {btn.label}
+            </button>
+          ))}
+
+          <span className="hidden sm:inline-block h-5 w-px bg-white/10 mx-1" />
+
+          {TIER_FILTERS.map((tier) => (
+            <button
+              key={tier.id}
+              type="button"
+              onClick={() => setTierFilter(tier.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                tierFilter === tier.id
+                  ? "bg-white text-black"
+                  : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
+              }`}
+            >
+              {tier.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Row 2: Genre + Language + Release Year + Sort */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-white/10">
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+              Genre
+            </label>
+            <select
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-zinc-200 focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="ALL">All Genres</option>
+              {availableGenres.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+              Original Language
+            </label>
+            <select
+              value={languageFilter}
+              onChange={(e) => setLanguageFilter(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-zinc-200 focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="ALL">All Languages</option>
+              {availableLanguages.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+              Release Year
+            </label>
+            <select
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-zinc-200 focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="ALL">All Years</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={String(yr)}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1 flex items-center gap-1">
+              <SlidersHorizontal className="h-3 w-3" />
+              Sort By
+            </label>
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as "release" | "founders" | "room" | "added"
+                )
+              }
+              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-zinc-200 focus:border-yellow-400 focus:outline-none"
+            >
+              <option value="release">Newest Release</option>
+              <option value="founders">Highest Founder&apos;s Cut</option>
+              <option value="room">Highest The Room</option>
+              <option value="added">Recently Added</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Live Match Count + Reset */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <span className="text-zinc-400">
+            Showing{" "}
+            <strong className="text-white tabular-nums">{filtered.length}</strong>{" "}
+            of{" "}
+            <strong className="text-zinc-300 tabular-nums">
+              {initialTitles.length}
+            </strong>{" "}
+            titles
+          </span>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAll}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-yellow-300 hover:bg-white/10 transition cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reset All Filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Results Grid */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-[#10131d] py-20 text-center px-4">
+          <p className="text-lg font-bold text-white">No matching titles found</p>
+          <p className="text-sm text-zinc-400 mt-1">
+            Try clearing a filter or broadening your search.
+          </p>
+          <button
+            type="button"
+            onClick={resetAll}
+            className="mt-5 rounded-full bg-yellow-400 px-5 py-2 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
+          >
+            Reset All Filters
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5 items-stretch">
+          {filtered.map((title) => (
+            <PosterCard key={title.id} title={title} fluid />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

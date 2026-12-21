@@ -1,0 +1,795 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Award,
+  Users,
+  Calendar,
+  Clock,
+  Globe,
+  Lock,
+  Trash2,
+  CheckCircle2,
+  Loader2,
+  Quote,
+  Info,
+  DollarSign,
+  TrendingUp,
+  BadgeCheck,
+  Bookmark,
+  BookmarkCheck,
+  Share2,
+  Check,
+} from "lucide-react";
+import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
+import { formatScore, getVerdict } from "@/lib/scoring";
+import { useAuth } from "./AuthProvider";
+import { SteppedScorePicker } from "./SteppedScorePicker";
+import { PosterCard } from "./PosterCard";
+
+interface TitleDetailClientProps {
+  initialTitle: PublicTitleDTO;
+  initialReviews: RoomReviewDTO[];
+  similarTitles: PublicTitleDTO[];
+  initialInWatchlist: boolean;
+}
+
+function formatUsd(amount: number | null): string {
+  if (!amount || amount <= 0) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export function TitleDetailClient({
+  initialTitle,
+  initialReviews,
+  similarTitles,
+  initialInWatchlist,
+}: TitleDetailClientProps) {
+  const { user, openAuthModal } = useAuth();
+  const [title, setTitle] = useState<PublicTitleDTO>(initialTitle);
+  const [reviews, setReviews] = useState<RoomReviewDTO[]>(initialReviews);
+  const [inWatchlist, setInWatchlist] = useState<boolean>(initialInWatchlist);
+  const [togglingWatchlist, setTogglingWatchlist] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const existingUserReview = user
+    ? reviews.find((r) => r.userId === user.userId) ?? null
+    : null;
+
+  const [score, setScore] = useState<number>(existingUserReview?.score ?? 3.5);
+  const [comment, setComment] = useState<string>(
+    existingUserReview?.comment ?? ""
+  );
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Sync local editor & watchlist when user signs in
+  React.useEffect(() => {
+    if (existingUserReview) {
+      setScore(existingUserReview.score);
+      setComment(existingUserReview.comment ?? "");
+    }
+  }, [existingUserReview?.id]);
+
+  React.useEffect(() => {
+    if (!user) {
+      setInWatchlist(false);
+      return;
+    }
+    fetch("/api/watchlist", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.titleIds) {
+          setInWatchlist(data.titleIds.includes(title.id));
+        }
+      })
+      .catch(() => {});
+  }, [user, title.id]);
+
+  const handleToggleWatchlist = async () => {
+    if (!user) {
+      openAuthModal("register");
+      return;
+    }
+    setTogglingWatchlist(true);
+    try {
+      const res = await fetch("/api/watchlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ titleId: title.id }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setInWatchlist(Boolean(data.inWatchlist));
+      }
+    } finally {
+      setTogglingWatchlist(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    const shareText = `Check out the review for "${title.title}" on theCineMontage — see The Founder's Cut & The Room verdict!`;
+
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: `${title.title} — theCineMontage`,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // user cancelled or unsupported — fall back to clipboard copy
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSaveReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const res = await fetch(`/api/titles/${title.slug}/reviews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ score, comment }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not submit your review.");
+        return;
+      }
+
+      setTitle(data.title);
+      setReviews((prev) => {
+        const withoutMine = prev.filter((r) => r.userId !== data.review.userId);
+        return [data.review, ...withoutMine];
+      });
+      setFeedback(
+        existingUserReview
+          ? "Your review in The Room has been updated."
+          : "Thanks! Your score is now live in The Room."
+      );
+    } catch {
+      setError("Network error while saving review.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId?: string) => {
+    setDeleting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const url = reviewId
+        ? `/api/titles/${title.slug}/reviews?reviewId=${encodeURIComponent(reviewId)}`
+        : `/api/titles/${title.slug}/reviews`;
+      const res = await fetch(url, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not delete review.");
+        return;
+      }
+      setTitle(data.title);
+      if (reviewId) {
+        setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      } else if (user) {
+        setReviews((prev) => prev.filter((r) => r.userId !== user.userId));
+        setComment("");
+        setScore(3.5);
+      }
+      setFeedback("Review removed from The Room.");
+    } catch {
+      setError("Network error while deleting review.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const backdrop = title.backdropUrl || title.posterUrl;
+
+  return (
+    <div className="pb-20">
+      {/* Cinematic Backdrop Header */}
+      <div className="relative overflow-hidden pt-24 pb-14 border-b border-white/10">
+        <div className="absolute inset-0">
+          <img
+            src={backdrop}
+            alt={title.title}
+            className="h-full w-full object-cover opacity-30 blur-[2px] scale-105"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-[#08090d]/85 to-black/65" />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white transition mb-6"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Home
+          </Link>
+
+          <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] lg:grid-cols-[270px_1fr] gap-8 items-start">
+            {/* Poster */}
+            <div className="mx-auto md:mx-0 w-56 sm:w-64 md:w-full aspect-[2/3] overflow-hidden rounded-2xl border border-white/15 bg-[#121521] shadow-2xl shadow-black/80">
+              <img
+                src={title.posterUrl}
+                alt={title.title}
+                className="h-full w-full object-cover"
+              />
+            </div>
+
+            {/* Metadata + Dual Scores */}
+            <div className="space-y-6">
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-300 mb-3">
+                  <span className="rounded-md bg-white/10 px-2.5 py-1 uppercase tracking-wider text-yellow-300">
+                    {title.type === "TV_SERIES" ? "TV Series" : "Movie"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-zinc-300">
+                    <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+                    {title.releaseYear}
+                  </span>
+                  {title.runtime && (
+                    <span className="inline-flex items-center gap-1 text-zinc-300">
+                      <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                      {title.runtime}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 text-zinc-300">
+                    <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                    {title.language}
+                  </span>
+                </div>
+
+                <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+                  {title.title}
+                </h1>
+
+                {title.genres.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {title.genres.map((genre) => (
+                      <span
+                        key={genre}
+                        className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-zinc-300"
+                      >
+                        {genre}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Short Intro */}
+              <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-3xl">
+                {title.intro}
+              </p>
+
+              {/* Quick Actions: Watchlist + No-Spoiler Share */}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={togglingWatchlist}
+                  onClick={handleToggleWatchlist}
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                    inWatchlist
+                      ? "bg-yellow-400 text-black hover:bg-yellow-300"
+                      : "border border-white/15 bg-white/5 text-white hover:border-yellow-400/50 hover:bg-white/10"
+                  }`}
+                >
+                  {inWatchlist ? (
+                    <>
+                      <BookmarkCheck className="h-4 w-4" />
+                      In My Watchlist
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-4 w-4 text-yellow-400" />
+                      Add to Watchlist
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs sm:text-sm font-semibold text-zinc-200 hover:border-white/30 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                >
+                  {shareCopied ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-400" />
+                      <span className="text-emerald-300">Link Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-4 w-4" />
+                      Share Review
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Dual Verdict Panel: The Founder's Cut vs The Room */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                {/* The Founder's Cut */}
+                <div className="rounded-2xl border border-yellow-400/35 bg-[#12141e]/95 p-5 shadow-xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-yellow-400">
+                      <Award className="h-4 w-4" />
+                      The Founder&apos;s Cut
+                    </span>
+                    <span className="text-xs font-medium text-zinc-400">
+                      Out of 5
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="text-4xl font-black text-white tabular-nums">
+                      {formatScore(title.foundersCutScore)}
+                    </span>
+                    <span className="text-lg font-bold text-zinc-500">/ 5</span>
+                  </div>
+
+                  {/* Visual score bar */}
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full ${title.foundersCutVerdict.barClass}`}
+                      style={{
+                        width: `${(title.foundersCutScore / 5) * 100}%`,
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold ${title.foundersCutVerdict.badgeClass}`}
+                  >
+                    {title.foundersCutVerdict.message}
+                  </div>
+                </div>
+
+                {/* The Room */}
+                <div className="rounded-2xl border border-indigo-400/30 bg-[#12141e]/95 p-5 shadow-xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-300">
+                      <Users className="h-4 w-4" />
+                      The Room
+                    </span>
+                    <span className="text-xs font-medium text-zinc-400">
+                      {title.roomReviewCount}{" "}
+                      {title.roomReviewCount === 1 ? "review" : "reviews"}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="text-4xl font-black text-white tabular-nums">
+                      {title.roomScore !== null
+                        ? formatScore(title.roomScore)
+                        : "—"}
+                    </span>
+                    {title.roomScore !== null && (
+                      <span className="text-lg font-bold text-zinc-500">
+                        / 5
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full ${
+                        title.roomVerdict
+                          ? title.roomVerdict.barClass
+                          : "bg-indigo-500/40"
+                      }`}
+                      style={{
+                        width: `${
+                          title.roomScore !== null
+                            ? (title.roomScore / 5) * 100
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold ${
+                      title.roomVerdict
+                        ? title.roomVerdict.badgeClass
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    {title.roomVerdict
+                      ? title.roomVerdict.message
+                      : "No audience reviews yet — join The Room below!"}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Below Hero */}
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 mt-10 space-y-12">
+        {/* Top Billed Cast (Photos + Roles) + Film/Series Facts Sidebar */}
+        <section className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-8 items-start">
+          {/* Top Billed Cast */}
+          <div className="min-w-0 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black tracking-tight text-white">
+                Top Billed Cast
+              </h2>
+              {title.castDetails.length > 0 && (
+                <span className="text-xs text-zinc-400">
+                  {title.castDetails.length} cast members
+                </span>
+              )}
+            </div>
+
+            {title.castDetails.length > 0 ? (
+              <div className="no-scrollbar flex gap-3.5 overflow-x-auto snap-x snap-mandatory pb-2">
+                {title.castDetails.map((actor, idx) => (
+                  <div
+                    key={`${actor.name}-${idx}`}
+                    className="w-[132px] sm:w-[144px] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#10131d] shadow-md"
+                  >
+                    <div className="aspect-[3/4] w-full overflow-hidden bg-[#171b29] flex items-center justify-center">
+                      {actor.profileUrl ? (
+                        <img
+                          src={actor.profileUrl}
+                          alt={actor.name}
+                          className="h-full w-full object-cover object-top"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/5 border border-white/10 text-base font-black text-zinc-400 uppercase">
+                          {actor.name
+                            .split(" ")
+                            .map((w) => w[0])
+                            .join("")
+                            .slice(0, 2)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-3 space-y-0.5">
+                      <p className="text-xs font-extrabold text-white line-clamp-2 leading-snug">
+                        {actor.name}
+                      </p>
+                      {actor.character && (
+                        <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">
+                          {actor.character}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-zinc-500">No cast details listed yet.</p>
+            )}
+          </div>
+
+          {/* Facts Sidebar: Status, Original Language, Budget, Revenue */}
+          <aside className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-4">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+              <Info className="h-3.5 w-3.5 text-yellow-400" />
+              {title.type === "TV_SERIES" ? "Series Facts" : "Movie Facts"}
+            </h3>
+
+            <dl className="grid grid-cols-2 lg:grid-cols-1 gap-4 text-sm">
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                  <BadgeCheck className="h-3.5 w-3.5 text-zinc-400" />
+                  Status
+                </dt>
+                <dd className="mt-1 font-bold text-white">
+                  {title.status || "Released"}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                  <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                  Original Language
+                </dt>
+                <dd className="mt-1 font-bold text-white">{title.language}</dd>
+              </div>
+
+              {title.type === "MOVIE" && (
+                <>
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                      <DollarSign className="h-3.5 w-3.5 text-zinc-400" />
+                      Budget
+                    </dt>
+                    <dd className="mt-1 font-bold text-white tabular-nums">
+                      {formatUsd(title.budget)}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                      <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                      Revenue
+                    </dt>
+                    <dd className="mt-1 font-bold text-white tabular-nums">
+                      {formatUsd(title.revenue)}
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          </aside>
+        </section>
+
+        {/* Founder's Written Take (shown when available) */}
+        {title.foundersCutReview && (
+          <section className="rounded-2xl border border-yellow-400/20 bg-gradient-to-br from-[#141724] to-[#0d0f18] p-6 sm:p-8">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-yellow-400 mb-3">
+              <Quote className="h-4 w-4" />
+              The Founder&apos;s Cut — Written Note
+            </div>
+            <p className="text-sm sm:text-base text-zinc-200 leading-relaxed whitespace-pre-line">
+              {title.foundersCutReview}
+            </p>
+          </section>
+        )}
+
+        {/* THE ROOM: Review Submission + Community Feed */}
+        <section className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 items-start">
+          {/* Left column: Rate in The Room */}
+          <div className="rounded-2xl border border-white/10 bg-[#10131d] p-6 space-y-5 lg:sticky lg:top-24">
+            <div>
+              <h2 className="text-xl font-black text-white flex items-center gap-2">
+                <Users className="h-5 w-5 text-indigo-400" />
+                Enter The Room
+              </h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Share your verdict on the exact CineMontage 0–5 stepped scale.
+              </p>
+            </div>
+
+            {!user ? (
+              <div className="rounded-xl border border-white/10 bg-[#08090d] p-5 text-center space-y-4">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">
+                    Account required to review
+                  </p>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Guests can read all reviews freely. Create a free account to
+                    post your own score in The Room.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal("register")}
+                    className="flex-1 rounded-lg bg-yellow-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
+                  >
+                    Create Free Account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal("login")}
+                    className="flex-1 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 transition cursor-pointer"
+                  >
+                    Sign In
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveReview} className="space-y-4">
+                <SteppedScorePicker
+                  value={score}
+                  onChange={setScore}
+                  mediaType={title.type}
+                  label="Your Room Score"
+                />
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                    Your Review (optional)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    maxLength={1500}
+                    placeholder="What stood out? Worth IMAX, big TV, or skip?"
+                    className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-none"
+                  />
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                    {error}
+                  </div>
+                )}
+
+                {feedback && (
+                  <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    {feedback}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
+                  >
+                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {existingUserReview ? "Update My Review" : "Post to The Room"}
+                  </button>
+
+                  {existingUserReview && (
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => handleDeleteReview()}
+                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                      title="Delete my review"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+          </div>
+
+          {/* Right column: Audience Reviews Feed */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black text-white">
+                The Room Reviews{" "}
+                <span className="text-sm font-semibold text-zinc-400">
+                  ({reviews.length})
+                </span>
+              </h2>
+            </div>
+
+            {reviews.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-10 text-center">
+                <p className="text-base font-bold text-white">
+                  The Room is quiet so far
+                </p>
+                <p className="text-sm text-zinc-400 mt-1">
+                  Be the first member to rate{" "}
+                  <span className="text-zinc-200">{title.title}</span>.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {reviews.map((rev) => {
+                  const revVerdict = getVerdict(rev.score, title.type);
+                  return (
+                    <article
+                      key={rev.id}
+                      className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-xs font-black text-white uppercase">
+                            {rev.userName.slice(0, 2)}
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-white">
+                              {rev.userName}
+                              {user?.userId === rev.userId && (
+                                <span className="ml-2 rounded bg-yellow-400/15 px-1.5 py-0.5 text-[10px] font-bold text-yellow-300">
+                                  You
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-zinc-500">
+                              {new Date(rev.updatedAt).toLocaleDateString(
+                                "en-US",
+                                {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                }
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-black tabular-nums ${revVerdict.badgeClass}`}
+                          >
+                            {formatScore(rev.score)} / 5
+                          </span>
+
+                          {user?.role === "ADMIN" && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReview(rev.id)}
+                              className="rounded-lg border border-white/10 p-1.5 text-zinc-500 hover:border-rose-500/40 hover:text-rose-400 transition cursor-pointer"
+                              title="Remove review (Admin)"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] font-semibold text-zinc-400">
+                        Verdict:{" "}
+                        <span className={revVerdict.accentText}>
+                          {revVerdict.message}
+                        </span>
+                      </div>
+
+                      {rev.comment && (
+                        <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line">
+                          {rev.comment}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* More Like This — Genre & Cast Similarity Row */}
+        {similarTitles.length > 0 && (
+          <section className="space-y-4 pt-4 border-t border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  More Like This
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
+                  Similar {title.type === "TV_SERIES" ? "series & titles" : "movies & titles"}
+                  {title.genres.length > 0
+                    ? ` in ${title.genres.slice(0, 3).join(", ")}`
+                    : ""}
+                </p>
+              </div>
+              <Link
+                href={`/explore?type=${title.type}`}
+                className="text-xs font-semibold text-yellow-400 hover:text-yellow-300 transition"
+              >
+                Explore More →
+              </Link>
+            </div>
+
+            <div className="no-scrollbar flex gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory pb-3 pt-1">
+              {similarTitles.map((sim) => (
+                <PosterCard key={sim.id} title={sim} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

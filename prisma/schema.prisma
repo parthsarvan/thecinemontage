@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MEMBER
+  ADMIN
+}
+
+enum MediaType {
+  MOVIE
+  TV_SERIES
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  name         String
+  passwordHash String
+  role         Role            @default(MEMBER)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  reviews      RoomReview[]
+  watchlist    WatchlistItem[]
+}
+
+model Title {
+  id                    String       @id @default(cuid())
+  slug                  String       @unique
+  tmdbId                Int?
+  imdbId                String?      @unique
+  title                 String
+  type                  MediaType    @default(MOVIE)
+  releaseYear           Int
+  releaseDate           DateTime?
+  runtime               String?
+  status                String?
+  language              String       @default("English")
+  budget                BigInt?
+  revenue               BigInt?
+  genres                String[]
+  castMembers           String[]
+  castDetails           Json?
+  intro                 String
+  posterUrl             String
+  backdropUrl           String?
+  isFeatured            Boolean      @default(false)
+
+  // Public "The Founder's Cut" fields
+  foundersCutScore      Float
+  foundersCutReview     String?
+  isPersonalReview      Boolean      @default(false)
+
+  // Private 8-platform inputs (Admin portal only — never exposed on public APIs)
+  imdbScore             Float?
+  rottenTomatoesScore   Float?
+  toiScore              Float?
+  letterboxdScore       Float?
+  justWatchScore        Float?
+  traktScore            Float?
+  bollywoodHungamaScore Float?
+  moctaleScore          Float?
+
+  // Cached aggregates for "The Room" (Public reviews)
+  roomScore             Float?
+  roomReviewCount       Int          @default(0)
+
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  reviews               RoomReview[]
+  watchlistedBy         WatchlistItem[]
+
+  @@unique([tmdbId, type])
+  @@index([type])
+  @@index([releaseDate])
+  @@index([foundersCutScore])
+  @@index([isFeatured])
+  @@index([createdAt])
+}
+
+model RoomReview {
+  id        String   @id @default(cuid())
+  titleId   String
+  userId    String
+  score     Float
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([titleId, userId])
+  @@index([titleId])
+  @@index([userId])
+}
+
+model WatchlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  titleId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, titleId])
+  @@index([userId])
+  @@index([titleId])
+}
