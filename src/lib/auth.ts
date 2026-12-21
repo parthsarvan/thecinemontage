@@ -6,9 +6,18 @@ import { prisma } from "./prisma";
 export const SESSION_COOKIE_NAME = "tcm_session";
 
 function getJwtSecret(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET || "thecinemontage-local-dev-secret-change-in-prod-2026";
-  return new TextEncoder().encode(secret);
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret && secret.length >= 24) {
+    return new TextEncoder().encode(secret);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "JWT_SECRET environment variable must be set (min 24 chars) in production."
+    );
+  }
+  return new TextEncoder().encode(
+    "thecinemontage-local-dev-secret-change-in-prod-2026"
+  );
 }
 
 export async function hashPassword(password: string): Promise<string> {

@@ -8,6 +8,16 @@ import {
 } from "@/lib/scoring";
 import { slugifyTitle } from "@/lib/slug";
 
+function isSafeMediaUrl(url: string): boolean {
+  if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function parseOptionalFloat(value: unknown, max: number): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
@@ -101,6 +111,13 @@ export async function POST(request: Request) {
     if (!titleName || !intro || !posterUrl) {
       return NextResponse.json(
         { error: "Title, short intro, and poster are required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSafeMediaUrl(posterUrl) || (backdropUrl && !isSafeMediaUrl(backdropUrl))) {
+      return NextResponse.json(
+        { error: "Poster and backdrop URLs must use https:// or local /uploads/." },
         { status: 400 }
       );
     }

@@ -5,12 +5,25 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const email = String(body.email ?? "").trim().toLowerCase();
     const password = String(body.password ?? "");
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`login:${ip}:${email}`, 10, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts. Please try again later." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
+      );
+    }
 
     if (!email || !password) {
       return NextResponse.json(

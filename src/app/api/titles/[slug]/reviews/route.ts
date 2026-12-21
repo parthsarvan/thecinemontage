@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { isValidSteppedScore, snapToSteppedScale } from "@/lib/scoring";
 import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 async function recalculateRoomMetrics(titleId: string) {
   const allReviews = await prisma.roomReview.findMany({
@@ -37,6 +38,17 @@ export async function POST(
       return NextResponse.json(
         { error: "Sign in or create an account to post in The Room." },
         { status: 401 }
+      );
+    }
+
+    const limit = checkRateLimit(`review:${user.userId}`, 30, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many review updates. Please try again shortly." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
       );
     }
 
@@ -103,6 +115,17 @@ export async function DELETE(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const limit = checkRateLimit(`review:${user.userId}`, 30, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many review updates. Please try again shortly." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
+      );
     }
 
     const { slug } = await context.params;

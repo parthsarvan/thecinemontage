@@ -5,13 +5,33 @@ import {
   hashPassword,
   setSessionCookie,
 } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`register:${ip}`, 5, 60 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many accounts created from this IP. Try again later." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
+      );
+    }
+
     const body = await request.json();
-    const name = String(body.name ?? "").trim();
-    const email = String(body.email ?? "").trim().toLowerCase();
+    const name = String(body.name ?? "").trim().slice(0, 60);
+    const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
     const password = String(body.password ?? "");
+
+    if (password.length > 128) {
+      return NextResponse.json(
+        { error: "Password is too long (maximum 128 characters)." },
+        { status: 400 }
+      );
+    }
 
     if (!name || name.length < 2) {
       return NextResponse.json(

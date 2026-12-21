@@ -1,12 +1,29 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
     const session = await getCurrentUser();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(
+      `passwd:${session.userId}:${ip}`,
+      10,
+      15 * 60 * 1000
+    );
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many password attempts. Please wait a few minutes." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
+      );
     }
 
     const body = await request.json();

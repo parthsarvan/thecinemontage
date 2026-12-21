@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { snapToSteppedScale } from "@/lib/scoring";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function GET() {
   try {
@@ -125,6 +126,22 @@ export async function DELETE(request: Request) {
     const session = await getCurrentUser();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(
+      `delacc:${session.userId}:${ip}`,
+      10,
+      15 * 60 * 1000
+    );
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many attempts. Please wait a few minutes." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
+      );
     }
 
     const body = await request.json().catch(() => ({}));

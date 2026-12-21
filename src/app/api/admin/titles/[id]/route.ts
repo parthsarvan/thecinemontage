@@ -7,6 +7,16 @@ import {
   snapToSteppedScale,
 } from "@/lib/scoring";
 
+function isSafeMediaUrl(url: string): boolean {
+  if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function parseOptionalFloat(value: unknown, max: number): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
@@ -61,6 +71,19 @@ export async function PATCH(
     }
 
     const body = await request.json();
+
+    if (body.posterUrl && !isSafeMediaUrl(String(body.posterUrl).trim())) {
+      return NextResponse.json(
+        { error: "Invalid poster URL." },
+        { status: 400 }
+      );
+    }
+    if (body.backdropUrl && !isSafeMediaUrl(String(body.backdropUrl).trim())) {
+      return NextResponse.json(
+        { error: "Invalid backdrop URL." },
+        { status: 400 }
+      );
+    }
 
     const platformInputs = {
       imdbScore: parseOptionalFloat(body.imdbScore, 10),
