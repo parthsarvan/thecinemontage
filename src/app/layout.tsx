@@ -31,9 +31,11 @@ export default function RootLayout({
           <footer className="border-t border-white/10 bg-[#06070a] py-10 mt-16">
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-5 text-sm text-zinc-500">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-gradient-to-br from-yellow-400 to-amber-600 text-[11px] font-black text-black">
-                  CM
-                </span>
+                <img
+                  src="/logo.png"
+                  alt="theCineMontage"
+                  className="h-7 w-7 rounded-md object-cover border border-yellow-400/30"
+                />
                 <span className="font-semibold text-zinc-300 tracking-tight">
                   theCineMontage
                 </span>

@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import Link from "next/link";
-import { X, Film, Loader2 } from "lucide-react";
+import { X, Loader2 } from "lucide-react";
 
 export interface AuthUser {
   userId: string;
@@ -131,10 +131,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               <X className="h-5 w-5" />
             </button>
 
-            <div className="flex items-center gap-2.5 mb-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-yellow-400 to-amber-600 text-black">
-                <Film className="h-5 w-5" />
-              </div>
+            <div className="flex items-center gap-3 mb-2">
+              <img
+                src="/logo.png"
+                alt="theCineMontage"
+                className="h-10 w-10 rounded-xl object-cover border border-yellow-400/35 shadow-md shrink-0"
+              />
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-white">
                   {mode === "login"

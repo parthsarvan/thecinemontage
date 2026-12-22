@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Clapperboard,
   Search,
   ShieldCheck,
   LogOut,
@@ -66,10 +65,12 @@ export function Navbar() {
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6 lg:gap-7 min-w-0">
-          <Link href="/" className="flex items-center gap-2 group shrink-0">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-yellow-400 to-amber-600 text-black shadow-md shadow-yellow-500/20 group-hover:scale-105 transition">
-              <Clapperboard className="h-4 w-4 stroke-[2.4]" />
-            </div>
+          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+            <img
+              src="/logo.png"
+              alt="theCineMontage"
+              className="h-9 w-9 rounded-lg object-cover border border-yellow-400/35 shadow-md shadow-black/50 group-hover:scale-105 transition"
+            />
             <span className="text-base sm:text-lg font-extrabold tracking-tight text-white">
               the<span className="text-yellow-400">Cine</span>Montage
             </span>

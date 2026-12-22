@@ -18,20 +18,16 @@ struct AuthSheetView: View {
                 VStack(spacing: 22) {
                     // Header badge
                     VStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [CinemaTheme.gold, Color.orange],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 56, height: 56)
-                            Image(systemName: "film.stack.fill")
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(.black)
-                        }
+                        Image("BrandLogo")
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 72, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(CinemaTheme.gold.opacity(0.4), lineWidth: 1)
+                            )
+                            .shadow(color: CinemaTheme.gold.opacity(0.2), radius: 12, y: 4)
 
                         Text(mode == .login ? "Sign in to theCineMontage" : "Join The Room")
                             .font(.title2.weight(.black))
