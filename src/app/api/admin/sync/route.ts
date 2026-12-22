@@ -1,0 +1,91 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
+import { runIndustrySync, type SyncIndustry } from "@/lib/sync";
+
+export const dynamic = "force-dynamic";
+
+const SCHEDULE = [
+  {
+    industry: "HOLLYWOOD" as SyncIndustry,
+    timeET: "07:00 AM ET",
+    label: "Hollywood (Movies & TV Series)",
+    languages: "English",
+  },
+  {
+    industry: "BOLLYWOOD" as SyncIndustry,
+    timeET: "09:00 AM ET",
+    label: "Bollywood (Movies & TV Series)",
+    languages: "Hindi, Tamil, Telugu, Malayalam, Kannada",
+  },
+  {
+    industry: "OTHERS" as SyncIndustry,
+    timeET: "11:00 AM ET",
+    label: "Others (Movies & TV Series)",
+    languages: "Korean, Japanese",
+  },
+];
+
+export async function GET() {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+    }
+
+    const runs = await prisma.syncRun.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 12,
+    });
+
+    return NextResponse.json({
+      schedule: SCHEDULE,
+      runs: runs.map((r) => ({
+        id: r.id,
+        industry: r.industry,
+        trigger: r.trigger,
+        status: r.status,
+        importedCount: r.importedCount,
+        refreshedCount: r.refreshedCount,
+        rssMatchedCount: r.rssMatchedCount,
+        skippedCount: r.skippedCount,
+        summary: r.summary,
+        errorMessage: r.errorMessage,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    });
+  } catch (error) {
+    console.error("GET /api/admin/sync error:", error);
+    return NextResponse.json(
+      { error: "Failed to load sync history." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const raw = String(body.industry || "").toUpperCase();
+    if (raw !== "HOLLYWOOD" && raw !== "BOLLYWOOD" && raw !== "OTHERS") {
+      return NextResponse.json(
+        { error: "Industry must be HOLLYWOOD, BOLLYWOOD, or OTHERS." },
+        { status: 400 }
+      );
+    }
+
+    const result = await runIndustrySync(raw as SyncIndustry, "MANUAL");
+    return NextResponse.json({ result });
+  } catch (error) {
+    console.error("POST /api/admin/sync error:", error);
+    return NextResponse.json(
+      { error: "Manual sync failed." },
+      { status: 500 }
+    );
+  }
+}

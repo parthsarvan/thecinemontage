@@ -19,6 +19,10 @@ import {
   Search,
   DownloadCloud,
   Wand2,
+  Clock,
+  Rss,
+  Play,
+  RefreshCw,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
@@ -58,12 +62,52 @@ interface FormState {
   foundersCutReview: string;
   imdbScore: string;
   rottenTomatoesScore: string;
+  metacriticScore: string;
+  ignScore: string;
+  indianExpressScore: string;
   toiScore: string;
   letterboxdScore: string;
   justWatchScore: string;
   traktScore: string;
   bollywoodHungamaScore: string;
   moctaleScore: string;
+}
+
+interface SyncScheduleSlot {
+  industry: "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS";
+  timeET: string;
+  label: string;
+  languages: string;
+}
+
+interface SyncRunItem {
+  id: string;
+  industry: string;
+  trigger: string;
+  status: string;
+  importedCount: number;
+  refreshedCount: number;
+  rssMatchedCount: number;
+  skippedCount: number;
+  summary: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+interface RssRadarItem {
+  id: string;
+  source: "IGN" | "INDIAN_EXPRESS" | "BOLLYWOOD_HUNGAMA";
+  sourceLabel: string;
+  headline: string;
+  cleanTitle: string;
+  suggestedType: MediaType;
+  link: string;
+  publishedAt: string | null;
+  excerpt: string;
+  extractedScore: number | null;
+  extractedMax: number | null;
+  inCatalogId: string | null;
+  inCatalogSlug: string | null;
 }
 
 interface TmdbSearchHit {
@@ -78,7 +122,8 @@ interface TmdbSearchHit {
 }
 
 interface BatchImportResult {
-  mode: "IMDB_OR_RT" | "TMDB_WITH_IMDB_ID_BASELINE";
+  mode: string;
+  industry?: string;
   imported: number;
   skippedExisting: number;
   skippedNoImdb: number;
@@ -86,6 +131,7 @@ interface BatchImportResult {
   countBoth: number;
   countImdbOnly: number;
   countRtOnly: number;
+  countTmdbFallback?: number;
   importedTitles: Array<{ title: string; year: number; score: number }>;
 }
 
@@ -114,6 +160,9 @@ const EMPTY_FORM: FormState = {
   foundersCutReview: "",
   imdbScore: "",
   rottenTomatoesScore: "",
+  metacriticScore: "",
+  ignScore: "",
+  indianExpressScore: "",
   toiScore: "",
   letterboxdScore: "",
   justWatchScore: "",
@@ -131,6 +180,9 @@ function formToPlatformInputs(form: FormState): PlatformScoresInput {
   return {
     imdbScore: toNum(form.imdbScore),
     rottenTomatoesScore: toNum(form.rottenTomatoesScore),
+    metacriticScore: toNum(form.metacriticScore),
+    ignScore: toNum(form.ignScore),
+    indianExpressScore: toNum(form.indianExpressScore),
     toiScore: toNum(form.toiScore),
     letterboxdScore: toNum(form.letterboxdScore),
     justWatchScore: toNum(form.justWatchScore),
@@ -170,11 +222,20 @@ export function AdminStudioClient() {
   const [batchYearStart, setBatchYearStart] = useState("2020");
   const [batchYearEnd, setBatchYearEnd] = useState("2026");
   const [batchType, setBatchType] = useState<MediaType>("MOVIE");
-  const [batchLang, setBatchLang] = useState("ALL");
+  const [batchIndustry, setBatchIndustry] = useState("ALL");
   const [batchLimit, setBatchLimit] = useState("20");
   const [importingBatch, setImportingBatch] = useState(false);
   const [batchResult, setBatchResult] = useState<BatchImportResult | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
+
+  // Daily Automated Sync & RSS Review Radar state
+  const [syncSchedule, setSyncSchedule] = useState<SyncScheduleSlot[]>([]);
+  const [syncRuns, setSyncRuns] = useState<SyncRunItem[]>([]);
+  const [runningSyncIndustry, setRunningSyncIndustry] = useState<string | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [rssItems, setRssItems] = useState<RssRadarItem[]>([]);
+  const [loadingRss, setLoadingRss] = useState(false);
+  const [loadingRssTitleId, setLoadingRssTitleId] = useState<string | null>(null);
 
   const fetchTitles = useCallback(async () => {
     setLoadingTitles(true);
@@ -199,14 +260,41 @@ export function AdminStudioClient() {
     }
   }, []);
 
+  const fetchSyncStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/sync", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setSyncSchedule(data.schedule ?? []);
+      setSyncRuns(data.runs ?? []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const fetchRssRadar = useCallback(async () => {
+    setLoadingRss(true);
+    try {
+      const res = await fetch("/api/admin/rss", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setRssItems(data.items ?? []);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingRss(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (user?.role === "ADMIN") {
       fetchTitles();
       fetchTmdbStatus();
+      fetchSyncStatus();
     } else if (!authLoading) {
       setLoadingTitles(false);
     }
-  }, [user, authLoading, fetchTitles, fetchTmdbStatus]);
+  }, [user, authLoading, fetchTitles, fetchTmdbStatus, fetchSyncStatus]);
 
   const handleTmdbSearch = async () => {
     const q = tmdbQuery.trim();
@@ -273,6 +361,10 @@ export function AdminStudioClient() {
           d.rottenTomatoesScore !== null
             ? String(d.rottenTomatoesScore)
             : form.rottenTomatoesScore,
+        metacriticScore:
+          d.metacriticScore !== null && d.metacriticScore !== undefined
+            ? String(d.metacriticScore)
+            : form.metacriticScore,
       };
 
       const maybeComputed = computeFoundersCutFromPlatforms(
@@ -287,9 +379,13 @@ export function AdminStudioClient() {
       setTmdbResults([]);
       setTmdbQuery("");
 
-      if (d.imdbScore !== null || d.rottenTomatoesScore !== null) {
+      if (
+        d.imdbScore !== null ||
+        d.rottenTomatoesScore !== null ||
+        d.metacriticScore !== null
+      ) {
         setAutofillNote(
-          `Autofilled "${d.title}" from TMDB + OMDb (IMDb: ${d.imdbScore ?? "—"}, RT: ${d.rottenTomatoesScore ?? "—"}%). Add any other platforms and publish!`
+          `Autofilled "${d.title}" from TMDB + OMDb (IMDb: ${d.imdbScore ?? "—"}, RT: ${d.rottenTomatoesScore ?? "—"}%, Metacritic: ${d.metacriticScore ?? "—"}). Add any extra platforms and publish!`
         );
       } else {
         setAutofillNote(
@@ -315,7 +411,7 @@ export function AdminStudioClient() {
           yearStart: Number(batchYearStart),
           yearEnd: Number(batchYearEnd),
           type: batchType,
-          languageCode: batchLang,
+          industry: batchIndustry,
           limit: Number(batchLimit),
         }),
       });
@@ -330,6 +426,143 @@ export function AdminStudioClient() {
       setBatchError("Network error while running batch import.");
     } finally {
       setImportingBatch(false);
+    }
+  };
+
+  const handleManualSync = async (
+    industry: "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS"
+  ) => {
+    setRunningSyncIndustry(industry);
+    setSyncMessage(null);
+    try {
+      const res = await fetch("/api/admin/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ industry }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSyncMessage(data.error || "Sync failed.");
+        return;
+      }
+      setSyncMessage(data.result?.summary || "Sync complete.");
+      await Promise.all([fetchSyncStatus(), fetchTitles()]);
+    } catch {
+      setSyncMessage("Network error running sync.");
+    } finally {
+      setRunningSyncIndustry(null);
+    }
+  };
+
+  const handleLoadFromRss = async (rss: RssRadarItem) => {
+    setLoadingRssTitleId(rss.id);
+    setError(null);
+    setSuccess(null);
+    try {
+      if (rss.inCatalogId) {
+        const existing = titles.find((t) => t.id === rss.inCatalogId);
+        if (existing) {
+          handleEdit(existing);
+          if (rss.source === "INDIAN_EXPRESS" && rss.extractedScore !== null) {
+            setForm((prev) => ({
+              ...prev,
+              indianExpressScore: String(rss.extractedScore),
+            }));
+            setAutofillNote(
+              `Loaded "${existing.title}" for edit and pre-filled Indian Express (${rss.extractedScore}/5). Click Generate Score to update!`
+            );
+          } else {
+            setAutofillNote(
+              `Loaded "${existing.title}" for edit. Enter the ${rss.sourceLabel} score and click Generate Score!`
+            );
+          }
+          return;
+        }
+      }
+
+      // Search TMDB for cleanTitle and autofill top match
+      const searchRes = await fetch(
+        `/api/admin/tmdb/search?q=${encodeURIComponent(rss.cleanTitle)}&type=${rss.suggestedType}`
+      );
+      const searchData = await searchRes.json();
+      const hits: TmdbSearchHit[] = searchData.results ?? [];
+      if (hits.length === 0) {
+        setForm({
+          ...EMPTY_FORM,
+          title: rss.cleanTitle,
+          type: rss.suggestedType,
+          indianExpressScore:
+            rss.source === "INDIAN_EXPRESS" && rss.extractedScore !== null
+              ? String(rss.extractedScore)
+              : "",
+        });
+        setTmdbQuery(rss.cleanTitle);
+        setAutofillNote(
+          `No exact TMDB match for "${rss.cleanTitle}". Refine the search box below to autofill.`
+        );
+        return;
+      }
+
+      const best = hits[0];
+      const detailsRes = await fetch(
+        `/api/admin/tmdb/details?tmdbId=${best.tmdbId}&type=${best.type}`
+      );
+      const detailsData = await detailsRes.json();
+      if (!detailsRes.ok) {
+        setError(detailsData.error || "Could not load TMDB details.");
+        return;
+      }
+
+      const d = detailsData.details;
+      const nextForm: FormState = {
+        ...EMPTY_FORM,
+        tmdbId: d.tmdbId,
+        imdbId: d.imdbId,
+        title: d.title,
+        type: d.type,
+        releaseYear: String(d.releaseYear),
+        releaseDate: d.releaseDate ?? "",
+        runtime: d.runtime ?? "",
+        status: d.status ?? "Released",
+        language: d.language,
+        budget: d.budget !== null && d.budget !== undefined ? String(d.budget) : "",
+        revenue: d.revenue !== null && d.revenue !== undefined ? String(d.revenue) : "",
+        genres: (d.genres ?? []).join(", "),
+        castMembers: (d.castMembers ?? []).join(", "),
+        castDetails: d.castDetails ?? [],
+        intro: d.intro,
+        posterUrl: d.posterUrl ?? "",
+        backdropUrl: d.backdropUrl ?? "",
+        imdbScore: d.imdbScore !== null ? String(d.imdbScore) : "",
+        rottenTomatoesScore:
+          d.rottenTomatoesScore !== null ? String(d.rottenTomatoesScore) : "",
+        metacriticScore:
+          d.metacriticScore !== null && d.metacriticScore !== undefined
+            ? String(d.metacriticScore)
+            : "",
+        indianExpressScore:
+          rss.source === "INDIAN_EXPRESS" && rss.extractedScore !== null
+            ? String(rss.extractedScore)
+            : "",
+      };
+
+      const computed = computeFoundersCutFromPlatforms(
+        formToPlatformInputs(nextForm)
+      );
+      if (computed) {
+        nextForm.foundersCutScore = computed.snappedScore;
+        setGeneratedPreview(computed);
+      }
+      setForm(nextForm);
+      setAutofillNote(
+        `Loaded "${d.title}" via ${rss.sourceLabel} RSS + TMDB/OMDb${
+          rss.extractedScore !== null ? ` (auto-filled ${rss.extractedScore}/5)` : ""
+        }. Review scores and click Publish!`
+      );
+    } catch {
+      setError("Failed to load title from RSS item.");
+    } finally {
+      setLoadingRssTitleId(null);
     }
   };
 
@@ -406,6 +639,13 @@ export function AdminStudioClient() {
       rottenTomatoesScore:
         item.rottenTomatoesScore !== null
           ? String(item.rottenTomatoesScore)
+          : "",
+      metacriticScore:
+        item.metacriticScore !== null ? String(item.metacriticScore) : "",
+      ignScore: item.ignScore !== null ? String(item.ignScore) : "",
+      indianExpressScore:
+        item.indianExpressScore !== null
+          ? String(item.indianExpressScore)
           : "",
       toiScore: item.toiScore !== null ? String(item.toiScore) : "",
       letterboxdScore:
@@ -689,18 +929,17 @@ export function AdminStudioClient() {
 
           <div>
             <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
-              Language
+              Industry
             </label>
             <select
-              value={batchLang}
-              onChange={(e) => setBatchLang(e.target.value)}
+              value={batchIndustry}
+              onChange={(e) => setBatchIndustry(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-400 focus:outline-none"
             >
-              <option value="ALL">All Popular</option>
-              <option value="en">English (Hollywood)</option>
-              <option value="hi">Hindi (Bollywood)</option>
-              <option value="ko">Korean</option>
-              <option value="ja">Japanese</option>
+              <option value="ALL">All</option>
+              <option value="HOLLYWOOD">Hollywood (English)</option>
+              <option value="BOLLYWOOD">Bollywood (Hindi &amp; South Indian)</option>
+              <option value="OTHERS">Others (Korean &amp; Japanese)</option>
             </select>
           </div>
 
@@ -767,10 +1006,12 @@ export function AdminStudioClient() {
                 {batchType === "TV_SERIES" ? "TV series" : "movies"} live!
               </span>
               <span className="text-[11px] text-emerald-300/80">
-                {batchResult.mode === "IMDB_OR_RT"
-                  ? `Both IMDb+RT: ${batchResult.countBoth} • IMDb only: ${batchResult.countImdbOnly} • RT only: ${batchResult.countRtOnly} | `
-                  : ""}
-                Skipped: {batchResult.skippedExisting} existing •{" "}
+                Both IMDb+RT: {batchResult.countBoth} • IMDb only:{" "}
+                {batchResult.countImdbOnly} • RT/Meta: {batchResult.countRtOnly}
+                {batchResult.countTmdbFallback
+                  ? ` • TMDB fallback: ${batchResult.countTmdbFallback}`
+                  : ""}{" "}
+                | Skipped: {batchResult.skippedExisting} existing •{" "}
                 {batchResult.skippedNoImdb + batchResult.skippedNoRatings} unrated
               </span>
             </div>
@@ -788,6 +1029,226 @@ export function AdminStudioClient() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Automated Daily Sync (3x/day ET) + Live RSS Review Radar */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Daily Auto-Sync Schedule & Audit Log */}
+        <div className="lg:col-span-6 rounded-2xl border border-emerald-400/20 bg-[#10131d] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                <Clock className="h-4 w-4 text-emerald-400" />
+                Daily Auto-Sync Schedule (Eastern Time)
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Runs automatically 3x/day on AWS (7-day rolling window + RSS +
+                opening-week score refresh). Personal reviews are never overwritten.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {(syncSchedule.length > 0
+              ? syncSchedule
+              : [
+                  {
+                    industry: "HOLLYWOOD" as const,
+                    timeET: "07:00 AM ET",
+                    label: "Hollywood (Movies & TV Series)",
+                    languages: "English",
+                  },
+                  {
+                    industry: "BOLLYWOOD" as const,
+                    timeET: "09:00 AM ET",
+                    label: "Bollywood (Movies & TV Series)",
+                    languages: "Hindi, Tamil, Telugu, Malayalam, Kannada",
+                  },
+                  {
+                    industry: "OTHERS" as const,
+                    timeET: "11:00 AM ET",
+                    label: "Others (Movies & TV Series)",
+                    languages: "Korean, Japanese",
+                  },
+                ]
+            ).map((slot) => (
+              <div
+                key={slot.industry}
+                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
+                      {slot.timeET}
+                    </span>
+                    <span className="text-xs font-bold text-white truncate">
+                      {slot.label}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                    {slot.languages}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={runningSyncIndustry !== null}
+                  onClick={() => handleManualSync(slot.industry)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-emerald-400/50 hover:text-emerald-300 disabled:opacity-50 transition cursor-pointer shrink-0"
+                >
+                  {runningSyncIndustry === slot.industry ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Play className="h-3 w-3" />
+                  )}
+                  Run Now
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {syncMessage && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+              {syncMessage}
+            </div>
+          )}
+
+          {syncRuns.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-white/10">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                Recent Auto-Sync Runs
+              </p>
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                {syncRuns.slice(0, 6).map((run) => (
+                  <div
+                    key={run.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-[#08090d] border border-white/5 px-3 py-2 text-[11px]"
+                  >
+                    <div className="min-w-0">
+                      <span
+                        className={`font-bold ${
+                          run.status === "SUCCESS"
+                            ? "text-emerald-300"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {run.industry}
+                      </span>{" "}
+                      <span className="text-zinc-500">({run.trigger})</span>
+                      <p className="text-zinc-300 truncate">
+                        {run.summary || `+${run.importedCount} added`}
+                      </p>
+                    </div>
+                    <span className="text-[10px] text-zinc-500 shrink-0 tabular-nums">
+                      {new Date(run.createdAt).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Live RSS Review Radar (IGN + Indian Express + Bollywood Hungama) */}
+        <div className="lg:col-span-6 rounded-2xl border border-amber-400/20 bg-[#10131d] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                <Rss className="h-4 w-4 text-amber-400" />
+                Live RSS Review Radar
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Fresh reviews from IGN (Movies &amp; TV), Indian Express
+                (auto-reads /5 stars), &amp; Bollywood Hungama.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={loadingRss}
+              onClick={fetchRssRadar}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20 disabled:opacity-50 transition cursor-pointer shrink-0"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingRss ? "animate-spin" : ""}`}
+              />
+              {rssItems.length > 0 ? "Refresh" : "Load Live RSS"}
+            </button>
+          </div>
+
+          {rssItems.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/10 bg-[#08090d] p-6 text-center space-y-2">
+              <p className="text-xs text-zinc-400">
+                Click <strong className="text-amber-300">Load Live RSS</strong>{" "}
+                to scan the newest IGN, Indian Express &amp; Bollywood Hungama
+                reviews and 1-click load any title into the editor.
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-72 overflow-y-auto divide-y divide-white/5 rounded-xl border border-white/10 bg-[#08090d]">
+              {rssItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                        {item.sourceLabel}
+                      </span>
+                      {item.extractedScore !== null && (
+                        <span className="rounded bg-emerald-500/20 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 tabular-nums">
+                          {item.extractedScore}/{item.extractedMax ?? 5}
+                        </span>
+                      )}
+                      {item.inCatalogId ? (
+                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                          In Catalog
+                        </span>
+                      ) : (
+                        <span className="rounded bg-yellow-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-yellow-300">
+                          New
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs font-bold text-white truncate">
+                      {item.cleanTitle}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 truncate">
+                      {item.headline}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-white/10 p-1.5 text-zinc-400 hover:text-white hover:bg-white/10 transition"
+                      title={`Open on ${item.sourceLabel}`}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <button
+                      type="button"
+                      disabled={loadingRssTitleId === item.id}
+                      onClick={() => handleLoadFromRss(item)}
+                      className="rounded-lg bg-yellow-400/15 border border-yellow-400/35 px-2.5 py-1 text-[11px] font-bold text-yellow-300 hover:bg-yellow-400/25 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {loadingRssTitleId === item.id
+                        ? "Loading..."
+                        : item.inCatalogId
+                          ? "Edit"
+                          : "Autofill"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Editor + Score Generator */}
@@ -1207,7 +1668,7 @@ export function AdminStudioClient() {
                 }`}
               >
                 <Calculator className="h-3.5 w-3.5" />
-                Generate from 8 Platforms
+                Generate from {PLATFORM_CONFIGS.length} Platforms
               </button>
               <button
                 type="button"
@@ -1282,7 +1743,7 @@ export function AdminStudioClient() {
                       <span>
                         Normalized from{" "}
                         <strong className="text-white">
-                          {generatedPreview.sourceCount}/8
+                          {generatedPreview.sourceCount}/{PLATFORM_CONFIGS.length}
                         </strong>{" "}
                         platforms
                       </span>
@@ -1465,7 +1926,7 @@ export function AdminStudioClient() {
                         </span>
                       ) : (
                         <span className="rounded-full bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
-                          8-Site Mix
+                          Multi-Site Mix
                         </span>
                       )}
                     </td>

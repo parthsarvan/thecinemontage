@@ -125,6 +125,9 @@ export async function POST(request: Request) {
     const platformInputs = {
       imdbScore: parseOptionalFloat(body.imdbScore, 10),
       rottenTomatoesScore: parseOptionalFloat(body.rottenTomatoesScore, 100),
+      metacriticScore: parseOptionalFloat(body.metacriticScore, 100),
+      ignScore: parseOptionalFloat(body.ignScore, 10),
+      indianExpressScore: parseOptionalFloat(body.indianExpressScore, 5),
       toiScore: parseOptionalFloat(body.toiScore, 5),
       letterboxdScore: parseOptionalFloat(body.letterboxdScore, 5),
       justWatchScore: parseOptionalFloat(body.justWatchScore, 100),

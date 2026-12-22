@@ -39,6 +39,9 @@ export interface AdminTitleDTO extends PublicTitleDTO {
   isPersonalReview: boolean;
   imdbScore: number | null;
   rottenTomatoesScore: number | null;
+  metacriticScore: number | null;
+  ignScore: number | null;
+  indianExpressScore: number | null;
   toiScore: number | null;
   letterboxdScore: number | null;
   justWatchScore: number | null;
@@ -123,6 +126,9 @@ export function toAdminTitle(title: Title): AdminTitleDTO {
     isPersonalReview: title.isPersonalReview,
     imdbScore: title.imdbScore,
     rottenTomatoesScore: title.rottenTomatoesScore,
+    metacriticScore: title.metacriticScore,
+    ignScore: title.ignScore,
+    indianExpressScore: title.indianExpressScore,
     toiScore: title.toiScore,
     letterboxdScore: title.letterboxdScore,
     justWatchScore: title.justWatchScore,

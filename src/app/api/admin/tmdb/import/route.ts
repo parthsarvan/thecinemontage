@@ -6,12 +6,10 @@ import {
   getTmdbFullDetails,
   isOmdbConfigured,
   isTmdbConfigured,
+  normalizeIndustryBucket,
 } from "@/lib/tmdb";
-import {
-  computeFoundersCutFromPlatforms,
-  snapToSteppedScale,
-  type MediaType,
-} from "@/lib/scoring";
+import { resolveScoreOptionA } from "@/lib/sync";
+import { type MediaType } from "@/lib/scoring";
 import { slugifyTitle } from "@/lib/slug";
 
 export async function POST(request: Request) {
@@ -32,7 +30,7 @@ export async function POST(request: Request) {
     const yearStart = Math.max(2000, Math.min(2026, Number(body.yearStart) || 2020));
     const yearEnd = Math.max(yearStart, Math.min(2026, Number(body.yearEnd) || 2026));
     const type: MediaType = body.type === "TV_SERIES" ? "TV_SERIES" : "MOVIE";
-    const languageCode = String(body.languageCode || "ALL");
+    const industry = normalizeIndustryBucket(body.industry || body.languageCode || "ALL");
     const limit = Math.max(1, Math.min(50, Number(body.limit) || 20));
     const omdbEnabled = isOmdbConfigured();
 
@@ -43,7 +41,11 @@ export async function POST(request: Request) {
     let countBoth = 0;
     let countImdbOnly = 0;
     let countRtOnly = 0;
+    let countTmdbFallback = 0;
     const importedTitles: Array<{ title: string; year: number; score: number }> = [];
+
+    const minTmdbFallbackVotes =
+      industry === "BOLLYWOOD" ? 10 : industry === "OTHERS" ? 15 : 25;
 
     let page = 1;
     const maxPagesToScan = 10;
@@ -53,7 +55,7 @@ export async function POST(request: Request) {
         yearStart,
         yearEnd,
         type,
-        languageCode,
+        industry,
         page,
       });
 
@@ -62,7 +64,7 @@ export async function POST(request: Request) {
       for (const candidate of discovery.results) {
         if (imported >= limit) break;
 
-        // Check existing by tmdbId + type first to save API calls
+        // Check existing by tmdbId + type first to save OMDb API calls
         const alreadyByTmdb = await prisma.title.findFirst({
           where: { tmdbId: candidate.id, type },
           select: { id: true },
@@ -78,47 +80,50 @@ export async function POST(request: Request) {
           continue;
         }
 
-        // Strict rule: must have an IMDb ID
-        if (!details.imdbId) {
+        if (details.imdbId) {
+          const alreadyByImdb = await prisma.title.findUnique({
+            where: { imdbId: details.imdbId },
+            select: { id: true },
+          });
+          if (alreadyByImdb) {
+            skippedExisting += 1;
+            continue;
+          }
+        } else if (industry === "HOLLYWOOD" || industry === "ALL") {
           skippedNoImdb += 1;
           continue;
         }
 
-        // Check existing by imdbId or slug
-        const alreadyByImdb = await prisma.title.findUnique({
-          where: { imdbId: details.imdbId },
-          select: { id: true },
+        // Option A: Prefer IMDb / RT / Metacritic; fall back to TMDB /10 if missing
+        const resolved = resolveScoreOptionA({
+          platformScores: omdbEnabled
+            ? {
+                imdbScore: details.imdbScore,
+                rottenTomatoesScore: details.rottenTomatoesScore,
+                metacriticScore: details.metacriticScore,
+              }
+            : {},
+          tmdbVoteAverage: details.tmdbVoteAverage,
+          tmdbVoteCount: details.tmdbVoteCount,
+          minTmdbFallbackVotes,
         });
-        if (alreadyByImdb) {
-          skippedExisting += 1;
+
+        if (!resolved) {
+          skippedNoRatings += 1;
           continue;
         }
 
-        let foundersCutScore: number;
-
-        if (omdbEnabled) {
-          // Keep if IMDb exists, RT exists, or both exist; skip only if neither exists
-          if (details.imdbScore === null && details.rottenTomatoesScore === null) {
-            skippedNoRatings += 1;
-            continue;
-          }
-          if (details.imdbScore !== null && details.rottenTomatoesScore !== null) {
-            countBoth += 1;
-          } else if (details.imdbScore !== null) {
-            countImdbOnly += 1;
-          } else {
-            countRtOnly += 1;
-          }
-          const computed = computeFoundersCutFromPlatforms({
-            imdbScore: details.imdbScore,
-            rottenTomatoesScore: details.rottenTomatoesScore,
-          });
-          foundersCutScore = computed ? computed.snappedScore : 3.5;
+        if (resolved.usedTmdbFallback) {
+          countTmdbFallback += 1;
+        } else if (details.imdbScore !== null && details.rottenTomatoesScore !== null) {
+          countBoth += 1;
+        } else if (details.imdbScore !== null) {
+          countImdbOnly += 1;
         } else {
-          // Fallback when OMDb key is not yet added: convert TMDB 10-scale baseline to snapped 5-scale
-          const baseline = details.tmdbVoteAverage > 0 ? details.tmdbVoteAverage / 2 : 3.5;
-          foundersCutScore = snapToSteppedScale(baseline);
+          countRtOnly += 1;
         }
+
+        const foundersCutScore = resolved.score;
 
         // Unique slug generation
         const baseSlug = slugifyTitle(details.title, details.releaseYear);
@@ -157,6 +162,7 @@ export async function POST(request: Request) {
             foundersCutReview: null,
             imdbScore: details.imdbScore,
             rottenTomatoesScore: details.rottenTomatoesScore,
+            metacriticScore: details.metacriticScore,
           },
         });
 
@@ -173,9 +179,8 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      mode: omdbEnabled
-        ? "IMDB_OR_RT"
-        : "TMDB_WITH_IMDB_ID_BASELINE",
+      mode: omdbEnabled ? "OPTION_A_OMDB_WITH_TMDB_FALLBACK" : "TMDB_BASELINE",
+      industry,
       imported,
       skippedExisting,
       skippedNoImdb,
@@ -183,6 +188,7 @@ export async function POST(request: Request) {
       countBoth,
       countImdbOnly,
       countRtOnly,
+      countTmdbFallback,
       importedTitles,
     });
   } catch (error) {

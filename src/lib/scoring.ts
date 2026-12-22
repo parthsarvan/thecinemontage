@@ -20,6 +20,9 @@ export interface PlatformConfig {
 export interface PlatformScoresInput {
   imdbScore?: number | null;
   rottenTomatoesScore?: number | null;
+  metacriticScore?: number | null;
+  ignScore?: number | null;
+  indianExpressScore?: number | null;
   toiScore?: number | null;
   letterboxdScore?: number | null;
   justWatchScore?: number | null;
@@ -46,6 +49,33 @@ export const PLATFORM_CONFIGS: PlatformConfig[] = [
     step: 1,
     unit: "%",
     placeholder: "e.g. 92",
+  },
+  {
+    key: "metacriticScore",
+    label: "Metacritic",
+    shortLabel: "Metacritic",
+    max: 100,
+    step: 1,
+    unit: "/ 100",
+    placeholder: "e.g. 81",
+  },
+  {
+    key: "ignScore",
+    label: "IGN",
+    shortLabel: "IGN",
+    max: 10,
+    step: 0.5,
+    unit: "/ 10",
+    placeholder: "e.g. 8.0",
+  },
+  {
+    key: "indianExpressScore",
+    label: "Indian Express",
+    shortLabel: "Ind. Express",
+    max: 5,
+    step: 0.5,
+    unit: "/ 5",
+    placeholder: "e.g. 3.5",
   },
   {
     key: "toiScore",

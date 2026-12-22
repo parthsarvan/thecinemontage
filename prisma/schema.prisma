@@ -56,9 +56,12 @@ model Title {
   foundersCutReview     String?
   isPersonalReview      Boolean      @default(false)
 
-  // Private 8-platform inputs (Admin portal only — never exposed on public APIs)
+  // Private platform inputs (Admin portal only — never exposed on public APIs)
   imdbScore             Float?
   rottenTomatoesScore   Float?
+  metacriticScore       Float?
+  ignScore              Float?
+  indianExpressScore    Float?
   toiScore              Float?
   letterboxdScore       Float?
   justWatchScore        Float?
@@ -112,4 +115,20 @@ model WatchlistItem {
   @@unique([userId, titleId])
   @@index([userId])
   @@index([titleId])
+}
+
+model SyncRun {
+  id              String   @id @default(cuid())
+  industry        String
+  trigger         String
+  status          String
+  importedCount   Int      @default(0)
+  refreshedCount  Int      @default(0)
+  rssMatchedCount Int      @default(0)
+  skippedCount    Int      @default(0)
+  summary         String?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
 }
