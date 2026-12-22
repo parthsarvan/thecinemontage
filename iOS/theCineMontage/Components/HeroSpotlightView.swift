@@ -6,47 +6,76 @@ struct HeroSpotlightView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var activeIndex = 0
+    @State private var activeID: String?
 
     private var heroHeight: CGFloat {
         sizeClass == .regular ? 520 : 480
+    }
+
+    private var activeIndex: Int {
+        guard let activeID else { return 0 }
+        return titles.firstIndex(where: { $0.id == activeID }) ?? 0
     }
 
     var body: some View {
         if titles.isEmpty {
             EmptyView()
         } else {
-            ZStack(alignment: .bottom) {
-                TabView(selection: $activeIndex) {
-                    ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
-                        heroSlide(title)
-                            .tag(index)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .frame(height: heroHeight)
+            GeometryReader { geo in
+                let pageWidth = max(1, geo.size.width)
 
-                if titles.count > 1 {
-                    HStack(spacing: 7) {
-                        ForEach(0..<titles.count, id: \.self) { idx in
-                            Capsule()
-                                .fill(idx == activeIndex ? CinemaTheme.gold : Color.white.opacity(0.32))
-                                .frame(width: idx == activeIndex ? 22 : 7, height: 6)
-                                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: activeIndex)
-                                .onTapGesture {
-                                    Haptics.selection()
-                                    activeIndex = idx
-                                }
+                ZStack(alignment: .bottom) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(titles) { title in
+                                heroSlide(title)
+                                    .frame(width: pageWidth, height: heroHeight)
+                                    .id(title.id)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $activeID)
+                    .frame(width: pageWidth, height: heroHeight)
+                    // Re-snap cleanly whenever iPhone Duo folds/unfolds or iPad rotates
+                    .onChange(of: pageWidth) { _, _ in
+                        let current = activeID ?? titles.first?.id
+                        if let current {
+                            activeID = current
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .liquidGlassPill(interactive: false)
-                    .padding(.bottom, 12)
+
+                    if titles.count > 1 {
+                        HStack(spacing: 7) {
+                            ForEach(Array(titles.enumerated()), id: \.element.id) { idx, item in
+                                Capsule()
+                                    .fill(idx == activeIndex ? CinemaTheme.gold : Color.white.opacity(0.32))
+                                    .frame(width: idx == activeIndex ? 22 : 7, height: 6)
+                                    .animation(.spring(response: 0.3, dampingFraction: 0.75), value: activeIndex)
+                                    .onTapGesture {
+                                        Haptics.selection()
+                                        withAnimation(.easeInOut(duration: 0.3)) {
+                                            activeID = item.id
+                                        }
+                                    }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .liquidGlassPill(interactive: false)
+                        .padding(.bottom, 12)
+                    }
                 }
             }
+            .frame(height: heroHeight)
             .frame(maxWidth: .infinity)
             .clipped()
+            .onAppear {
+                if activeID == nil {
+                    activeID = titles.first?.id
+                }
+            }
         }
     }
 
@@ -55,11 +84,9 @@ struct HeroSpotlightView: View {
         let isWide = sizeClass == .regular
         let inWatchlist = appState.watchlistIDs.contains(item.id)
 
-        // Content lays out strictly within screen bounds; backdrop sits in .background so it NEVER pushes width!
         VStack(alignment: .leading, spacing: 11) {
             Spacer(minLength: 0)
 
-            // Metadata row
             HStack(spacing: 8) {
                 Label("Featured \(item.type.displayName)", systemImage: "sparkles")
                     .font(.caption2.weight(.heavy))
@@ -67,7 +94,7 @@ struct HeroSpotlightView: View {
                     .foregroundStyle(CinemaTheme.gold)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(CinemaTheme.surface.opacity(0.85), in: Capsule())
+                    .background(CinemaTheme.surface.opacity(0.88), in: Capsule())
                     .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.45), lineWidth: 1))
 
                 Text("\(item.formattedReleaseBadge) • \(item.language)")
@@ -88,7 +115,6 @@ struct HeroSpotlightView: View {
                 .lineLimit(isWide ? 3 : 2)
                 .frame(maxWidth: isWide ? 560 : .infinity, alignment: .leading)
 
-            // Refined Dark Obsidian Score Badges (high contrast, zero glare)
             if isWide {
                 HStack(spacing: 12) {
                     foundersScoreCard(item)
@@ -98,7 +124,6 @@ struct HeroSpotlightView: View {
                 foundersScoreCard(item)
             }
 
-            // Action Buttons (Clean Liquid Glass + crisp white CTA)
             LiquidGlassGroup(spacing: 10) {
                 HStack(spacing: 10) {
                     Button {
@@ -158,7 +183,6 @@ struct HeroSpotlightView: View {
         .padding(.bottom, 48)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .background {
-            // Color.clear constrains backdrop strictly to the container width/height
             Color.clear
                 .overlay {
                     CachedAsyncImage(urlString: item.backdropUrl ?? item.posterUrl) {

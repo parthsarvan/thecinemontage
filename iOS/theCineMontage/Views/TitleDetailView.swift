@@ -171,21 +171,27 @@ struct TitleDetailView: View {
                         Haptics.light()
                         Task { _ = await appState.toggleWatchlist(for: title) }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
-                                .foregroundStyle(inWatchlist ? .black : CinemaTheme.gold)
-                            Text(inWatchlist ? "In My Watchlist" : "Add to Watchlist")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(inWatchlist ? .black : .white)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background {
-                            if inWatchlist {
-                                Capsule().fill(CinemaTheme.gold)
-                            } else {
-                                Color.clear.liquidGlassPill(borderTint: CinemaTheme.gold, interactive: true)
+                        if inWatchlist {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bookmark.fill")
+                                Text("In My Watchlist")
+                                    .font(.subheadline.weight(.bold))
                             }
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(CinemaTheme.gold, in: Capsule())
+                        } else {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bookmark")
+                                    .foregroundStyle(CinemaTheme.gold)
+                                Text("Add to Watchlist")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .liquidGlassPill(borderTint: CinemaTheme.gold, interactive: true)
                         }
                     }
                     .buttonStyle(.plain)
