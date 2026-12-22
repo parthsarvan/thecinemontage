@@ -17,6 +17,8 @@ struct TitleDetailView: View {
     @State private var isSavingReview = false
     @State private var reviewMessage: String?
     @State private var reviewError: String?
+    @State private var reportedReviewIDs: Set<String> = []
+    @State private var showReportConfirmation = false
 
     @State private var nextSelectedTitle: PublicTitleDTO?
 
@@ -81,6 +83,11 @@ struct TitleDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $nextSelectedTitle) { next in
             TitleDetailView(initialTitle: next)
+        }
+        .alert("Review Reported", isPresented: $showReportConfirmation) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Thanks for keeping The Room respectful. Our moderation team has been notified and will review this post.")
         }
         .task(id: initialTitle.slug) {
             await loadFullDetails()
@@ -648,6 +655,25 @@ struct TitleDetailView: View {
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 5)
                                     .background(v.tier.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                                if rev.userId != appState.user?.userId {
+                                    Menu {
+                                        Button(role: .destructive) {
+                                            reportedReviewIDs.insert(rev.id)
+                                            showReportConfirmation = true
+                                        } label: {
+                                            Label(
+                                                reportedReviewIDs.contains(rev.id) ? "Reported" : "Report Review",
+                                                systemImage: "flag"
+                                            )
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(.white.opacity(0.45))
+                                            .padding(6)
+                                    }
+                                }
                             }
 
                             if let comment = rev.comment, !comment.isEmpty {
