@@ -244,7 +244,7 @@ struct ShowcaseFeedView: View {
             }
         }
         .padding(18)
-        .liquidGlassCard(cornerRadius: 22)
+        .cinemaCard(cornerRadius: 22)
     }
 
     private func verdictLadderCard(title: String, icon: String, type: MediaType) -> some View {

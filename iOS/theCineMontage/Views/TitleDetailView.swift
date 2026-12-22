@@ -94,140 +94,148 @@ struct TitleDetailView: View {
         sizeClass == .regular ? 28 : 16
     }
 
-    // MARK: - Hero Header
+    // MARK: - Hero Header (Backdrop constrained inside .background so text NEVER clips off left edge)
     private var heroHeaderSection: some View {
         let isWide = sizeClass == .regular
 
-        return ZStack(alignment: .bottomLeading) {
-            CachedAsyncImage(urlString: title.backdropUrl ?? title.posterUrl) {
-                Rectangle().fill(CinemaTheme.elevated)
-            }
-            .frame(height: isWide ? 470 : 410)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .overlay {
-                LinearGradient(
-                    colors: [
-                        CinemaTheme.background.opacity(0.35),
-                        CinemaTheme.background.opacity(0.75),
-                        CinemaTheme.background
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .bottom, spacing: 16) {
+                CachedAsyncImage(urlString: title.posterUrl) {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(CinemaTheme.elevated)
+                }
+                .frame(width: isWide ? 148 : 112, height: isWide ? 222 : 168)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                 )
-            }
+                .shadow(color: .black.opacity(0.65), radius: 14, y: 8)
 
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .bottom, spacing: 16) {
-                    CachedAsyncImage(urlString: title.posterUrl) {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(CinemaTheme.elevated)
-                    }
-                    .frame(width: isWide ? 150 : 114, height: isWide ? 225 : 171)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.65), radius: 14, y: 8)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Text(title.type.displayName.uppercased())
+                            .font(.system(size: 10, weight: .black))
+                            .foregroundStyle(CinemaTheme.gold)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8))
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Text(title.type.displayName.uppercased())
-                                .font(.system(size: 10, weight: .black))
-                                .foregroundStyle(CinemaTheme.gold)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(CinemaTheme.gold.opacity(0.18), in: Capsule())
+                        Text(title.formattedReleaseBadge)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.82))
 
-                            Text(title.formattedReleaseBadge)
+                        if let runtime = title.runtime {
+                            Text("• \(runtime)")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.8))
-
-                            if let runtime = title.runtime {
-                                Text("• \(runtime)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.75))
-                                    .lineLimit(1)
-                            }
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
                         }
+                    }
 
-                        Text(title.title)
-                            .font(isWide ? .largeTitle.weight(.black) : .title2.weight(.black))
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
+                    Text(title.title)
+                        .font(isWide ? .largeTitle.weight(.black) : .title2.weight(.black))
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                        if !title.genres.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(title.genres, id: \.self) { genre in
-                                        Text(genre)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.white.opacity(0.85))
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 4)
-                                            .liquidGlassPill(interactive: false)
-                                    }
+                    if !title.genres.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(title.genres, id: \.self) { genre in
+                                    Text(genre)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.white.opacity(0.88))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(Color.white.opacity(0.1), in: Capsule())
+                                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8))
                                 }
                             }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
-                Text(title.intro)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.84))
-                    .fixedSize(horizontal: false, vertical: true)
+            Text(title.intro)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.86))
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
 
-                // Quick Actions: Watchlist + No-Spoiler ShareLink
-                LiquidGlassGroup(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Button {
-                            Haptics.light()
-                            Task { _ = await appState.toggleWatchlist(for: title) }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
-                                Text(inWatchlist ? "In My Watchlist" : "Add to Watchlist")
-                                    .font(.subheadline.weight(.bold))
-                            }
-                            .foregroundStyle(inWatchlist ? .black : .white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background {
-                                if inWatchlist {
-                                    Capsule().fill(CinemaTheme.gold)
-                                } else {
-                                    Color.clear.liquidGlassPill(tint: CinemaTheme.gold, interactive: true)
-                                }
+            // Quick Actions: Watchlist + No-Spoiler ShareLink
+            LiquidGlassGroup(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.light()
+                        Task { _ = await appState.toggleWatchlist(for: title) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
+                                .foregroundStyle(inWatchlist ? .black : CinemaTheme.gold)
+                            Text(inWatchlist ? "In My Watchlist" : "Add to Watchlist")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(inWatchlist ? .black : .white)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background {
+                            if inWatchlist {
+                                Capsule().fill(CinemaTheme.gold)
+                            } else {
+                                Color.clear.liquidGlassPill(borderTint: CinemaTheme.gold, interactive: true)
                             }
                         }
-                        .buttonStyle(.plain)
-
-                        // No-Spoiler Native iOS Share Sheet
-                        ShareLink(
-                            item: title.webShareURL,
-                            subject: Text("\(title.title) — theCineMontage"),
-                            message: Text(title.noSpoilerShareMessage)
-                        ) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "square.and.arrow.up")
-                                Text("Share Review")
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .liquidGlassPill(interactive: true)
-                        }
-                        .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
+
+                    // No-Spoiler Native iOS Share Sheet
+                    ShareLink(
+                        item: title.webShareURL,
+                        subject: Text("\(title.title) — theCineMontage"),
+                        message: Text(title.noSpoilerShareMessage)
+                    ) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up")
+                            Text("Share Review")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .liquidGlassPill(interactive: true)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, horizontalPadding)
-            .padding(.top, 110)
-            .padding(.bottom, 12)
         }
+        .padding(.horizontal, horizontalPadding)
+        .padding(.top, 104)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            Color.clear
+                .overlay {
+                    CachedAsyncImage(urlString: title.backdropUrl ?? title.posterUrl) {
+                        Rectangle().fill(CinemaTheme.elevated)
+                    }
+                    .scaledToFill()
+                }
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            CinemaTheme.background.opacity(0.35),
+                            CinemaTheme.background.opacity(0.78),
+                            CinemaTheme.background
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+        }
+        .clipped()
     }
 
     // MARK: - Dual Verdict Cards
@@ -284,7 +292,7 @@ struct TitleDetailView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlassCard(cornerRadius: 20, tint: CinemaTheme.gold)
+            .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.gold)
 
             // The Room
             VStack(alignment: .leading, spacing: 10) {
@@ -334,7 +342,7 @@ struct TitleDetailView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlassCard(cornerRadius: 20, tint: CinemaTheme.indigo)
+            .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.indigo)
         }
     }
 
@@ -350,7 +358,7 @@ struct TitleDetailView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlassCard(cornerRadius: 18, tint: CinemaTheme.gold)
+        .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.gold)
     }
 
     // MARK: - Top Billed Cast

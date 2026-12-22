@@ -10,7 +10,7 @@ struct FounderView: View {
                         .foregroundStyle(CinemaTheme.gold)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .liquidGlassPill(tint: CinemaTheme.gold, interactive: false)
+                        .liquidGlassPill(borderTint: CinemaTheme.gold, interactive: false)
 
                     HStack(spacing: 14) {
                         Text("PS")
@@ -42,7 +42,7 @@ struct FounderView: View {
                         .lineSpacing(4)
                 }
                 .padding(20)
-                .liquidGlassCard(cornerRadius: 22, tint: CinemaTheme.gold)
+                .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.gold)
 
                 pillarCard(
                     icon: "rosette",

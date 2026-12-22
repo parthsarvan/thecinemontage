@@ -2,55 +2,40 @@ import SwiftUI
 
 enum CinemaTheme {
     static let background = Color(red: 0.031, green: 0.035, blue: 0.051)      // #08090D
-    static let surface = Color(red: 0.063, green: 0.075, blue: 0.114)         // #10131D
-    static let elevated = Color(red: 0.094, green: 0.110, blue: 0.165)        // #181C2A
+    static let surface = Color(red: 0.067, green: 0.078, blue: 0.118)         // #11141E
+    static let elevated = Color(red: 0.098, green: 0.114, blue: 0.169)        // #191D2B
     static let gold = Color(red: 0.961, green: 0.773, blue: 0.094)            // #F5C518
     static let indigo = Color(red: 0.506, green: 0.549, blue: 0.973)          // #818CF8
     static let subtleBorder = Color.white.opacity(0.11)
 }
 
-// MARK: - Native Apple Liquid Glass (iOS 26+) with Specular Fallback (iOS 18–25)
+// MARK: - Refined Dark Cinema Liquid Glass (Neutral clear glass + subtle accent rims — zero harsh solid tints)
 extension View {
     @ViewBuilder
     func liquidGlassSurface<S: InsettableShape>(
         in shape: S,
-        tint: Color? = nil,
+        borderTint: Color? = nil,
         interactive: Bool = false
     ) -> some View {
         if #available(iOS 26.0, *) {
-            if let tint {
-                if interactive {
-                    self.glassEffect(.regular.tint(tint).interactive(), in: shape)
-                } else {
-                    self.glassEffect(.regular.tint(tint), in: shape)
+            self
+                .glassEffect(
+                    interactive ? .regular.interactive() : .regular,
+                    in: shape
+                )
+                .overlay {
+                    if let borderTint {
+                        shape.strokeBorder(borderTint.opacity(0.45), lineWidth: 1)
+                    }
                 }
-            } else {
-                if interactive {
-                    self.glassEffect(.regular.interactive(), in: shape)
-                } else {
-                    self.glassEffect(.regular, in: shape)
-                }
-            }
         } else {
             self
                 .background {
                     shape
                         .fill(.ultraThinMaterial)
                         .overlay {
-                            if let tint {
-                                shape.fill(tint.opacity(0.18))
-                            }
-                        }
-                        .overlay {
                             shape.strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.28),
-                                        Color.white.opacity(0.06)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
+                                borderTint?.opacity(0.45) ?? Color.white.opacity(0.18),
                                 lineWidth: 1
                             )
                         }
@@ -59,18 +44,44 @@ extension View {
         }
     }
 
+    /// Sleek dark obsidian cinema card with optional refined 1pt colored accent border.
+    /// Guarantees high contrast and zero eye strain on OLED screens.
     @ViewBuilder
-    func liquidGlassCard(cornerRadius: CGFloat = 20, tint: Color? = nil) -> some View {
-        liquidGlassSurface(
-            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
-            tint: tint,
-            interactive: false
-        )
+    func cinemaCard(cornerRadius: CGFloat = 20, accentBorder: Color? = nil) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        self
+            .background {
+                shape
+                    .fill(CinemaTheme.surface.opacity(0.92))
+                    .overlay {
+                        if let accentBorder {
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [
+                                        accentBorder.opacity(0.08),
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        }
+                    }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    accentBorder?.opacity(0.38) ?? CinemaTheme.subtleBorder,
+                    lineWidth: 1
+                )
+            }
+            .clipShape(shape)
+            .shadow(color: .black.opacity(0.32), radius: 12, y: 6)
     }
 
+    /// Pure neutral Liquid Glass capsule pill (clean smoked glass, optional subtle border accent).
     @ViewBuilder
-    func liquidGlassPill(tint: Color? = nil, interactive: Bool = true) -> some View {
-        liquidGlassSurface(in: Capsule(), tint: tint, interactive: interactive)
+    func liquidGlassPill(borderTint: Color? = nil, interactive: Bool = true) -> some View {
+        liquidGlassSurface(in: Capsule(), borderTint: borderTint, interactive: interactive)
     }
 }
 

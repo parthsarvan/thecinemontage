@@ -48,7 +48,7 @@ struct PrivacyPolicyView: View {
                             .foregroundStyle(CinemaTheme.gold)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
-                            .liquidGlassCard(cornerRadius: 14, tint: CinemaTheme.gold)
+                            .cinemaCard(cornerRadius: 14, accentBorder: CinemaTheme.gold)
                     }
                 }
             }

@@ -332,10 +332,10 @@ struct ExploreView: View {
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .bold))
         }
-        .foregroundStyle(active ? CinemaTheme.gold : .white.opacity(0.82))
+        .foregroundStyle(active ? CinemaTheme.gold : .white.opacity(0.85))
         .padding(.horizontal, 11)
         .padding(.vertical, 7)
-        .liquidGlassPill(tint: active ? CinemaTheme.gold : nil, interactive: true)
+        .liquidGlassPill(borderTint: active ? CinemaTheme.gold : nil, interactive: true)
     }
 
     private func resetFilters() {

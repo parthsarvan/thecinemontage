@@ -91,7 +91,7 @@ struct AccountView: View {
                     .padding(.top, 4)
                 }
                 .padding(22)
-                .liquidGlassCard(cornerRadius: 22)
+                .cinemaCard(cornerRadius: 22)
 
                 infoLinksCard
             }
