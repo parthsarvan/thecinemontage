@@ -13,6 +13,7 @@ import {
   Shield,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
+import { AppStoreBadge } from "./AppStoreBadge";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -303,6 +304,10 @@ export function Navbar() {
                 </button>
               </div>
             )}
+
+            <div className="pt-1">
+              <AppStoreBadge variant="fullWidth" />
+            </div>
 
             <Link
               href="/privacy"

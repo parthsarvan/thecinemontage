@@ -24,6 +24,15 @@ function sortByStarsThenNewest(a: PublicTitleDTO, b: PublicTitleDTO): number {
   return getReleaseTimestamp(b) - getReleaseTimestamp(a);
 }
 
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export interface HomeFeed {
   heroTitles: PublicTitleDTO[];
   latestTitles: PublicTitleDTO[];
@@ -93,21 +102,34 @@ export function buildHomeFeed(
     premiumRecentTitles = premiumLast60.slice(0, 14);
   }
 
-  // Hero Spotlight: Featured first (newest -> oldest), padded with recent 4.0+ hits up to 4 slides
+  // 3. Top Rated by Stars (All 4.0 - 5.0 ranked highest stars -> newest)
+  const topRatedTitles = [...allPremium].sort(sortByStarsThenNewest).slice(0, 16);
+
+  // Hero Spotlight: Curated rotating showcase so every visit opens on a fresh standout
+  // Combines manually featured titles, recent 4.0+ hits, worthy latest releases (>= 3.0),
+  // and top-rated favorites (preferring titles with backdrop art), then shuffles 5 slides.
   const manualFeatured = pool
     .filter((t) => t.isFeatured)
     .sort(sortByNewestThenStars);
-  const heroIds = new Set(manualFeatured.map((t) => t.id));
-  const heroAutoFill = [...premiumRecentTitles, ...latestTitles].filter(
-    (t) => !heroIds.has(t.id)
-  );
-  const heroTitles =
-    manualFeatured.length >= 3
-      ? manualFeatured.slice(0, 5)
-      : [...manualFeatured, ...heroAutoFill].slice(0, 4);
+  const worthyLatest = latestTitles.filter((t) => t.foundersCutScore >= 3);
 
-  // 3. Top Rated by Stars (All 4.0 - 5.0 ranked highest stars -> newest)
-  const topRatedTitles = [...allPremium].sort(sortByStarsThenNewest).slice(0, 16);
+  const heroCandidateMap = new Map<string, PublicTitleDTO>();
+  for (const candidate of [
+    ...manualFeatured,
+    ...premiumRecentTitles.slice(0, 10),
+    ...worthyLatest.slice(0, 8),
+    ...topRatedTitles.slice(0, 10),
+  ]) {
+    if (!heroCandidateMap.has(candidate.id)) {
+      heroCandidateMap.set(candidate.id, candidate);
+    }
+    if (heroCandidateMap.size >= 16) break;
+  }
+
+  const allCandidates = Array.from(heroCandidateMap.values());
+  const withBackdrop = allCandidates.filter((t) => Boolean(t.backdropUrl));
+  const heroPool = withBackdrop.length >= 5 ? withBackdrop : allCandidates;
+  const heroTitles = shuffleArray(heroPool).slice(0, 5);
 
   // 4. Big Screen & Big TV Picks (3.5 - 3.7 ranked highest stars -> newest)
   const bigScreenPicks = pool

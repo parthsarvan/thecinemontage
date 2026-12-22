@@ -12,6 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { AppStoreBadge } from "@/components/AppStoreBadge";
 
 export const dynamic = "force-dynamic";
 
@@ -166,6 +167,7 @@ export default async function FounderPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <AppStoreBadge variant="default" />
           <Link
             href="/movies"
             className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-5 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 transition"

@@ -3,11 +3,15 @@ import Link from "next/link";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
+import { APP_STORE_ID, AppStoreBadge } from "@/components/AppStoreBadge";
 
 export const metadata: Metadata = {
   title: "theCineMontage — Ad-Free Movie & TV Review Platform",
   description:
     "Clean, ad-free Movie & TV reviews featuring The Founder's Cut and The Room on theCineMontage's signature 0–5 stepped scale.",
+  itunes: {
+    appId: APP_STORE_ID,
+  },
 };
 
 export const viewport: Viewport = {
@@ -51,7 +55,8 @@ export default function RootLayout({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-400">
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-xs text-zinc-400">
+                <AppStoreBadge variant="default" />
                 <Link href="/founder" className="hover:text-white transition">
                   The Founder
                 </Link>
