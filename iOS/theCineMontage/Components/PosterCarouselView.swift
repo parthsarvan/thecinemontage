@@ -1,0 +1,50 @@
+import SwiftUI
+
+struct PosterCarouselView: View {
+    let heading: String
+    let subtitle: String?
+    let titles: [PublicTitleDTO]
+    let onSelect: (PublicTitleDTO) -> Void
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var cardWidth: CGFloat {
+        sizeClass == .regular ? 186 : 156
+    }
+
+    var body: some View {
+        if !titles.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(heading)
+                        .font(.title3.weight(.heavy))
+                        .foregroundStyle(.white)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.58))
+                    }
+                }
+                .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 14) {
+                        ForEach(titles) { item in
+                            Button {
+                                Haptics.light()
+                                onSelect(item)
+                            } label: {
+                                PosterCardView(title: item, fixedWidth: cardWidth)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+                    .padding(.bottom, 6)
+                }
+                .scrollTargetBehavior(.viewAligned)
+            }
+        }
+    }
+}

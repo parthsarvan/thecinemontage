@@ -1,0 +1,729 @@
+import SwiftUI
+
+struct TitleDetailView: View {
+    let initialTitle: PublicTitleDTO
+
+    @Environment(AppState.self) private var appState
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    @State private var title: PublicTitleDTO
+    @State private var reviews: [RoomReviewDTO] = []
+    @State private var similarTitles: [PublicTitleDTO] = []
+    @State private var myReview: RoomReviewDTO?
+    @State private var isLoadingDetails = true
+
+    @State private var draftScore: Double = 3.5
+    @State private var draftComment = ""
+    @State private var isSavingReview = false
+    @State private var reviewMessage: String?
+    @State private var reviewError: String?
+
+    @State private var nextSelectedTitle: PublicTitleDTO?
+
+    init(initialTitle: PublicTitleDTO) {
+        self.initialTitle = initialTitle
+        self._title = State(initialValue: initialTitle)
+    }
+
+    private var inWatchlist: Bool {
+        appState.watchlistIDs.contains(title.id)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                heroHeaderSection
+                dualScoreCardsSection
+                    .padding(.horizontal, horizontalPadding)
+
+                if let note = title.foundersCutReview, !note.isEmpty {
+                    foundersNoteSection(note)
+                        .padding(.horizontal, horizontalPadding)
+                }
+
+                // Top Billed Cast + Facts (side-by-side on iPad/wide, stacked on iPhone)
+                if sizeClass == .regular {
+                    HStack(alignment: .top, spacing: 22) {
+                        topBilledCastSection
+                            .frame(maxWidth: .infinity)
+                        factsSidebarSection
+                            .frame(width: 280)
+                    }
+                    .padding(.horizontal, horizontalPadding)
+                } else {
+                    VStack(alignment: .leading, spacing: 22) {
+                        topBilledCastSection
+                        factsSidebarSection
+                            .padding(.horizontal, horizontalPadding)
+                    }
+                }
+
+                // The Room Section
+                theRoomSection
+                    .padding(.horizontal, horizontalPadding)
+
+                // More Like This
+                if !similarTitles.isEmpty {
+                    PosterCarouselView(
+                        heading: "More Like This",
+                        subtitle: title.genres.isEmpty
+                            ? "Similar picks on theCineMontage"
+                            : "Similar \(title.type.pluralName.lowercased()) in \(title.genres.prefix(3).joined(separator: ", "))",
+                        titles: similarTitles,
+                        onSelect: { nextSelectedTitle = $0 }
+                    )
+                }
+            }
+            .padding(.bottom, 42)
+        }
+        .background(CinemaTheme.background.ignoresSafeArea())
+        .ignoresSafeArea(edges: .top)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $nextSelectedTitle) { next in
+            TitleDetailView(initialTitle: next)
+        }
+        .task(id: initialTitle.slug) {
+            await loadFullDetails()
+        }
+        .onChange(of: appState.user?.userId) { _, _ in
+            Task { await loadFullDetails() }
+        }
+    }
+
+    private var horizontalPadding: CGFloat {
+        sizeClass == .regular ? 28 : 16
+    }
+
+    // MARK: - Hero Header
+    private var heroHeaderSection: some View {
+        let isWide = sizeClass == .regular
+
+        return ZStack(alignment: .bottomLeading) {
+            CachedAsyncImage(urlString: title.backdropUrl ?? title.posterUrl) {
+                Rectangle().fill(CinemaTheme.elevated)
+            }
+            .frame(height: isWide ? 470 : 410)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .overlay {
+                LinearGradient(
+                    colors: [
+                        CinemaTheme.background.opacity(0.35),
+                        CinemaTheme.background.opacity(0.75),
+                        CinemaTheme.background
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .bottom, spacing: 16) {
+                    CachedAsyncImage(urlString: title.posterUrl) {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(CinemaTheme.elevated)
+                    }
+                    .frame(width: isWide ? 150 : 114, height: isWide ? 225 : 171)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.65), radius: 14, y: 8)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Text(title.type.displayName.uppercased())
+                                .font(.system(size: 10, weight: .black))
+                                .foregroundStyle(CinemaTheme.gold)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(CinemaTheme.gold.opacity(0.18), in: Capsule())
+
+                            Text(title.formattedReleaseBadge)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.8))
+
+                            if let runtime = title.runtime {
+                                Text("• \(runtime)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Text(title.title)
+                            .font(isWide ? .largeTitle.weight(.black) : .title2.weight(.black))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if !title.genres.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(title.genres, id: \.self) { genre in
+                                        Text(genre)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.white.opacity(0.85))
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 4)
+                                            .liquidGlassPill(interactive: false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(title.intro)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.84))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // Quick Actions: Watchlist + No-Spoiler ShareLink
+                LiquidGlassGroup(spacing: 10) {
+                    HStack(spacing: 10) {
+                        Button {
+                            Haptics.light()
+                            Task { _ = await appState.toggleWatchlist(for: title) }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
+                                Text(inWatchlist ? "In My Watchlist" : "Add to Watchlist")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(inWatchlist ? .black : .white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background {
+                                if inWatchlist {
+                                    Capsule().fill(CinemaTheme.gold)
+                                } else {
+                                    Color.clear.liquidGlassPill(tint: CinemaTheme.gold, interactive: true)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        // No-Spoiler Native iOS Share Sheet
+                        ShareLink(
+                            item: title.webShareURL,
+                            subject: Text("\(title.title) — theCineMontage"),
+                            message: Text(title.noSpoilerShareMessage)
+                        ) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.arrow.up")
+                                Text("Share Review")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .liquidGlassPill(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, horizontalPadding)
+            .padding(.top, 110)
+            .padding(.bottom, 12)
+        }
+    }
+
+    // MARK: - Dual Verdict Cards
+    private var dualScoreCardsSection: some View {
+        let layout = sizeClass == .regular
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+            : AnyLayout(VStackLayout(spacing: 12))
+
+        return layout {
+            // The Founder's Cut
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("THE FOUNDER'S CUT", systemImage: "rosette")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(CinemaTheme.gold)
+                    Spacer()
+                    Text("Out of 5")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(CineScoring.format(title.foundersCutScore))
+                        .font(.system(size: 38, weight: .black).monospacedDigit())
+                        .foregroundStyle(.white)
+                    Text("/ 5")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.1))
+                        Capsule()
+                            .fill(title.foundersCutVerdict.tier.accentColor)
+                            .frame(width: geo.size.width * CGFloat(title.foundersCutScore / 5.0))
+                    }
+                }
+                .frame(height: 7)
+
+                Text(title.foundersCutVerdict.message)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(title.foundersCutVerdict.tier.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(
+                        title.foundersCutVerdict.tier.accentColor.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(title.foundersCutVerdict.tier.accentColor.opacity(0.35), lineWidth: 1)
+                    )
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .liquidGlassCard(cornerRadius: 20, tint: CinemaTheme.gold)
+
+            // The Room
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("THE ROOM", systemImage: "person.2.fill")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(CinemaTheme.indigo)
+                    Spacer()
+                    Text("\(title.roomReviewCount) \(title.roomReviewCount == 1 ? "review" : "reviews")")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(title.roomScore.map(CineScoring.format) ?? "—")
+                        .font(.system(size: 38, weight: .black).monospacedDigit())
+                        .foregroundStyle(.white)
+                    if title.roomScore != nil {
+                        Text("/ 5")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                }
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.1))
+                        if let room = title.roomScore, let v = title.roomVerdict {
+                            Capsule()
+                                .fill(v.tier.accentColor)
+                                .frame(width: geo.size.width * CGFloat(room / 5.0))
+                        }
+                    }
+                }
+                .frame(height: 7)
+
+                let roomColor = title.roomVerdict?.tier.accentColor ?? Color.white.opacity(0.6)
+                Text(title.roomVerdict?.message ?? "No audience reviews yet — enter The Room below!")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(roomColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(
+                        roomColor.opacity(title.roomVerdict != nil ? 0.14 : 0.06),
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .liquidGlassCard(cornerRadius: 20, tint: CinemaTheme.indigo)
+        }
+    }
+
+    private func foundersNoteSection(_ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("THE FOUNDER'S CUT — WRITTEN NOTE", systemImage: "quote.opening")
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(CinemaTheme.gold)
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.9))
+                .lineSpacing(4)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlassCard(cornerRadius: 18, tint: CinemaTheme.gold)
+    }
+
+    // MARK: - Top Billed Cast
+    private var topBilledCastSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Top Billed Cast")
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(.white)
+                Spacer()
+                if !title.castDetails.isEmpty {
+                    Text("\(title.castDetails.count) cast")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            .padding(.horizontal, sizeClass == .regular ? 0 : horizontalPadding)
+
+            if title.castDetails.isEmpty {
+                Text("No cast listed.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.horizontal, sizeClass == .regular ? 0 : horizontalPadding)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(title.castDetails) { actor in
+                            VStack(alignment: .leading, spacing: 0) {
+                                CachedAsyncImage(urlString: actor.profileUrl) {
+                                    ZStack {
+                                        CinemaTheme.elevated
+                                        Text(actor.initials)
+                                            .font(.title3.weight(.black))
+                                            .foregroundStyle(.white.opacity(0.4))
+                                    }
+                                }
+                                .frame(width: 122, height: 158)
+                                .clipped()
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(actor.name)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(2)
+                                    if let char = actor.character, !char.isEmpty {
+                                        Text(char)
+                                            .font(.caption2)
+                                            .foregroundStyle(.white.opacity(0.55))
+                                            .lineLimit(2)
+                                    }
+                                }
+                                .padding(9)
+                                .frame(width: 122, height: 64, alignment: .topLeading)
+                            }
+                            .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                    }
+                    .padding(.horizontal, sizeClass == .regular ? 0 : horizontalPadding)
+                }
+            }
+        }
+    }
+
+    // MARK: - Movie / Series Facts
+    private var factsSidebarSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(
+                title.type == .tvSeries ? "SERIES FACTS" : "MOVIE FACTS",
+                systemImage: "info.circle.fill"
+            )
+            .font(.caption2.weight(.heavy))
+            .foregroundStyle(CinemaTheme.gold)
+
+            LazyVGrid(
+                columns: sizeClass == .regular
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible()), GridItem(.flexible())],
+                alignment: .leading,
+                spacing: 14
+            ) {
+                factRow(label: "Status", value: title.status ?? "Released", icon: "checkmark.seal")
+                factRow(label: "Original Language", value: title.language, icon: "globe")
+                if title.type == .movie {
+                    factRow(label: "Budget", value: formatUSD(title.budget), icon: "dollarsign.circle")
+                    factRow(label: "Revenue", value: formatUSD(title.revenue), icon: "chart.line.uptrend.xyaxis")
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+        )
+    }
+
+    private func factRow(label: String, value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(label.uppercased(), systemImage: icon)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white.opacity(0.48))
+            Text(value)
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(.white)
+        }
+    }
+
+    // MARK: - The Room Composer & Feed
+    private var theRoomSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label("The Room", systemImage: "person.2.fill")
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(reviews.count) \(reviews.count == 1 ? "review" : "reviews")")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+
+            // Review composer or guest CTA
+            if appState.user == nil {
+                VStack(spacing: 12) {
+                    Image(systemName: "lock.fill")
+                        .font(.title2)
+                        .foregroundStyle(CinemaTheme.indigo)
+                    Text("Account required to rate in The Room")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("Guests can browse and read every review freely. Create a free account to post your stepped score.")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.62))
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 10) {
+                        Button("Create Account") {
+                            appState.presentAuth(.register)
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(CinemaTheme.gold, in: Capsule())
+
+                        Button("Sign In") {
+                            appState.presentAuth(.login)
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .liquidGlassPill(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
+                .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+                )
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    SteppedScorePickerView(selectedScore: $draftScore, mediaType: title.type)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Your Review (optional)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                        TextField(
+                            "Worth IMAX, big TV, or skip?",
+                            text: $draftComment,
+                            axis: .vertical
+                        )
+                        .lineLimit(3...6)
+                        .foregroundStyle(.white)
+                        .padding(12)
+                        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+                        )
+                    }
+
+                    if let reviewError {
+                        Text(reviewError)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                    }
+                    if let reviewMessage {
+                        Label(reviewMessage, systemImage: "checkmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await submitReview() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isSavingReview {
+                                    ProgressView().tint(.black)
+                                }
+                                Text(myReview != nil ? "Update My Review" : "Post to The Room")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .disabled(isSavingReview)
+                        .buttonStyle(.plain)
+
+                        if myReview != nil {
+                            Button {
+                                Task { await deleteMyReview() }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                                    .padding(12)
+                                    .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(16)
+                .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+                )
+            }
+
+            // Reviews list
+            if isLoadingDetails && reviews.isEmpty {
+                ProgressView()
+                    .tint(CinemaTheme.gold)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+            } else if reviews.isEmpty {
+                Text("The Room is quiet so far — be the first member to rate \(title.title).")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
+                    .background(CinemaTheme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(reviews) { rev in
+                        let v = CineScoring.verdict(for: rev.score, type: title.type)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(String(rev.userName.prefix(2)).uppercased())
+                                    .font(.caption2.weight(.black))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 34, height: 34)
+                                    .background(
+                                        LinearGradient(colors: [CinemaTheme.indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: Circle()
+                                    )
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(rev.userName)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text(v.shortTag)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(v.tier.accentColor)
+                                }
+                                Spacer()
+                                Text("\(CineScoring.format(rev.score)) / 5")
+                                    .font(.caption.weight(.black).monospacedDigit())
+                                    .foregroundStyle(v.tier.accentColor)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(v.tier.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+
+                            if let comment = rev.comment, !comment.isEmpty {
+                                Text(comment)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.86))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(14)
+                        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Actions
+    private func loadFullDetails() async {
+        isLoadingDetails = true
+        defer { isLoadingDetails = false }
+        do {
+            let detail = try await APIClient.shared.fetchTitleDetail(slug: initialTitle.slug)
+            self.title = detail.title
+            self.reviews = detail.reviews
+            self.similarTitles = detail.similarTitles
+            self.myReview = detail.myReview
+            if let existing = detail.myReview {
+                self.draftScore = existing.score
+                self.draftComment = existing.comment ?? ""
+            }
+        } catch {
+            // Keep initialTitle rendered cleanly
+        }
+    }
+
+    private func submitReview() async {
+        isSavingReview = true
+        reviewError = nil
+        reviewMessage = nil
+        defer { isSavingReview = false }
+
+        do {
+            let res = try await APIClient.shared.submitReview(
+                slug: title.slug,
+                score: draftScore,
+                comment: draftComment
+            )
+            self.title = res.title
+            self.myReview = res.review
+            self.reviews.removeAll { $0.userId == res.review.userId }
+            self.reviews.insert(res.review, at: 0)
+            self.reviewMessage = "Your score is now live in The Room."
+            Haptics.success()
+        } catch {
+            self.reviewError = error.localizedDescription
+        }
+    }
+
+    private func deleteMyReview() async {
+        isSavingReview = true
+        reviewError = nil
+        reviewMessage = nil
+        defer { isSavingReview = false }
+
+        do {
+            let res = try await APIClient.shared.deleteMyReview(slug: title.slug)
+            self.title = res.title
+            if let uid = appState.user?.userId {
+                self.reviews.removeAll { $0.userId == uid }
+            }
+            self.myReview = nil
+            self.draftScore = 3.5
+            self.draftComment = ""
+            self.reviewMessage = "Review removed."
+        } catch {
+            self.reviewError = error.localizedDescription
+        }
+    }
+
+    private func formatUSD(_ value: Double?) -> String {
+        guard let value, value > 0 else { return "—" }
+        let fmt = NumberFormatter()
+        fmt.numberStyle = .currency
+        fmt.currencyCode = "USD"
+        fmt.maximumFractionDigits = 0
+        return fmt.string(from: NSNumber(value: value)) ?? "—"
+    }
+}

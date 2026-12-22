@@ -1,0 +1,239 @@
+import Foundation
+
+enum APIError: LocalizedError {
+    case invalidURL
+    case serverError(String)
+    case unauthorized
+    case decodingFailed
+    case network(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Invalid server URL."
+        case .serverError(let msg): return msg
+        case .unauthorized: return "Please sign in to continue."
+        case .decodingFailed: return "Unexpected response from server."
+        case .network(let msg): return msg
+        }
+    }
+}
+
+actor APIClient {
+    static let shared = APIClient()
+
+    /// Production API hosted on AWS EC2 (`https://thecinemontage.com`).
+    let baseURL = "https://thecinemontage.com"
+
+    private let session: URLSession
+    private let decoder: JSONDecoder
+
+    init() {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 45
+        config.urlCache = URLCache(
+            memoryCapacity: 80 * 1024 * 1024,
+            diskCapacity: 300 * 1024 * 1024
+        )
+        self.session = URLSession(configuration: config)
+        self.decoder = JSONDecoder()
+    }
+
+    private func makeRequest(
+        path: String,
+        method: String = "GET",
+        body: [String: Any]? = nil,
+        requiresAuth: Bool = false
+    ) throws -> URLRequest {
+        guard let url = URL(string: "\(baseURL)\(path)") else {
+            throw APIError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        if let token = KeychainHelper.loadToken(), !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        } else if requiresAuth {
+            throw APIError.unauthorized
+        }
+
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        return request
+    }
+
+    private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw APIError.network(error.localizedDescription)
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.network("Invalid HTTP response.")
+        }
+
+        if http.statusCode == 401 {
+            if let apiErr = try? decoder.decode(APIErrorBody.self, from: data), let msg = apiErr.error {
+                throw APIError.serverError(msg)
+            }
+            throw APIError.unauthorized
+        }
+
+        if !(200...299).contains(http.statusCode) {
+            if let apiErr = try? decoder.decode(APIErrorBody.self, from: data), let msg = apiErr.error {
+                throw APIError.serverError(msg)
+            }
+            throw APIError.serverError("Request failed (HTTP \(http.statusCode)).")
+        }
+
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw APIError.decodingFailed
+        }
+    }
+
+    // MARK: - Feeds & Catalog
+    func fetchFeed(type: MediaType? = nil) async throws -> HomeFeedDTO {
+        let path = type.map { "/api/feed?type=\($0.rawValue)" } ?? "/api/feed"
+        let req = try makeRequest(path: path)
+        let res: FeedResponse = try await send(req)
+        return res.feed
+    }
+
+    func fetchAllTitles() async throws -> [PublicTitleDTO] {
+        let req = try makeRequest(path: "/api/titles")
+        let res: TitlesResponse = try await send(req)
+        return res.titles
+    }
+
+    func fetchTitleDetail(slug: String) async throws -> TitleDetailResponse {
+        let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+        let req = try makeRequest(path: "/api/titles/\(encoded)")
+        return try await send(req)
+    }
+
+    // MARK: - Auth
+    func fetchMe() async throws -> AuthUser? {
+        let req = try makeRequest(path: "/api/auth/me")
+        let res: MeResponse = try await send(req)
+        return res.user
+    }
+
+    func login(email: String, password: String) async throws -> AuthResponse {
+        let req = try makeRequest(
+            path: "/api/auth/login",
+            method: "POST",
+            body: ["email": email, "password": password]
+        )
+        return try await send(req)
+    }
+
+    func register(name: String, email: String, password: String) async throws -> AuthResponse {
+        let req = try makeRequest(
+            path: "/api/auth/register",
+            method: "POST",
+            body: ["name": name, "email": email, "password": password]
+        )
+        return try await send(req)
+    }
+
+    // MARK: - The Room Reviews
+    func submitReview(slug: String, score: Double, comment: String) async throws -> ReviewSaveResponse {
+        let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+        let req = try makeRequest(
+            path: "/api/titles/\(encoded)/reviews",
+            method: "POST",
+            body: ["score": score, "comment": comment],
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func deleteMyReview(slug: String) async throws -> ReviewDeleteResponse {
+        let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+        let req = try makeRequest(
+            path: "/api/titles/\(encoded)/reviews",
+            method: "DELETE",
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    // MARK: - Watchlist
+    func fetchWatchlist() async throws -> WatchlistResponse {
+        let req = try makeRequest(path: "/api/watchlist")
+        return try await send(req)
+    }
+
+    func toggleWatchlist(titleId: String) async throws -> Bool {
+        let req = try makeRequest(
+            path: "/api/watchlist",
+            method: "POST",
+            body: ["titleId": titleId],
+            requiresAuth: true
+        )
+        let res: WatchlistToggleResponse = try await send(req)
+        return res.inWatchlist
+    }
+
+    func removeFromWatchlist(titleId: String) async throws {
+        let encoded = titleId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? titleId
+        let req = try makeRequest(
+            path: "/api/watchlist?titleId=\(encoded)",
+            method: "DELETE",
+            requiresAuth: true
+        )
+        let _: WatchlistToggleResponse = try await send(req)
+    }
+
+    // MARK: - Account & Permanent Deletion (App Store 5.1.1(v))
+    func fetchAccount() async throws -> AccountDetailsDTO {
+        let req = try makeRequest(path: "/api/account", requiresAuth: true)
+        let res: AccountResponse = try await send(req)
+        return res.account
+    }
+
+    func updateDisplayName(_ name: String) async throws -> AuthUser {
+        let req = try makeRequest(
+            path: "/api/account",
+            method: "PATCH",
+            body: ["name": name],
+            requiresAuth: true
+        )
+        let res: AccountUpdateResponse = try await send(req)
+        return res.user
+    }
+
+    func changePassword(currentPassword: String, newPassword: String) async throws {
+        let req = try makeRequest(
+            path: "/api/account/password",
+            method: "POST",
+            body: [
+                "currentPassword": currentPassword,
+                "newPassword": newPassword
+            ],
+            requiresAuth: true
+        )
+        let _: BasicOkResponse = try await send(req)
+    }
+
+    func deleteAccount(password: String, confirmation: String) async throws {
+        let req = try makeRequest(
+            path: "/api/account",
+            method: "DELETE",
+            body: [
+                "password": password,
+                "confirmation": confirmation
+            ],
+            requiresAuth: true
+        )
+        let _: BasicOkResponse = try await send(req)
+    }
+}

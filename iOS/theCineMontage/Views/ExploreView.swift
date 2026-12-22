@@ -1,0 +1,360 @@
+import SwiftUI
+
+enum ExploreSortOption: String, CaseIterable, Identifiable {
+    case newest = "Newest Release"
+    case foundersCut = "Highest Founder's Cut"
+    case room = "Highest The Room"
+
+    var id: String { rawValue }
+}
+
+struct ExploreView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    @State private var allTitles: [PublicTitleDTO] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    @State private var searchText = ""
+    @State private var selectedType: MediaType? = nil
+    @State private var selectedTier: VerdictTier? = nil
+    @State private var selectedGenre: String = "ALL"
+    @State private var selectedLanguage: String = "ALL"
+    @State private var selectedYear: String = "ALL"
+    @State private var sortOption: ExploreSortOption = .newest
+
+    @State private var selectedTitle: PublicTitleDTO?
+
+    private var availableGenres: [String] {
+        Array(Set(allTitles.flatMap { $0.genres })).sorted()
+    }
+
+    private var availableLanguages: [String] {
+        Array(Set(allTitles.map { $0.language })).sorted()
+    }
+
+    private var availableYears: [Int] {
+        Array(Set(allTitles.map { $0.releaseYear })).sorted(by: >)
+    }
+
+    private var hasActiveFilters: Bool {
+        selectedType != nil ||
+        selectedTier != nil ||
+        selectedGenre != "ALL" ||
+        selectedLanguage != "ALL" ||
+        selectedYear != "ALL" ||
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var filteredTitles: [PublicTitleDTO] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let list = allTitles.filter { item in
+            if let selectedType, item.type != selectedType { return false }
+            if let selectedTier, item.foundersCutVerdict.tier != selectedTier { return false }
+            if selectedGenre != "ALL", !item.genres.contains(where: { $0.caseInsensitiveCompare(selectedGenre) == .orderedSame }) {
+                return false
+            }
+            if selectedLanguage != "ALL", item.language.caseInsensitiveCompare(selectedLanguage) != .orderedSame {
+                return false
+            }
+            if selectedYear != "ALL", String(item.releaseYear) != selectedYear {
+                return false
+            }
+            if !q.isEmpty {
+                let matches = item.title.lowercased().contains(q)
+                    || item.language.lowercased().contains(q)
+                    || String(item.releaseYear).contains(q)
+                    || item.genres.contains(where: { $0.lowercased().contains(q) })
+                    || item.castMembers.contains(where: { $0.lowercased().contains(q) })
+                if !matches { return false }
+            }
+            return true
+        }
+
+        switch sortOption {
+        case .newest:
+            return list.sorted {
+                if $0.releaseTimestamp != $1.releaseTimestamp {
+                    return $0.releaseTimestamp > $1.releaseTimestamp
+                }
+                return $0.foundersCutScore > $1.foundersCutScore
+            }
+        case .foundersCut:
+            return list.sorted {
+                if abs($0.foundersCutScore - $1.foundersCutScore) > 1e-6 {
+                    return $0.foundersCutScore > $1.foundersCutScore
+                }
+                return $0.releaseTimestamp > $1.releaseTimestamp
+            }
+        case .room:
+            return list.sorted {
+                let r0 = $0.roomScore ?? -1
+                let r1 = $1.roomScore ?? -1
+                if abs(r0 - r1) > 1e-6 { return r0 > r1 }
+                return $0.foundersCutScore > $1.foundersCutScore
+            }
+        }
+    }
+
+    private var gridColumns: [GridItem] {
+        let minWidth: CGFloat = sizeClass == .regular ? 185 : 156
+        return [GridItem(.adaptive(minimum: minWidth, maximum: 230), spacing: 14)]
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                CinemaTheme.background.ignoresSafeArea()
+
+                if isLoading && allTitles.isEmpty {
+                    ProgressView("Loading catalog…")
+                        .tint(CinemaTheme.gold)
+                        .foregroundStyle(.white.opacity(0.7))
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            filterToolbar
+                            resultCountBar
+
+                            if filteredTitles.isEmpty {
+                                VStack(spacing: 12) {
+                                    Image(systemName: "film.stack")
+                                        .font(.largeTitle)
+                                        .foregroundStyle(.white.opacity(0.35))
+                                    Text("No matching titles")
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text("Try clearing a filter or broadening your search.")
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.6))
+                                    Button("Reset All Filters") {
+                                        resetFilters()
+                                    }
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(CinemaTheme.gold, in: Capsule())
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 52)
+                            } else {
+                                LazyVGrid(columns: gridColumns, spacing: 16) {
+                                    ForEach(filteredTitles) { item in
+                                        Button {
+                                            Haptics.light()
+                                            selectedTitle = item
+                                        } label: {
+                                            PosterCardView(title: item)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+                        .padding(.top, 8)
+                        .padding(.bottom, 32)
+                    }
+                    .refreshable {
+                        await loadTitles()
+                    }
+                }
+            }
+            .navigationTitle("Explore")
+            .navigationBarTitleDisplayMode(.large)
+            .searchable(text: $searchText, prompt: "Title, actor, genre, language…")
+            .navigationDestination(item: $selectedTitle) { title in
+                TitleDetailView(initialTitle: title)
+            }
+        }
+        .task {
+            if allTitles.isEmpty {
+                await loadTitles()
+            }
+        }
+    }
+
+    private var filterToolbar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Row 1: Type + Verdict Pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                LiquidGlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        filterPill("All", active: selectedType == nil, accent: CinemaTheme.gold) {
+                            selectedType = nil
+                        }
+                        filterPill("Movies", active: selectedType == .movie, accent: CinemaTheme.gold) {
+                            selectedType = .movie
+                        }
+                        filterPill("TV Series", active: selectedType == .tvSeries, accent: CinemaTheme.gold) {
+                            selectedType = .tvSeries
+                        }
+
+                        Divider()
+                            .frame(height: 18)
+                            .overlay(Color.white.opacity(0.15))
+
+                        ForEach(VerdictTier.allCases) { tier in
+                            filterPill(
+                                tier.filterLabel,
+                                active: selectedTier == tier,
+                                accent: tier.accentColor
+                            ) {
+                                selectedTier = (selectedTier == tier) ? nil : tier
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
+            // Row 2: Genre, Language, Year, Sort Menus
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Menu {
+                        Button("All Genres") { selectedGenre = "ALL" }
+                        ForEach(availableGenres, id: \.self) { g in
+                            Button(g) { selectedGenre = g }
+                        }
+                    } label: {
+                        menuChip(
+                            label: selectedGenre == "ALL" ? "Genre" : selectedGenre,
+                            icon: "theatermasks",
+                            active: selectedGenre != "ALL"
+                        )
+                    }
+
+                    Menu {
+                        Button("All Languages") { selectedLanguage = "ALL" }
+                        ForEach(availableLanguages, id: \.self) { lang in
+                            Button(lang) { selectedLanguage = lang }
+                        }
+                    } label: {
+                        menuChip(
+                            label: selectedLanguage == "ALL" ? "Language" : selectedLanguage,
+                            icon: "globe",
+                            active: selectedLanguage != "ALL"
+                        )
+                    }
+
+                    Menu {
+                        Button("All Years") { selectedYear = "ALL" }
+                        ForEach(availableYears, id: \.self) { yr in
+                            Button(String(yr)) { selectedYear = String(yr) }
+                        }
+                    } label: {
+                        menuChip(
+                            label: selectedYear == "ALL" ? "Year" : selectedYear,
+                            icon: "calendar",
+                            active: selectedYear != "ALL"
+                        )
+                    }
+
+                    Menu {
+                        ForEach(ExploreSortOption.allCases) { opt in
+                            Button {
+                                sortOption = opt
+                            } label: {
+                                if sortOption == opt {
+                                    Label(opt.rawValue, systemImage: "checkmark")
+                                } else {
+                                    Text(opt.rawValue)
+                                }
+                            }
+                        }
+                    } label: {
+                        menuChip(
+                            label: sortOption.rawValue,
+                            icon: "arrow.up.arrow.down",
+                            active: true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var resultCountBar: some View {
+        HStack {
+            Text("Showing \(filteredTitles.count) of \(allTitles.count) titles")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.6))
+            Spacer()
+            if hasActiveFilters {
+                Button {
+                    Haptics.light()
+                    resetFilters()
+                } label: {
+                    Label("Reset", systemImage: "arrow.counterclockwise")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CinemaTheme.gold)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func filterPill(
+        _ label: String,
+        active: Bool,
+        accent: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Text(label)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(active ? .black : .white.opacity(0.85))
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7.5)
+                .background {
+                    if active {
+                        Capsule().fill(accent)
+                    } else {
+                        Color.clear.liquidGlassPill(interactive: true)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func menuChip(label: String, icon: String, active: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.caption2)
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .bold))
+        }
+        .foregroundStyle(active ? CinemaTheme.gold : .white.opacity(0.82))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
+        .liquidGlassPill(tint: active ? CinemaTheme.gold : nil, interactive: true)
+    }
+
+    private func resetFilters() {
+        searchText = ""
+        selectedType = nil
+        selectedTier = nil
+        selectedGenre = "ALL"
+        selectedLanguage = "ALL"
+        selectedYear = "ALL"
+    }
+
+    private func loadTitles() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            allTitles = try await APIClient.shared.fetchAllTitles()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

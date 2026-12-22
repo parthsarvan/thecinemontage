@@ -1,0 +1,83 @@
+import SwiftUI
+
+/// High-performance cached image loader using URLSession + URLCache + NSCache
+/// for silky 120Hz scrolling across poster carousels, grids, and cast strips.
+final class ImageMemoryCache: @unchecked Sendable {
+    static let shared = ImageMemoryCache()
+    private let cache = NSCache<NSString, UIImage>()
+
+    private init() {
+        cache.countLimit = 400
+        cache.totalCostLimit = 120 * 1024 * 1024
+    }
+
+    func image(for url: URL) -> UIImage? {
+        cache.object(forKey: url.absoluteString as NSString)
+    }
+
+    func store(_ image: UIImage, for url: URL) {
+        let cost = Int(image.size.width * image.size.height * image.scale * 4)
+        cache.setObject(image, forKey: url.absoluteString as NSString, cost: cost)
+    }
+}
+
+struct CachedAsyncImage<Placeholder: View>: View {
+    let urlString: String?
+    var contentMode: ContentMode = .fill
+    @ViewBuilder let placeholder: () -> Placeholder
+
+    @State private var loadedImage: UIImage?
+    @State private var isLoading = false
+
+    private var resolvedURL: URL? {
+        guard let urlString, !urlString.isEmpty else { return nil }
+        if urlString.hasPrefix("/") {
+            return URL(string: "https://thecinemontage.com\(urlString)")
+        }
+        return URL(string: urlString)
+    }
+
+    var body: some View {
+        Group {
+            if let image = loadedImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+                    .transition(.opacity.animation(.easeOut(duration: 0.22)))
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: urlString) {
+            await load()
+        }
+    }
+
+    @MainActor
+    private func load() async {
+        guard let url = resolvedURL else {
+            loadedImage = nil
+            return
+        }
+
+        if let cached = ImageMemoryCache.shared.image(for: url) {
+            self.loadedImage = cached
+            return
+        }
+
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            var req = URLRequest(url: url)
+            req.cachePolicy = .returnCacheDataElseLoad
+            let (data, _) = try await URLSession.shared.data(for: req)
+            if let img = UIImage(data: data) {
+                ImageMemoryCache.shared.store(img, for: url)
+                self.loadedImage = img
+            }
+        } catch {
+            // Keep placeholder silently on cancellation or offline
+        }
+    }
+}
