@@ -20,6 +20,7 @@ export const metadata: Metadata = {
   title: "The Founder — Parth Sarvan | theCineMontage",
   description:
     "Meet Parth Sarvan, creator of theCineMontage — the 100% ad-free Movie & TV review platform featuring The Founder's Cut and The Room.",
+  alternates: { canonical: "/founder" },
 };
 
 export default async function FounderPage() {

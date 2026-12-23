@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: "Explore & Filter — theCineMontage",
   description:
     "Filter Movies & TV Series by Genre, Language, Release Year, Watch Verdict, Cast, and Founder's Cut score.",
+  alternates: { canonical: "/explore" },
 };
 
 export default async function ExplorePage({

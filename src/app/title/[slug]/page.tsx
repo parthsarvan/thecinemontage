@@ -44,10 +44,14 @@ export async function generateMetadata({
   return {
     title: pageTitle,
     description,
+    alternates: {
+      canonical: `/title/${slug}`,
+    },
     openGraph: {
       title: pageTitle,
       description,
       type: "website",
+      url: `https://thecinemontage.com/title/${slug}`,
       siteName: "theCineMontage",
       images: shareImage ? [{ url: shareImage, alt: title.title }] : [],
     },
@@ -110,13 +114,88 @@ export default async function TitleDetailPage({
     10
   );
 
+  // Google Rich Results JSON-LD (Option A: includes Founder's Cut rating on reviewed titles
+  // while keeping OpenGraph social share cards 100% no-spoiler!)
+  const pageUrl = `https://thecinemontage.com/title/${publicTitle.slug}`;
+  const images = [publicTitle.posterUrl, publicTitle.backdropUrl].filter(
+    (u): u is string => Boolean(u)
+  );
+
+  const schemaObject: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": publicTitle.type === "TV_SERIES" ? "TVSeries" : "Movie",
+    name: publicTitle.title,
+    url: pageUrl,
+    image: images,
+    description: publicTitle.intro,
+    inLanguage: publicTitle.language,
+    genre: publicTitle.genres,
+    ...(publicTitle.releaseDate
+      ? { datePublished: publicTitle.releaseDate }
+      : { datePublished: `${publicTitle.releaseYear}-01-01` }),
+    ...(publicTitle.castMembers.length > 0
+      ? {
+          actor: publicTitle.castMembers.slice(0, 8).map((name) => ({
+            "@type": "Person",
+            name,
+          })),
+        }
+      : {}),
+  };
+
+  if (!publicTitle.isUpcoming) {
+    schemaObject.review = {
+      "@type": "Review",
+      name: `${publicTitle.title} — The Founder's Cut Review`,
+      url: pageUrl,
+      datePublished: title.updatedAt.toISOString(),
+      author: {
+        "@type": "Person",
+        name: "Parth Sarvan",
+        url: "https://thecinemontage.com/founder",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "theCineMontage",
+        url: "https://thecinemontage.com",
+      },
+      reviewBody:
+        publicTitle.foundersCutReview ||
+        `The Founder's Cut verdict: ${publicTitle.foundersCutVerdict.message}.`,
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: publicTitle.foundersCutScore,
+        bestRating: 5,
+        worstRating: 0,
+      },
+    };
+
+    if (publicTitle.roomScore !== null && publicTitle.roomReviewCount > 0) {
+      schemaObject.aggregateRating = {
+        "@type": "AggregateRating",
+        ratingValue: publicTitle.roomScore,
+        bestRating: 5,
+        worstRating: 0,
+        ratingCount: publicTitle.roomReviewCount,
+      };
+    }
+  }
+
   return (
-    <TitleDetailClient
-      initialTitle={publicTitle}
-      initialReviews={title.reviews.map(toRoomReviewDTO)}
-      similarTitles={similarTitles}
-      initialInWatchlist={initialInWatchlist}
-      initialIsNotifying={initialIsNotifying}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(schemaObject).replace(/</g, "\\u003c"),
+        }}
+      />
+      <TitleDetailClient
+        initialTitle={publicTitle}
+        initialReviews={title.reviews.map(toRoomReviewDTO)}
+        similarTitles={similarTitles}
+        initialInWatchlist={initialInWatchlist}
+        initialIsNotifying={initialIsNotifying}
+      />
+    </>
   );
 }

@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Movies — theCineMontage",
   description:
     "Explore ad-free Movie reviews on theCineMontage — Latest releases, IMAX/Dolby must-watches, and star-ranked verdicts.",
+  alternates: { canonical: "/movies" },
 };
 
 export default async function MoviesPage() {

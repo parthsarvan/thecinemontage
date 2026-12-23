@@ -3,15 +3,67 @@ import Link from "next/link";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
-import { APP_STORE_ID, AppStoreBadge } from "@/components/AppStoreBadge";
+import {
+  APP_STORE_ID,
+  APP_STORE_URL,
+  AppStoreBadge,
+} from "@/components/AppStoreBadge";
+
+const SITE_URL = "https://thecinemontage.com";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  applicationName: "theCineMontage",
   title: "theCineMontage — Ad-Free Movie & TV Review Platform",
   description:
     "Clean, ad-free Movie & TV reviews featuring The Founder's Cut and The Room on theCineMontage's signature 0–5 stepped scale.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    siteName: "theCineMontage",
+    type: "website",
+    url: SITE_URL,
+    title: "theCineMontage — Ad-Free Movie & TV Review Platform",
+    description:
+      "Honest, ad-free Movie & TV Series verdicts featuring The Founder's Cut and The Room — IMAX, Dolby, 4K big-TV, couch night, or hard pass.",
+    images: [{ url: "/logo.png", width: 512, height: 512, alt: "theCineMontage" }],
+  },
   itunes: {
     appId: APP_STORE_ID,
   },
+};
+
+const SITE_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: "theCineMontage",
+      description:
+        "Ad-free Movie & TV Series review platform featuring The Founder's Cut and The Room.",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${SITE_URL}/explore?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+    },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "theCineMontage",
+      url: SITE_URL,
+      logo: `${SITE_URL}/logo.png`,
+      founder: {
+        "@type": "Person",
+        name: "Parth Sarvan",
+        url: `${SITE_URL}/founder`,
+      },
+      sameAs: [APP_STORE_URL],
+    },
+  ],
 };
 
 export const viewport: Viewport = {
@@ -29,6 +81,12 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-[#08090d] text-zinc-100 antialiased selection:bg-yellow-400/30 selection:text-yellow-100">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(SITE_JSON_LD).replace(/</g, "\\u003c"),
+          }}
+        />
         <AuthProvider>
           <Navbar />
           <main className="min-h-screen">{children}</main>
