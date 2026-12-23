@@ -52,22 +52,27 @@ struct SteppedScorePickerView: View {
             )
             .tint(CinemaTheme.gold)
 
-            // 21 Exact Stepped Scale Pills
+            // 21 Exact Stepped Scale Pills (5-Tier Color Scale)
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(CineScoring.steppedScale, id: \.self) { step in
                     let isSelected = abs(step - selectedScore) < 1e-6
+                    let stepTier = CineScoring.verdict(for: step, type: mediaType).tier
                     Button {
                         Haptics.selection()
                         selectedScore = step
                     } label: {
                         Text(CineScoring.format(step))
                             .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(isSelected ? .black : .white.opacity(0.85))
+                            .foregroundStyle(isSelected ? stepTier.scoreBadgeText : .white.opacity(0.85))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                             .background(
-                                isSelected ? CinemaTheme.gold : Color.white.opacity(0.07),
+                                isSelected ? stepTier.scoreBadgeFill : Color.white.opacity(0.07),
                                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(isSelected && stepTier == .premium ? stepTier.badgeBorder : Color.clear, lineWidth: 1)
                             )
                     }
                     .buttonStyle(.plain)
@@ -78,20 +83,20 @@ struct SteppedScorePickerView: View {
             HStack {
                 Text(verdict.message)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(verdict.tier.accentColor)
+                    .foregroundStyle(verdict.tier.badgeForeground)
                 Spacer(minLength: 8)
                 Text(verdict.shortTag.uppercased())
                     .font(.system(size: 9.5, weight: .black))
-                    .foregroundStyle(verdict.tier.accentColor)
+                    .foregroundStyle(verdict.tier.badgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color.black.opacity(0.3), in: Capsule())
+                    .background(Color.black.opacity(0.32), in: Capsule())
             }
             .padding(11)
-            .background(verdict.tier.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(verdict.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(verdict.tier.accentColor.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(verdict.tier.badgeBorder, lineWidth: 1)
             )
         }
         .padding(14)

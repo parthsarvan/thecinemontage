@@ -12,6 +12,16 @@ struct CastDetailDTO: Codable, Hashable, Identifiable {
     }
 }
 
+struct WatchProviderDTO: Codable, Hashable, Identifiable {
+    var id: String { "\(name)-\(type)" }
+    let name: String
+    let logoUrl: String?
+    let type: String // "THEATER" | "STREAM" | "RENT"
+
+    var isTheater: Bool { type == "THEATER" }
+    var isRent: Bool { type == "RENT" }
+}
+
 struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let id: String
     let slug: String
@@ -30,6 +40,8 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let intro: String
     let posterUrl: String
     let backdropUrl: String?
+    let trailerKey: String?
+    let watchProviders: [WatchProviderDTO]?
     let isFeatured: Bool
     let isUpcoming: Bool?
     let notifyCount: Int?
@@ -47,6 +59,16 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
 
     var waitingCount: Int {
         notifyCount ?? 0
+    }
+
+    var watchProvidersList: [WatchProviderDTO] {
+        watchProviders ?? []
+    }
+
+    var cleanTrailerKey: String? {
+        guard let key = trailerKey?.trimmingCharacters(in: .whitespacesAndNewlines),
+              key.count == 11 else { return nil }
+        return key
     }
 
     private var parsedReleaseDate: Date? {
@@ -142,6 +164,27 @@ struct HomeFeedDTO: Codable {
 
     var upcomingList: [PublicTitleDTO] {
         upcomingTitles ?? []
+    }
+
+    func replacing(_ updated: PublicTitleDTO) -> HomeFeedDTO {
+        func swap(_ list: [PublicTitleDTO]) -> [PublicTitleDTO] {
+            list.map { $0.id == updated.id ? updated : $0 }
+        }
+        return HomeFeedDTO(
+            heroTitles: swap(heroTitles),
+            upcomingTitles: upcomingTitles.map(swap),
+            latestTitles: swap(latestTitles),
+            latest30DayCount: latest30DayCount,
+            premiumRecentTitles: swap(premiumRecentTitles),
+            premium60DayCount: premium60DayCount,
+            topRatedTitles: swap(topRatedTitles),
+            bigScreenPicks: swap(bigScreenPicks),
+            flexPicks: swap(flexPicks),
+            homeOnlyPicks: swap(homeOnlyPicks),
+            movies: swap(movies),
+            tvSeries: swap(tvSeries),
+            couchAndWeekend: swap(couchAndWeekend)
+        )
     }
 }
 

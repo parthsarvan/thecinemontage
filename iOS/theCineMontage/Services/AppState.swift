@@ -17,6 +17,8 @@ final class AppState {
     var unreadNotificationCount: Int = 0
     var showNotificationsSheet = false
     var pendingDeepLinkSlug: String? = nil
+    var lastUpdatedTitle: PublicTitleDTO? = nil
+    var lastUpdatedTimestamp: Date = .distantPast
 
     enum AuthSheetMode {
         case login
@@ -240,6 +242,14 @@ final class AppState {
         unreadNotificationCount = 0
         if let count = try? await APIClient.shared.markAllNotificationsRead() {
             unreadNotificationCount = count
+        }
+    }
+
+    func broadcastUpdatedTitle(_ updated: PublicTitleDTO) {
+        lastUpdatedTitle = updated
+        lastUpdatedTimestamp = Date()
+        if let idx = watchlistTitles.firstIndex(where: { $0.id == updated.id }) {
+            watchlistTitles[idx] = updated
         }
     }
 

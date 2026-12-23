@@ -223,12 +223,17 @@ struct HeroSpotlightView: View {
     }
 
     private func foundersScoreCard(_ item: PublicTitleDTO) -> some View {
-        HStack(spacing: 10) {
+        let tier = item.foundersCutVerdict.tier
+        return HStack(spacing: 10) {
             Text(CineScoring.format(item.foundersCutScore))
                 .font(.title3.weight(.black).monospacedDigit())
-                .foregroundStyle(.black)
+                .foregroundStyle(tier.scoreBadgeText)
                 .frame(width: 40, height: 40)
-                .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(tier.badgeBorder.opacity(tier == .premium ? 0.9 : 0), lineWidth: 1)
+                )
 
             VStack(alignment: .leading, spacing: 2) {
                 Label("The Founder's Cut", systemImage: "rosette")
@@ -237,7 +242,7 @@ struct HeroSpotlightView: View {
                     .foregroundStyle(CinemaTheme.gold)
                 Text(item.foundersCutVerdict.message)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.95))
+                    .foregroundStyle(tier.accentColor)
                     .lineLimit(2)
             }
         }
@@ -247,15 +252,19 @@ struct HeroSpotlightView: View {
     }
 
     private func roomScoreCard(_ item: PublicTitleDTO) -> some View {
-        HStack(spacing: 10) {
+        let roomTier = item.roomVerdict?.tier
+        return HStack(spacing: 10) {
             Text(item.roomScore.map(CineScoring.format) ?? "—")
                 .font(.title3.weight(.black).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(roomTier?.scoreBadgeText ?? .white)
                 .frame(width: 40, height: 40)
-                .background(CinemaTheme.indigo.opacity(0.25), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(
+                    roomTier?.scoreBadgeFill ?? CinemaTheme.indigo.opacity(0.25),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(CinemaTheme.indigo.opacity(0.45), lineWidth: 1)
+                        .strokeBorder(roomTier?.badgeBorder ?? CinemaTheme.indigo.opacity(0.45), lineWidth: 1)
                 )
 
             VStack(alignment: .leading, spacing: 2) {

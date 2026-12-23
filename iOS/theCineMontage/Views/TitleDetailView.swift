@@ -17,6 +17,7 @@ struct TitleDetailView: View {
     @State private var isSavingReview = false
     @State private var reviewMessage: String?
     @State private var reviewError: String?
+    @State private var showConfirmReviewAlert = false
     @State private var reportedReviewIDs: Set<String> = []
     @State private var showReportConfirmation = false
 
@@ -52,6 +53,16 @@ struct TitleDetailView: View {
                 if let note = title.foundersCutReview, !note.isEmpty {
                     foundersNoteSection(note)
                         .padding(.horizontal, horizontalPadding)
+                }
+
+                // Official Trailer (Above Top Billed Cast)
+                if let trailerKey = title.cleanTrailerKey {
+                    TrailerPlayerView(
+                        trailerKey: trailerKey,
+                        title: title.title,
+                        backdropUrl: title.backdropUrl
+                    )
+                    .padding(.horizontal, horizontalPadding)
                 }
 
                 // Top Billed Cast + Facts (side-by-side on iPad/wide, stacked on iPhone)
@@ -99,6 +110,18 @@ struct TitleDetailView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Thanks for keeping The Room respectful. Our moderation team has been notified and will review this post.")
+        }
+        .alert(
+            myReview != nil ? "Update Your Room Score?" : "Post Your Room Score?",
+            isPresented: $showConfirmReviewAlert
+        ) {
+            Button("Cancel", role: .cancel) {}
+            Button(myReview != nil ? "Confirm & Update" : "Confirm & Post") {
+                Task { await submitReview() }
+            }
+        } message: {
+            let chosen = CineScoring.verdict(for: draftScore, type: title.type)
+            Text("Are you sure you want to rate \"\(title.title)\" \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
         }
         .task(id: initialTitle.slug) {
             await loadFullDetails()
@@ -272,6 +295,81 @@ struct TitleDetailView: View {
                     }
                 }
             }
+
+            // Where to Watch (Platform-Only — Clean Pills)
+            if !title.watchProvidersList.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label(
+                            title.isUpcomingRelease ? "RELEASING ON" : "WHERE TO WATCH",
+                            systemImage: "tv.fill"
+                        )
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(.white.opacity(0.75))
+                        Spacer()
+                        Text("Data via TMDB / JustWatch")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.4))
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(title.watchProvidersList) { provider in
+                                HStack(spacing: 6) {
+                                    if provider.isTheater {
+                                        Image(systemName: "ticket.fill")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.gold)
+                                    } else if let logo = provider.logoUrl {
+                                        CachedAsyncImage(urlString: logo) {
+                                            RoundedRectangle(cornerRadius: 5).fill(CinemaTheme.elevated)
+                                        }
+                                        .frame(width: 20, height: 20)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    } else {
+                                        Image(systemName: "tv")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.white.opacity(0.7))
+                                    }
+
+                                    Text(provider.name)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(provider.isTheater ? Color(red: 0.99, green: 0.88, blue: 0.45) : .white)
+
+                                    if provider.isRent {
+                                        Text("Rent/Buy")
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.5))
+                                    }
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(
+                                    provider.isTheater
+                                        ? CinemaTheme.gold.opacity(0.14)
+                                        : CinemaTheme.surface.opacity(0.95),
+                                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .strokeBorder(
+                                            provider.isTheater
+                                                ? CinemaTheme.gold.opacity(0.42)
+                                                : Color.white.opacity(0.14),
+                                            lineWidth: 0.9
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8)
+                )
+            }
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.top, 104)
@@ -383,7 +481,7 @@ struct TitleDetailView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.1))
                         Capsule()
-                            .fill(title.foundersCutVerdict.tier.accentColor)
+                            .fill(title.foundersCutVerdict.tier.barFill)
                             .frame(width: geo.size.width * CGFloat(title.foundersCutScore / 5.0))
                     }
                 }
@@ -391,16 +489,16 @@ struct TitleDetailView: View {
 
                 Text(title.foundersCutVerdict.message)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(title.foundersCutVerdict.tier.accentColor)
+                    .foregroundStyle(title.foundersCutVerdict.tier.badgeForeground)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
                     .background(
-                        title.foundersCutVerdict.tier.accentColor.opacity(0.14),
+                        title.foundersCutVerdict.tier.badgeBackground,
                         in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(title.foundersCutVerdict.tier.accentColor.opacity(0.35), lineWidth: 1)
+                            .strokeBorder(title.foundersCutVerdict.tier.badgeBorder, lineWidth: 1)
                     )
             }
             .padding(16)
@@ -435,22 +533,26 @@ struct TitleDetailView: View {
                         Capsule().fill(Color.white.opacity(0.1))
                         if let room = title.roomScore, let v = title.roomVerdict {
                             Capsule()
-                                .fill(v.tier.accentColor)
+                                .fill(v.tier.barFill)
                                 .frame(width: geo.size.width * CGFloat(room / 5.0))
                         }
                     }
                 }
                 .frame(height: 7)
 
-                let roomColor = title.roomVerdict?.tier.accentColor ?? Color.white.opacity(0.6)
+                let roomTier = title.roomVerdict?.tier
                 Text(title.roomVerdict?.message ?? "No audience reviews yet — enter The Room below!")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(roomColor)
+                    .foregroundStyle(roomTier?.badgeForeground ?? Color.white.opacity(0.6))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
                     .background(
-                        roomColor.opacity(title.roomVerdict != nil ? 0.14 : 0.06),
+                        roomTier?.badgeBackground ?? Color.white.opacity(0.06),
                         in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(roomTier?.badgeBorder ?? Color.white.opacity(0.1), lineWidth: 1)
                     )
             }
             .padding(16)
@@ -699,7 +801,8 @@ struct TitleDetailView: View {
 
                     HStack(spacing: 10) {
                         Button {
-                            Task { await submitReview() }
+                            Haptics.light()
+                            showConfirmReviewAlert = true
                         } label: {
                             HStack(spacing: 6) {
                                 if isSavingReview {
@@ -775,10 +878,14 @@ struct TitleDetailView: View {
                                 Spacer()
                                 Text("\(CineScoring.format(rev.score)) / 5")
                                     .font(.caption.weight(.black).monospacedDigit())
-                                    .foregroundStyle(v.tier.accentColor)
+                                    .foregroundStyle(v.tier.badgeForeground)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 5)
-                                    .background(v.tier.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .background(v.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
+                                    )
 
                                 if rev.userId != appState.user?.userId {
                                     Menu {
@@ -826,6 +933,7 @@ struct TitleDetailView: View {
         do {
             let detail = try await APIClient.shared.fetchTitleDetail(slug: initialTitle.slug)
             self.title = detail.title
+            appState.broadcastUpdatedTitle(detail.title)
             self.liveNotifyCount = detail.title.waitingCount
             self.reviews = detail.reviews
             self.similarTitles = detail.similarTitles
@@ -852,6 +960,7 @@ struct TitleDetailView: View {
                 comment: draftComment
             )
             self.title = res.title
+            appState.broadcastUpdatedTitle(res.title)
             self.myReview = res.review
             self.reviews.removeAll { $0.userId == res.review.userId }
             self.reviews.insert(res.review, at: 0)
@@ -871,6 +980,7 @@ struct TitleDetailView: View {
         do {
             let res = try await APIClient.shared.deleteMyReview(slug: title.slug)
             self.title = res.title
+            appState.broadcastUpdatedTitle(res.title)
             if let uid = appState.user?.userId {
                 self.reviews.removeAll { $0.userId == uid }
             }

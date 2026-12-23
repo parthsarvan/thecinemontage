@@ -17,6 +17,7 @@ enum ExploreReleaseStatus: String, CaseIterable, Identifiable {
 }
 
 struct ExploreView: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var allTitles: [PublicTitleDTO] = []
@@ -203,6 +204,12 @@ struct ExploreView: View {
         .task {
             if allTitles.isEmpty {
                 await loadTitles()
+            }
+        }
+        .onChange(of: appState.lastUpdatedTimestamp) { _, _ in
+            if let updated = appState.lastUpdatedTitle,
+               let idx = allTitles.firstIndex(where: { $0.id == updated.id }) {
+                allTitles[idx] = updated
             }
         }
     }

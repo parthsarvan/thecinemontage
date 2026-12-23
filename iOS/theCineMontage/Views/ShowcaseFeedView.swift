@@ -226,6 +226,11 @@ struct ShowcaseFeedView: View {
                 await loadFeed()
             }
         }
+        .onChange(of: appState.lastUpdatedTimestamp) { _, _ in
+            if let updated = appState.lastUpdatedTitle, let currentFeed = feed {
+                feed = currentFeed.replacing(updated)
+            }
+        }
     }
 
     private func loadFeed() async {
@@ -286,10 +291,14 @@ struct ShowcaseFeedView: View {
                 HStack(alignment: .center, spacing: 10) {
                     Text(range)
                         .font(.caption2.weight(.black).monospacedDigit())
-                        .foregroundStyle(v.tier.accentColor)
+                        .foregroundStyle(v.tier.badgeForeground)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(v.tier.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(v.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
+                        )
                     Text(v.message)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.88))

@@ -20,6 +20,7 @@ struct AccountView: View {
     @State private var deleteError: String?
     @State private var isDeleting = false
     @State private var showDeletedAlert = false
+    @State private var showSignOutConfirmation = false
 
     @State private var selectedWatchlistTitle: PublicTitleDTO?
 
@@ -42,6 +43,15 @@ struct AccountView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Your account, watchlist, and all reviews in The Room have been permanently removed.")
+            }
+            .alert("Sign Out?", isPresented: $showSignOutConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Sign Out", role: .destructive) {
+                    Haptics.light()
+                    appState.signOut()
+                }
+            } message: {
+                Text("You'll need to sign back in to manage your Watchlist, Notify Me alerts, or rate titles in The Room.")
             }
         }
         .task(id: appState.user?.userId) {
@@ -121,12 +131,20 @@ struct AccountView: View {
                         }
                         Spacer()
                         Button {
-                            appState.signOut()
+                            Haptics.light()
+                            showSignOutConfirmation = true
                         } label: {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                                .foregroundStyle(.white.opacity(0.8))
-                                .padding(10)
-                                .liquidGlassPill(interactive: true)
+                            HStack(spacing: 5) {
+                                Image(systemName: "rectangle.portrait.and.arrow.right")
+                                    .font(.caption.weight(.bold))
+                                Text("Sign Out")
+                                    .font(.caption.weight(.bold))
+                            }
+                            .foregroundStyle(.white.opacity(0.92))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.red.opacity(0.16), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.red.opacity(0.4), lineWidth: 0.9))
                         }
                         .buttonStyle(.plain)
                     }
@@ -189,9 +207,15 @@ struct AccountView: View {
                                     Text("\(item.type.displayName) • \(item.formattedReleaseBadge)")
                                         .font(.caption2)
                                         .foregroundStyle(.white.opacity(0.55))
-                                    Text("\(CineScoring.format(item.foundersCutScore)) / 5 • \(item.foundersCutVerdict.shortTag)")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(item.foundersCutVerdict.tier.accentColor)
+                                    if item.isUpcomingRelease {
+                                        Text("Coming Soon • \(item.countdownBadge)")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.gold)
+                                    } else {
+                                        Text("\(CineScoring.format(item.foundersCutScore)) / 5 • \(item.foundersCutVerdict.shortTag)")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(item.foundersCutVerdict.tier.accentColor)
+                                    }
                                 }
                                 .contentShape(Rectangle())
                                 .onTapGesture {

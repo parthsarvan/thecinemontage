@@ -12,9 +12,27 @@ final class PushNotificationManager {
 
     private let tokenDefaultsKey = "com.thecinemontage.apnsDeviceToken"
     private(set) var cachedDeviceToken: String?
+    /// Persists deep-link slugs received during cold-launch before SwiftUI subscribes to NotificationCenter.
+    private(set) var pendingSlug: String?
 
     private init() {
         self.cachedDeviceToken = UserDefaults.standard.string(forKey: tokenDefaultsKey)
+    }
+
+    func queueDeepLink(slug: String) {
+        let trimmed = slug.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        pendingSlug = trimmed
+        NotificationCenter.default.post(
+            name: .cineMontageOpenSlug,
+            object: nil,
+            userInfo: ["slug": trimmed]
+        )
+    }
+
+    func consumePendingSlug() -> String? {
+        defer { pendingSlug = nil }
+        return pendingSlug
     }
 
     func requestPermissionIfNeeded() async {
@@ -72,6 +90,15 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+
+        // Handle cold-launch directly from an APNs notification payload
+        if let remotePayload = launchOptions?[.remoteNotification] as? [AnyHashable: Any],
+           let slug = remotePayload["slug"] as? String,
+           !slug.isEmpty {
+            Task { @MainActor in
+                PushNotificationManager.shared.queueDeepLink(slug: slug)
+            }
+        }
         return true
     }
 
@@ -107,15 +134,13 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let slug = response.notification.request.content.userInfo["slug"] as? String
+        let userInfo = response.notification.request.content.userInfo
+        let slug = (userInfo["slug"] as? String)
+            ?? ((userInfo["data"] as? [AnyHashable: Any])?["slug"] as? String)
         await MainActor.run {
             NotificationCenter.default.post(name: .cineMontageRefreshAlerts, object: nil)
             if let slug, !slug.isEmpty {
-                NotificationCenter.default.post(
-                    name: .cineMontageOpenSlug,
-                    object: nil,
-                    userInfo: ["slug": slug]
-                )
+                PushNotificationManager.shared.queueDeepLink(slug: slug)
             }
         }
     }
