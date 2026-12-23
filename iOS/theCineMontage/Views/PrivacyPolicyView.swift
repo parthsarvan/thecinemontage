@@ -38,7 +38,7 @@ struct PrivacyPolicyView: View {
 
                 section(
                     "5. Contact",
-                    "Questions or data requests: privacy@thecinemontage.com"
+                    "Questions or data requests: parth.sarvan@icloud.com"
                 )
 
                 if let url = URL(string: "https://thecinemontage.com/privacy") {

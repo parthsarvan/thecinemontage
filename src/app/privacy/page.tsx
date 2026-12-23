@@ -20,7 +20,7 @@ export default function PrivacyPage() {
           Your Privacy on theCineMontage
         </h1>
         <p className="text-xs sm:text-sm text-zinc-400">
-          Applies to theCineMontage Web and iOS App • Last updated: December 21,
+          Applies to theCineMontage Web and iOS App • Last updated: December 23,
           2026
         </p>
       </div>
@@ -174,10 +174,13 @@ export default function PrivacyPage() {
             If you have any questions about this Privacy Policy or data removal
             requests, contact us at:
           </p>
-          <p className="inline-flex items-center gap-2 text-yellow-300 font-semibold">
+          <a
+            href="mailto:parth.sarvan@icloud.com"
+            className="inline-flex items-center gap-2 text-yellow-300 font-semibold hover:underline"
+          >
             <Mail className="h-4 w-4" />
-            privacy@thecinemontage.com
-          </p>
+            parth.sarvan@icloud.com
+          </a>
         </section>
       </div>
     </div>
