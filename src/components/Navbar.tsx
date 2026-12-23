@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { AppStoreBadge } from "./AppStoreBadge";
+import { NotificationBell } from "./NotificationBell";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -126,6 +127,7 @@ export function Navbar() {
                   Admin Studio
                 </Link>
               )}
+              <NotificationBell />
               <Link
                 href="/account"
                 className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-200 hover:border-yellow-400/40 hover:bg-white/10 transition"
@@ -175,13 +177,16 @@ export function Navbar() {
             </button>
           )}
           {!loading && user && (
-            <Link
-              href="/account"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-yellow-300"
-              aria-label="Account Settings"
-            >
-              <UserIcon className="h-4 w-4" />
-            </Link>
+            <>
+              <NotificationBell />
+              <Link
+                href="/account"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-yellow-300"
+                aria-label="Account Settings"
+              >
+                <UserIcon className="h-4 w-4" />
+              </Link>
+            </>
           )}
           <button
             type="button"

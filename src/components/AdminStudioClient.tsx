@@ -57,6 +57,7 @@ interface FormState {
   posterUrl: string;
   backdropUrl: string;
   isFeatured: boolean;
+  isUpcoming: boolean;
   isPersonalReview: boolean;
   foundersCutScore: number | null;
   foundersCutReview: string;
@@ -74,7 +75,7 @@ interface FormState {
 }
 
 interface SyncScheduleSlot {
-  industry: "REFRESH" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS";
+  industry: "REFRESH" | "UPCOMING" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS";
   timeET: string;
   label: string;
   languages: string;
@@ -155,6 +156,7 @@ const EMPTY_FORM: FormState = {
   posterUrl: "",
   backdropUrl: "",
   isFeatured: false,
+  isUpcoming: false,
   isPersonalReview: false,
   foundersCutScore: null,
   foundersCutReview: "",
@@ -430,7 +432,7 @@ export function AdminStudioClient() {
   };
 
   const handleManualSync = async (
-    industry: "REFRESH" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS"
+    industry: "REFRESH" | "UPCOMING" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS"
   ) => {
     setRunningSyncIndustry(industry);
     setSyncMessage(null);
@@ -632,6 +634,7 @@ export function AdminStudioClient() {
       posterUrl: item.posterUrl,
       backdropUrl: item.backdropUrl ?? "",
       isFeatured: item.isFeatured,
+      isUpcoming: item.isUpcoming,
       isPersonalReview: item.isPersonalReview,
       foundersCutScore: item.foundersCutScore,
       foundersCutReview: item.foundersCutReview ?? "",
@@ -680,9 +683,9 @@ export function AdminStudioClient() {
     setError(null);
     setSuccess(null);
 
-    if (form.foundersCutScore === null) {
+    if (!form.isUpcoming && form.foundersCutScore === null) {
       setError(
-        "Click 'Generate Score' from the 8 platforms or switch to Personal Score before saving."
+        "Click 'Generate Score' from the platforms, switch to Personal Score, or mark as Coming Soon before saving."
       );
       return;
     }
@@ -708,8 +711,9 @@ export function AdminStudioClient() {
         posterUrl: form.posterUrl,
         backdropUrl: form.backdropUrl || null,
         isFeatured: form.isFeatured,
+        isUpcoming: form.isUpcoming,
         isPersonalReview: form.isPersonalReview,
-        foundersCutScore: form.foundersCutScore,
+        foundersCutScore: form.isUpcoming ? 0 : form.foundersCutScore,
         foundersCutReview: form.foundersCutReview,
         ...formToPlatformInputs(form),
       };
@@ -729,9 +733,13 @@ export function AdminStudioClient() {
         return;
       }
 
+      const notifiedNote =
+        data.notifiedUsers && data.notifiedUsers > 0
+          ? ` Sent verdict alerts to ${data.notifiedUsers} waiting member(s)!`
+          : "";
       setSuccess(
         isEdit
-          ? `Updated "${data.title.title}" successfully.`
+          ? `Updated "${data.title.title}" successfully.${notifiedNote}`
           : `Published "${data.title.title}" to theCineMontage!`
       );
       await fetchTitles();
@@ -1047,6 +1055,19 @@ export function AdminStudioClient() {
                 overwritten.
               </p>
             </div>
+            <button
+              type="button"
+              disabled={runningSyncIndustry !== null}
+              onClick={() => handleManualSync("UPCOMING")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20 disabled:opacity-50 transition cursor-pointer shrink-0"
+            >
+              {runningSyncIndustry === "UPCOMING" ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <DownloadCloud className="h-3 w-3" />
+              )}
+              Pull Coming Soon
+            </button>
           </div>
 
           <div className="space-y-2.5">
@@ -1642,7 +1663,7 @@ export function AdminStudioClient() {
               </div>
             </div>
 
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 space-y-2.5">
               <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-zinc-200">
                 <input
                   type="checkbox"
@@ -1653,6 +1674,17 @@ export function AdminStudioClient() {
                   className="h-4 w-4 rounded accent-yellow-400"
                 />
                 Feature this title in the Netflix-style Home Hero Banner
+              </label>
+              <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-amber-200">
+                <input
+                  type="checkbox"
+                  checked={form.isUpcoming}
+                  onChange={(e) =>
+                    setForm({ ...form, isUpcoming: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded accent-amber-400"
+                />
+                Coming Soon (Hide score until reviewed — unchecking &amp; saving triggers Notify Me alerts!)
               </label>
             </div>
           </div>
@@ -1924,14 +1956,20 @@ export function AdminStudioClient() {
                       {item.type === "TV_SERIES" ? "TV Series" : "Movie"}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-yellow-400 px-2 py-0.5 font-black text-black tabular-nums">
-                          {formatScore(item.foundersCutScore)}
+                      {item.isUpcoming ? (
+                        <span className="rounded-md border border-amber-400/35 bg-amber-400/15 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+                          Coming Soon ({item.notifyCount} waiting)
                         </span>
-                        <span className="text-zinc-300 line-clamp-1 max-w-[200px]">
-                          {item.foundersCutVerdict.shortTag}
-                        </span>
-                      </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-yellow-400 px-2 py-0.5 font-black text-black tabular-nums">
+                            {formatScore(item.foundersCutScore)}
+                          </span>
+                          <span className="text-zinc-300 line-clamp-1 max-w-[200px]">
+                            {item.foundersCutVerdict.shortTag}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-3">
                       {item.isPersonalReview ? (

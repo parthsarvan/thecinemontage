@@ -98,6 +98,7 @@ export async function POST(request: Request) {
     const posterUrl = String(body.posterUrl ?? "").trim();
     const backdropUrl = body.backdropUrl ? String(body.backdropUrl).trim() : null;
     const isFeatured = Boolean(body.isFeatured);
+    const isUpcoming = Boolean(body.isUpcoming);
     const isPersonalReview = Boolean(body.isPersonalReview);
     const tmdbId =
       body.tmdbId !== null && body.tmdbId !== undefined && body.tmdbId !== ""
@@ -137,7 +138,9 @@ export async function POST(request: Request) {
     };
 
     let foundersCutScore: number;
-    if (
+    if (isUpcoming) {
+      foundersCutScore = 0;
+    } else if (
       body.foundersCutScore !== null &&
       body.foundersCutScore !== undefined &&
       body.foundersCutScore !== ""
@@ -186,7 +189,8 @@ export async function POST(request: Request) {
         intro,
         posterUrl,
         backdropUrl,
-        isFeatured,
+        isFeatured: isUpcoming ? false : isFeatured,
+        isUpcoming,
         foundersCutScore,
         foundersCutReview,
         isPersonalReview,

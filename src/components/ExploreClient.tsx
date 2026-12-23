@@ -11,6 +11,7 @@ interface ExploreClientProps {
   initialTitles: PublicTitleDTO[];
   initialType?: string;
   initialTier?: string;
+  initialStatus?: string;
   initialQuery?: string;
   initialGenre?: string;
   initialLanguage?: string;
@@ -30,11 +31,21 @@ export function ExploreClient({
   initialTitles,
   initialType = "ALL",
   initialTier = "ALL",
+  initialStatus = "released",
   initialQuery = "",
   initialGenre = "ALL",
   initialLanguage = "ALL",
   initialYear = "ALL",
 }: ExploreClientProps) {
+  const normalizedInitStatus =
+    initialStatus?.toLowerCase() === "upcoming"
+      ? "UPCOMING"
+      : initialStatus?.toLowerCase() === "all"
+        ? "ALL"
+        : "RELEASED";
+  const [statusFilter, setStatusFilter] = useState<"RELEASED" | "UPCOMING" | "ALL">(
+    normalizedInitStatus
+  );
   const [typeFilter, setTypeFilter] = useState<string>(initialType || "ALL");
   const [tierFilter, setTierFilter] = useState<string>(initialTier || "ALL");
   const [genreFilter, setGenreFilter] = useState<string>(initialGenre || "ALL");
@@ -67,6 +78,7 @@ export function ExploreClient({
   }, [initialTitles]);
 
   const hasActiveFilters =
+    statusFilter !== "RELEASED" ||
     typeFilter !== "ALL" ||
     tierFilter !== "ALL" ||
     genreFilter !== "ALL" ||
@@ -75,6 +87,7 @@ export function ExploreClient({
     query.trim().length > 0;
 
   const resetAll = () => {
+    setStatusFilter("RELEASED");
     setTypeFilter("ALL");
     setTierFilter("ALL");
     setGenreFilter("ALL");
@@ -83,12 +96,24 @@ export function ExploreClient({
     setQuery("");
   };
 
+  const upcomingCount = useMemo(
+    () => initialTitles.filter((t) => t.isUpcoming).length,
+    [initialTitles]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = initialTitles.filter((t) => {
+      if (statusFilter === "RELEASED" && t.isUpcoming) return false;
+      if (statusFilter === "UPCOMING" && !t.isUpcoming) return false;
       if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
-      if (tierFilter !== "ALL" && t.foundersCutVerdict.tier !== tierFilter)
+      if (
+        statusFilter !== "UPCOMING" &&
+        tierFilter !== "ALL" &&
+        (t.isUpcoming || t.foundersCutVerdict.tier !== tierFilter)
+      ) {
         return false;
+      }
       if (
         genreFilter !== "ALL" &&
         !t.genres.some((g) => g.toLowerCase() === genreFilter.toLowerCase())
@@ -120,7 +145,13 @@ export function ExploreClient({
       return true;
     });
 
-    if (sortBy === "release") {
+    if (statusFilter === "UPCOMING") {
+      list = [...list].sort(
+        (a, b) =>
+          getReleaseTimestamp(a) - getReleaseTimestamp(b) ||
+          b.notifyCount - a.notifyCount
+      );
+    } else if (sortBy === "release") {
       list = [...list].sort(
         (a, b) =>
           getReleaseTimestamp(b) - getReleaseTimestamp(a) ||
@@ -143,6 +174,7 @@ export function ExploreClient({
     return list;
   }, [
     initialTitles,
+    statusFilter,
     typeFilter,
     tierFilter,
     genreFilter,
@@ -189,8 +221,42 @@ export function ExploreClient({
 
       {/* Power Filter Bar */}
       <div className="rounded-2xl border border-white/10 bg-[#10131d] p-4 space-y-4">
-        {/* Row 1: Type + Watch Verdict */}
+        {/* Row 1: Release Status + Type + Watch Verdict */}
         <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "RELEASED", label: "Reviewed" },
+              {
+                id: "UPCOMING",
+                label:
+                  upcomingCount > 0
+                    ? `Coming Soon (${upcomingCount})`
+                    : "Coming Soon",
+              },
+              { id: "ALL", label: "All Status" },
+            ] as const
+          ).map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => {
+                setStatusFilter(st.id);
+                if (st.id === "UPCOMING") setTierFilter("ALL");
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                statusFilter === st.id
+                  ? st.id === "UPCOMING"
+                    ? "bg-amber-400 text-black"
+                    : "bg-indigo-500 text-white"
+                  : "bg-white/5 text-zinc-300 hover:bg-white/15"
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+
+          <span className="hidden sm:inline-block h-5 w-px bg-white/10 mx-1" />
+
           {[
             { id: "ALL", label: "All Titles" },
             { id: "MOVIE", label: "Movies" },
@@ -210,22 +276,26 @@ export function ExploreClient({
             </button>
           ))}
 
-          <span className="hidden sm:inline-block h-5 w-px bg-white/10 mx-1" />
+          {statusFilter !== "UPCOMING" && (
+            <>
+              <span className="hidden sm:inline-block h-5 w-px bg-white/10 mx-1" />
 
-          {TIER_FILTERS.map((tier) => (
-            <button
-              key={tier.id}
-              type="button"
-              onClick={() => setTierFilter(tier.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                tierFilter === tier.id
-                  ? "bg-white text-black"
-                  : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
-              }`}
-            >
-              {tier.label}
-            </button>
-          ))}
+              {TIER_FILTERS.map((tier) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  onClick={() => setTierFilter(tier.id)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    tierFilter === tier.id
+                      ? "bg-white text-black"
+                      : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
+                  }`}
+                >
+                  {tier.label}
+                </button>
+              ))}
+            </>
+          )}
         </div>
 
         {/* Row 2: Genre + Language + Release Year + Sort */}

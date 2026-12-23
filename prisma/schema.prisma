@@ -27,6 +27,9 @@ model User {
   updatedAt    DateTime        @updatedAt
   reviews      RoomReview[]
   watchlist    WatchlistItem[]
+  interests    UpcomingInterest[]
+  notifications Notification[]
+  deviceTokens DeviceToken[]
 }
 
 model Title {
@@ -50,6 +53,8 @@ model Title {
   posterUrl             String
   backdropUrl           String?
   isFeatured            Boolean      @default(false)
+  isUpcoming            Boolean      @default(false)
+  notifyCount           Int          @default(0)
 
   // Public "The Founder's Cut" fields
   foundersCutScore      Float
@@ -77,12 +82,15 @@ model Title {
   updatedAt             DateTime        @updatedAt
   reviews               RoomReview[]
   watchlistedBy         WatchlistItem[]
+  interestedUsers       UpcomingInterest[]
+  notifications         Notification[]
 
   @@unique([tmdbId, type])
   @@index([type])
   @@index([releaseDate])
   @@index([foundersCutScore])
   @@index([isFeatured])
+  @@index([isUpcoming])
   @@index([createdAt])
 }
 
@@ -131,4 +139,51 @@ model SyncRun {
   createdAt       DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model UpcomingInterest {
+  id         String    @id @default(cuid())
+  userId     String
+  titleId    String
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, titleId])
+  @@index([userId])
+  @@index([titleId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  titleId   String?
+  type      String    @default("REVIEW_LIVE")
+  heading   String
+  message   String
+  linkSlug  String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title? @relation(fields: [titleId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  platform  String   @default("IOS")
+  sandbox   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

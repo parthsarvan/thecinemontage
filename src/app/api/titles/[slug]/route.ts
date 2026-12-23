@@ -41,12 +41,20 @@ export async function GET(
     );
 
     let inWatchlist = false;
+    let isNotifying = false;
     if (user) {
-      const wl = await prisma.watchlistItem.findUnique({
-        where: { userId_titleId: { userId: user.userId, titleId: title.id } },
-        select: { id: true },
-      });
+      const [wl, interest] = await Promise.all([
+        prisma.watchlistItem.findUnique({
+          where: { userId_titleId: { userId: user.userId, titleId: title.id } },
+          select: { id: true },
+        }),
+        prisma.upcomingInterest.findUnique({
+          where: { userId_titleId: { userId: user.userId, titleId: title.id } },
+          select: { id: true },
+        }),
+      ]);
       inWatchlist = Boolean(wl);
+      isNotifying = Boolean(interest);
     }
 
     return NextResponse.json({
@@ -55,6 +63,7 @@ export async function GET(
       myReview,
       similarTitles,
       inWatchlist,
+      isNotifying,
     });
   } catch (error) {
     console.error("GET /api/titles/[slug] error:", error);

@@ -18,10 +18,12 @@ import {
   DollarSign,
   TrendingUp,
   BadgeCheck,
-  Bookmark,
-  BookmarkCheck,
+  Heart,
   Share2,
   Check,
+  Bell,
+  BellRing,
+  CalendarClock,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
@@ -34,6 +36,26 @@ interface TitleDetailClientProps {
   initialReviews: RoomReviewDTO[];
   similarTitles: PublicTitleDTO[];
   initialInWatchlist: boolean;
+  initialIsNotifying?: boolean;
+}
+
+function formatReleaseFull(releaseDate: string | null, year: number): string {
+  if (!releaseDate) return String(year);
+  const parsed = new Date(`${releaseDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return String(year);
+  return parsed.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function getDaysUntil(releaseDate: string | null): number | null {
+  if (!releaseDate) return null;
+  const target = Date.parse(`${releaseDate}T00:00:00Z`);
+  if (Number.isNaN(target)) return null;
+  return Math.ceil((target - Date.now()) / (24 * 60 * 60 * 1000));
 }
 
 function formatUsd(amount: number | null): string {
@@ -50,13 +72,40 @@ export function TitleDetailClient({
   initialReviews,
   similarTitles,
   initialInWatchlist,
+  initialIsNotifying = false,
 }: TitleDetailClientProps) {
-  const { user, openAuthModal } = useAuth();
+  const {
+    user,
+    openAuthModal,
+    libraryLoaded,
+    watchlistIds,
+    notifyingIds,
+    toggleWatchlist,
+    toggleNotify,
+  } = useAuth();
   const [title, setTitle] = useState<PublicTitleDTO>(initialTitle);
   const [reviews, setReviews] = useState<RoomReviewDTO[]>(initialReviews);
-  const [inWatchlist, setInWatchlist] = useState<boolean>(initialInWatchlist);
+  const [localInWatchlist, setLocalInWatchlist] =
+    useState<boolean>(initialInWatchlist);
   const [togglingWatchlist, setTogglingWatchlist] = useState(false);
+  const [localIsNotifying, setLocalIsNotifying] =
+    useState<boolean>(initialIsNotifying);
+  const [notifyCount, setNotifyCount] = useState<number>(
+    initialTitle.notifyCount ?? 0
+  );
+  const [togglingNotify, setTogglingNotify] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+
+  const inWatchlist = user
+    ? libraryLoaded
+      ? watchlistIds.has(title.id)
+      : localInWatchlist
+    : false;
+  const isNotifying = user
+    ? libraryLoaded
+      ? notifyingIds.has(title.id)
+      : localIsNotifying
+    : false;
 
   const existingUserReview = user
     ? reviews.find((r) => r.userId === user.userId) ?? null
@@ -80,35 +129,32 @@ export function TitleDetailClient({
   }, [existingUserReview?.id]);
 
   React.useEffect(() => {
-    if (!user) {
-      setInWatchlist(false);
-      return;
+    setLocalInWatchlist(watchlistIds.has(title.id));
+  }, [watchlistIds, title.id]);
+
+  React.useEffect(() => {
+    setLocalIsNotifying(notifyingIds.has(title.id));
+  }, [notifyingIds, title.id]);
+
+  const handleToggleNotify = async () => {
+    setTogglingNotify(true);
+    try {
+      const result = await toggleNotify(title.id);
+      if (result) {
+        setLocalIsNotifying(result.interested);
+        setNotifyCount(result.notifyCount);
+      }
+    } finally {
+      setTogglingNotify(false);
     }
-    fetch("/api/watchlist", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.titleIds) {
-          setInWatchlist(data.titleIds.includes(title.id));
-        }
-      })
-      .catch(() => {});
-  }, [user, title.id]);
+  };
 
   const handleToggleWatchlist = async () => {
-    if (!user) {
-      openAuthModal("register");
-      return;
-    }
     setTogglingWatchlist(true);
     try {
-      const res = await fetch("/api/watchlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titleId: title.id }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setInWatchlist(Boolean(data.inWatchlist));
+      const result = await toggleWatchlist(title.id);
+      if (result !== null) {
+        setLocalInWatchlist(result);
       }
     } finally {
       setTogglingWatchlist(false);
@@ -286,29 +332,51 @@ export function TitleDetailClient({
                 {title.intro}
               </p>
 
-              {/* Quick Actions: Watchlist + No-Spoiler Share */}
+              {/* Quick Actions: Notify Me (if upcoming) + Watchlist + No-Spoiler Share */}
               <div className="flex flex-wrap items-center gap-3">
+                {title.isUpcoming && (
+                  <button
+                    type="button"
+                    disabled={togglingNotify}
+                    onClick={handleToggleNotify}
+                    className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs sm:text-sm font-extrabold transition cursor-pointer shadow-lg ${
+                      isNotifying
+                        ? "bg-yellow-400 text-black hover:bg-yellow-300 shadow-yellow-500/25"
+                        : "border border-yellow-400/50 bg-yellow-400/15 text-yellow-200 hover:bg-yellow-400/25"
+                    }`}
+                  >
+                    {isNotifying ? (
+                      <>
+                        <BellRing className="h-4 w-4" />
+                        Notifying You When Reviewed ✓
+                      </>
+                    ) : (
+                      <>
+                        <Bell className="h-4 w-4" />
+                        Notify Me When Reviewed
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={togglingWatchlist}
                   onClick={handleToggleWatchlist}
                   className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
                     inWatchlist
-                      ? "bg-yellow-400 text-black hover:bg-yellow-300"
-                      : "border border-white/15 bg-white/5 text-white hover:border-yellow-400/50 hover:bg-white/10"
+                      ? "border border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                      : "border border-white/15 bg-white/5 text-white hover:border-rose-400/50 hover:bg-white/10"
                   }`}
                 >
-                  {inWatchlist ? (
-                    <>
-                      <BookmarkCheck className="h-4 w-4" />
-                      In My Watchlist
-                    </>
-                  ) : (
-                    <>
-                      <Bookmark className="h-4 w-4 text-yellow-400" />
-                      Add to Watchlist
-                    </>
-                  )}
+                  <Heart
+                    className={`h-4 w-4 ${
+                      inWatchlist
+                        ? "fill-rose-500 text-rose-500"
+                        : "text-zinc-300"
+                    }`}
+                  />
+                  {inWatchlist ? "In My Watchlist" : "Add to Watchlist"}
                 </button>
 
                 <button
@@ -324,14 +392,55 @@ export function TitleDetailClient({
                   ) : (
                     <>
                       <Share2 className="h-4 w-4" />
-                      Share Review
+                      {title.isUpcoming ? "Share Upcoming" : "Share Review"}
                     </>
                   )}
                 </button>
               </div>
 
-              {/* Dual Verdict Panel: The Founder's Cut vs The Room */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+              {/* Dual Verdict Panel OR Coming Soon Countdown Card */}
+              {title.isUpcoming ? (
+                <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-[#161926] via-[#12141e] to-[#0c0e16] p-6 shadow-xl space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-200">
+                      <CalendarClock className="h-3.5 w-3.5" />
+                      Coming Soon — Verdict Pending
+                    </span>
+                    <span className="text-xs font-semibold text-zinc-400">
+                      {notifyCount > 0
+                        ? `${notifyCount} ${notifyCount === 1 ? "member" : "members"} waiting for the verdict`
+                        : "Be the first to get alerted"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <p className="text-2xl sm:text-3xl font-black text-white">
+                      {formatReleaseFull(title.releaseDate, title.releaseYear)}
+                    </p>
+                    {(() => {
+                      const days = getDaysUntil(title.releaseDate);
+                      if (days === null) return null;
+                      return (
+                        <span className="rounded-lg bg-yellow-400/15 border border-yellow-400/30 px-2.5 py-0.5 text-xs font-bold text-yellow-300">
+                          {days <= 0
+                            ? "Releasing Now"
+                            : days === 1
+                              ? "Tomorrow"
+                              : `In ${days} days`}
+                        </span>
+                      );
+                    })()}
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-2xl">
+                    Tap <strong className="text-yellow-300">Notify Me When Reviewed</strong>{" "}
+                    above and we&apos;ll send you an alert the moment{" "}
+                    <strong className="text-white">The Founder&apos;s Cut</strong>{" "}
+                    score and watch verdict drop — zero spoilers, zero ads.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
                 {/* The Founder's Cut */}
                 <div className="rounded-2xl border border-yellow-400/35 bg-[#12141e]/95 p-5 shadow-xl">
                   <div className="flex items-center justify-between gap-2">
@@ -424,6 +533,7 @@ export function TitleDetailClient({
                   </div>
                 </div>
               </div>
+              )}
             </div>
           </div>
         </div>
@@ -555,7 +665,21 @@ export function TitleDetailClient({
           </section>
         )}
 
-        {/* THE ROOM: Review Submission + Community Feed */}
+        {/* THE ROOM: Review Submission + Community Feed (hidden until released) */}
+        {title.isUpcoming ? (
+          <section className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-8 text-center space-y-2">
+            <Users className="mx-auto h-6 w-6 text-indigo-400" />
+            <h2 className="text-lg font-black text-white">
+              The Room Opens on Release Day
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
+              To keep scores honest, member reviews unlock once{" "}
+              <span className="text-zinc-200 font-semibold">{title.title}</span>{" "}
+              releases. Tap <strong className="text-yellow-300">Notify Me</strong>{" "}
+              above to be first in The Room!
+            </p>
+          </section>
+        ) : (
         <section className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 items-start">
           {/* Left column: Rate in The Room */}
           <div className="rounded-2xl border border-white/10 bg-[#10131d] p-6 space-y-5 lg:sticky lg:top-24">
@@ -758,6 +882,7 @@ export function TitleDetailClient({
             )}
           </div>
         </section>
+        )}
 
         {/* More Like This — Genre & Cast Similarity Row */}
         {similarTitles.length > 0 && (

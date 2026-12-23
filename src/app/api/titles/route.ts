@@ -7,6 +7,8 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const typeParam = searchParams.get("type");
+    const upcomingParam = searchParams.get("upcoming");
+    const includeUpcoming = searchParams.get("includeUpcoming") === "true";
     const q = searchParams.get("q")?.trim().toLowerCase() ?? "";
     const tier = searchParams.get("tier") as VerdictTier | null;
     const genre = searchParams.get("genre")?.trim().toLowerCase() ?? "";
@@ -15,10 +17,19 @@ export async function GET(request: Request) {
     if (typeParam === "MOVIE" || typeParam === "TV_SERIES") {
       where.type = typeParam;
     }
+    if (upcomingParam === "true") {
+      where.isUpcoming = true;
+    } else if (!includeUpcoming) {
+      // Exclude unreviewed upcoming titles by default for backwards compatibility with iOS v1.0
+      where.isUpcoming = false;
+    }
 
     const titles = await prisma.title.findMany({
       where,
-      orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
+      orderBy:
+        upcomingParam === "true"
+          ? [{ releaseDate: "asc" }, { notifyCount: "desc" }]
+          : [{ isFeatured: "desc" }, { createdAt: "desc" }],
     });
 
     let publicTitles = titles.map(toPublicTitle);

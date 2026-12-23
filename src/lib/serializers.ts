@@ -26,6 +26,8 @@ export interface PublicTitleDTO {
   posterUrl: string;
   backdropUrl: string | null;
   isFeatured: boolean;
+  isUpcoming: boolean;
+  notifyCount: number;
   foundersCutScore: number;
   foundersCutVerdict: VerdictInfo;
   foundersCutReview: string | null;
@@ -109,6 +111,8 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     posterUrl: title.posterUrl,
     backdropUrl: title.backdropUrl,
     isFeatured: title.isFeatured,
+    isUpcoming: title.isUpcoming,
+    notifyCount: title.notifyCount,
     foundersCutScore: title.foundersCutScore,
     foundersCutVerdict: getVerdict(title.foundersCutScore, mediaType),
     foundersCutReview: title.foundersCutReview,

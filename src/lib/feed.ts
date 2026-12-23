@@ -35,6 +35,7 @@ function shuffleArray<T>(items: T[]): T[] {
 
 export interface HomeFeed {
   heroTitles: PublicTitleDTO[];
+  upcomingTitles: PublicTitleDTO[];
   latestTitles: PublicTitleDTO[];
   latest30DayCount: number;
   premiumRecentTitles: PublicTitleDTO[];
@@ -67,11 +68,20 @@ export function buildHomeFeed(
   const thirtyDaysAgoMs = nowMs - 30 * DAY_MS;
   const sixtyDaysAgoMs = nowMs - 60 * DAY_MS;
 
-  // Released (or opening within 7 days) titles
-  const released = titles.filter(
+  // Strictly separate Upcoming (unreviewed future releases) from scored titles
+  // so live iOS v1.0 & scored rows never display unreviewed titles as 0.0
+  const upcomingTitles = titles
+    .filter((t) => t.isUpcoming)
+    .sort((a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b))
+    .slice(0, 16);
+
+  const scoredTitles = titles.filter((t) => !t.isUpcoming);
+
+  // Released (or opening within 7 days) scored titles
+  const released = scoredTitles.filter(
     (t) => getReleaseTimestamp(t) <= maxAllowedFutureMs
   );
-  const pool = released.length > 0 ? released : titles;
+  const pool = released.length > 0 ? released : scoredTitles;
 
   // 1. Latest on theCineMontage (Last 30 days newest -> oldest, padded to 14 with newest releases)
   const last30Days = pool
@@ -166,6 +176,7 @@ export function buildHomeFeed(
 
   return {
     heroTitles,
+    upcomingTitles,
     latestTitles,
     latest30DayCount: last30Days.length,
     premiumRecentTitles,
@@ -198,7 +209,7 @@ export function findSimilarTitles(
   }
 
   const scored = allTitles
-    .filter((candidate) => candidate.id !== target.id)
+    .filter((candidate) => candidate.id !== target.id && !candidate.isUpcoming)
     .map((candidate) => {
       const sharedGenres = candidate.genres.filter((g) =>
         targetGenres.has(g.toLowerCase())

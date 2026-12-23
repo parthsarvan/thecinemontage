@@ -33,18 +33,20 @@ async function main() {
     arg !== "HOLLYWOOD" &&
     arg !== "BOLLYWOOD" &&
     arg !== "OTHERS" &&
-    arg !== "REFRESH"
+    arg !== "REFRESH" &&
+    arg !== "UPCOMING"
   ) {
     console.error(
-      "Usage: npx tsx scripts/daily-sync.ts <HOLLYWOOD|BOLLYWOOD|OTHERS|REFRESH>"
+      "Usage: npx tsx scripts/daily-sync.ts <HOLLYWOOD|BOLLYWOOD|OTHERS|REFRESH|UPCOMING>"
     );
     process.exit(1);
   }
 
-  const [{ runIndustrySync, runCatalogRefresh }, { prisma }] = await Promise.all([
-    import("../src/lib/sync"),
-    import("../src/lib/prisma"),
-  ]);
+  const [{ runIndustrySync, runCatalogRefresh, runUpcomingSync }, { prisma }] =
+    await Promise.all([
+      import("../src/lib/sync"),
+      import("../src/lib/prisma"),
+    ]);
 
   const startedAt = new Date().toISOString();
   console.log(`[${startedAt}] Starting daily ${arg} job...`);
@@ -53,7 +55,9 @@ async function main() {
     const result =
       arg === "REFRESH"
         ? await runCatalogRefresh("CRON")
-        : await runIndustrySync(arg, "CRON");
+        : arg === "UPCOMING"
+          ? await runUpcomingSync("CRON")
+          : await runIndustrySync(arg, "CRON");
     console.log(`[${new Date().toISOString()}] ${result.summary}`);
     if (result.importedTitles.length > 0) {
       console.log(

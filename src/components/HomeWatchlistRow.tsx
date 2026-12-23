@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { useAuth } from "./AuthProvider";
 import { PosterRow } from "./PosterRow";
-import type { PublicTitleDTO } from "@/lib/serializers";
 import type { MediaType } from "@/lib/scoring";
 
 interface HomeWatchlistRowProps {
@@ -11,30 +10,15 @@ interface HomeWatchlistRowProps {
 }
 
 export function HomeWatchlistRow({ mediaType }: HomeWatchlistRowProps) {
-  const { user, loading } = useAuth();
-  const [titles, setTitles] = useState<PublicTitleDTO[]>([]);
+  const { user, watchlistTitles } = useAuth();
 
-  useEffect(() => {
-    if (loading || !user) {
-      setTitles([]);
-      return;
-    }
-    fetch("/api/watchlist", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.titles) {
-          const filtered = mediaType
-            ? (data.titles as PublicTitleDTO[]).filter(
-                (t) => t.type === mediaType
-              )
-            : (data.titles as PublicTitleDTO[]);
-          setTitles(filtered);
-        }
-      })
-      .catch(() => {});
-  }, [user, loading, mediaType]);
+  if (!user) return null;
 
-  if (!user || titles.length === 0) return null;
+  const titles = mediaType
+    ? watchlistTitles.filter((t) => t.type === mediaType)
+    : watchlistTitles;
+
+  if (titles.length === 0) return null;
 
   const heading =
     mediaType === "MOVIE"

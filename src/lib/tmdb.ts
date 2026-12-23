@@ -256,7 +256,8 @@ export interface TmdbFullDetails {
 
 export async function getTmdbFullDetails(
   tmdbId: number,
-  type: MediaType
+  type: MediaType,
+  options?: { skipOmdb?: boolean }
 ): Promise<TmdbFullDetails> {
   const endpoint = type === "TV_SERIES" ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
   const data = await tmdbFetch<{
@@ -307,9 +308,10 @@ export async function getTmdbFullDetails(
       : formatRuntime(data.runtime);
 
   const imdbId = data.imdb_id || data.external_ids?.imdb_id || null;
-  const omdb = imdbId
-    ? await fetchOmdbRatings(imdbId)
-    : { imdbScore: null, rottenTomatoesScore: null, metacriticScore: null };
+  const omdb =
+    !options?.skipOmdb && imdbId
+      ? await fetchOmdbRatings(imdbId)
+      : { imdbScore: null, rottenTomatoesScore: null, metacriticScore: null };
 
   const castDetails: CastDetailItem[] = (data.credits?.cast ?? [])
     .slice(0, 12)
@@ -526,6 +528,34 @@ export async function discoverTmdbRecentWindow(params: {
     type,
     industry,
     minVotesOverride,
+    page,
+  });
+}
+
+/**
+ * Discovers upcoming Movies & TV Series releasing between tomorrow and +monthsAhead
+ * (default 6 months) sorted by popularity. Zero vote threshold because future titles
+ * haven't released yet!
+ */
+export async function discoverTmdbUpcoming(params: {
+  type: MediaType;
+  industry: IndustryBucket;
+  monthsAhead?: number;
+  page?: number;
+}) {
+  const { type, industry, monthsAhead = 6, page = 1 } = params;
+  const now = new Date();
+  const tomorrow = new Date(now.getTime() + 1 * 24 * 60 * 60 * 1000);
+  const future = new Date(
+    now.getTime() + monthsAhead * 30 * 24 * 60 * 60 * 1000
+  );
+
+  return discoverTmdbByDateRange({
+    dateGte: tomorrow.toISOString().slice(0, 10),
+    dateLte: future.toISOString().slice(0, 10),
+    type,
+    industry,
+    minVotesOverride: 0,
     page,
   });
 }

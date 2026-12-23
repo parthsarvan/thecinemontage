@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { X, Loader2 } from "lucide-react";
+import type { PublicTitleDTO } from "@/lib/serializers";
 
 export interface AuthUser {
   userId: string;
@@ -20,6 +21,14 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  libraryLoaded: boolean;
+  watchlistIds: Set<string>;
+  watchlistTitles: PublicTitleDTO[];
+  notifyingIds: Set<string>;
+  toggleWatchlist: (titleId: string) => Promise<boolean | null>;
+  toggleNotify: (
+    titleId: string
+  ) => Promise<{ interested: boolean; notifyCount: number } | null>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
   openAuthModal: (mode?: "login" | "register") => void;
@@ -28,6 +37,12 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
+  libraryLoaded: false,
+  watchlistIds: new Set(),
+  watchlistTitles: [],
+  notifyingIds: new Set(),
+  toggleWatchlist: async () => null,
+  toggleNotify: async () => null,
   refreshUser: async () => {},
   logout: async () => {},
   openAuthModal: () => {},
@@ -40,6 +55,10 @@ export function useAuth() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
+  const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
+  const [watchlistTitles, setWatchlistTitles] = useState<PublicTitleDTO[]>([]);
+  const [notifyingIds, setNotifyingIds] = useState<Set<string>>(new Set());
   const [modalOpen, setModalOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "register">("login");
 
@@ -48,6 +67,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const loadUserLibrary = useCallback(async () => {
+    try {
+      const [wlRes, notifyRes] = await Promise.all([
+        fetch("/api/watchlist", { cache: "no-store" }),
+        fetch("/api/upcoming/notify", { cache: "no-store" }),
+      ]);
+      if (wlRes.ok) {
+        const wlData = await wlRes.json();
+        setWatchlistIds(new Set<string>(wlData.titleIds ?? []));
+        setWatchlistTitles(wlData.titles ?? []);
+      }
+      if (notifyRes.ok) {
+        const nData = await notifyRes.json();
+        setNotifyingIds(new Set<string>(nData.titleIds ?? []));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLibraryLoaded(true);
+    }
+  }, []);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -65,11 +106,116 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser();
   }, [refreshUser]);
 
+  useEffect(() => {
+    if (user) {
+      loadUserLibrary();
+    } else {
+      setLibraryLoaded(false);
+      setWatchlistIds(new Set());
+      setWatchlistTitles([]);
+      setNotifyingIds(new Set());
+    }
+  }, [user, loadUserLibrary]);
+
   const openAuthModal = useCallback((initialMode: "login" | "register" = "login") => {
     setMode(initialMode);
     setError(null);
     setModalOpen(true);
   }, []);
+
+  const toggleWatchlist = useCallback(
+    async (titleId: string): Promise<boolean | null> => {
+      if (!user) {
+        openAuthModal("register");
+        return null;
+      }
+
+      // Optimistic toggle
+      const wasIn = watchlistIds.has(titleId);
+      setWatchlistIds((prev) => {
+        const next = new Set(prev);
+        if (wasIn) next.delete(titleId);
+        else next.add(titleId);
+        return next;
+      });
+      if (wasIn) {
+        setWatchlistTitles((prev) => prev.filter((t) => t.id !== titleId));
+      }
+
+      try {
+        const res = await fetch("/api/watchlist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ titleId }),
+        });
+        if (!res.ok) {
+          // Revert on error
+          await loadUserLibrary();
+          return null;
+        }
+        const data = await res.json();
+        // Refresh full watchlist titles cleanly so HomeWatchlistRow updates immediately
+        const wlRes = await fetch("/api/watchlist", { cache: "no-store" });
+        if (wlRes.ok) {
+          const wlData = await wlRes.json();
+          setWatchlistIds(new Set<string>(wlData.titleIds ?? []));
+          setWatchlistTitles(wlData.titles ?? []);
+        }
+        return Boolean(data.inWatchlist);
+      } catch {
+        await loadUserLibrary();
+        return null;
+      }
+    },
+    [user, watchlistIds, openAuthModal, loadUserLibrary]
+  );
+
+  const toggleNotify = useCallback(
+    async (
+      titleId: string
+    ): Promise<{ interested: boolean; notifyCount: number } | null> => {
+      if (!user) {
+        openAuthModal("register");
+        return null;
+      }
+
+      const wasNotifying = notifyingIds.has(titleId);
+      setNotifyingIds((prev) => {
+        const next = new Set(prev);
+        if (wasNotifying) next.delete(titleId);
+        else next.add(titleId);
+        return next;
+      });
+
+      try {
+        const res = await fetch("/api/upcoming/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ titleId }),
+        });
+        if (!res.ok) {
+          await loadUserLibrary();
+          return null;
+        }
+        const data = await res.json();
+        const interested = Boolean(data.interested);
+        setNotifyingIds((prev) => {
+          const next = new Set(prev);
+          if (interested) next.add(titleId);
+          else next.delete(titleId);
+          return next;
+        });
+        return {
+          interested,
+          notifyCount: Number(data.notifyCount ?? 0),
+        };
+      } catch {
+        await loadUserLibrary();
+        return null;
+      }
+    },
+    [user, notifyingIds, openAuthModal, loadUserLibrary]
+  );
 
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -110,7 +256,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, refreshUser, logout, openAuthModal }}
+      value={{
+        user,
+        loading,
+        libraryLoaded,
+        watchlistIds,
+        watchlistTitles,
+        notifyingIds,
+        toggleWatchlist,
+        toggleNotify,
+        refreshUser,
+        logout,
+        openAuthModal,
+      }}
     >
       {children}
 

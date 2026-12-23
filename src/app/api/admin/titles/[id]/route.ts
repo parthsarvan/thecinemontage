@@ -6,6 +6,7 @@ import {
   computeFoundersCutFromPlatforms,
   snapToSteppedScale,
 } from "@/lib/scoring";
+import { dispatchReviewLiveNotifications } from "@/lib/notifications";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -99,8 +100,15 @@ export async function PATCH(
       moctaleScore: parseOptionalFloat(body.moctaleScore, 100),
     };
 
+    const nextIsUpcoming =
+      body.isUpcoming !== undefined
+        ? Boolean(body.isUpcoming)
+        : existing.isUpcoming;
+
     let foundersCutScore = existing.foundersCutScore;
-    if (
+    if (nextIsUpcoming) {
+      foundersCutScore = 0;
+    } else if (
       body.foundersCutScore !== null &&
       body.foundersCutScore !== undefined &&
       body.foundersCutScore !== ""
@@ -166,9 +174,12 @@ export async function PATCH(
             ? String(body.backdropUrl).trim() || null
             : existing.backdropUrl,
         isFeatured:
-          body.isFeatured !== undefined
-            ? Boolean(body.isFeatured)
-            : existing.isFeatured,
+          nextIsUpcoming
+            ? false
+            : body.isFeatured !== undefined
+              ? Boolean(body.isFeatured)
+              : existing.isFeatured,
+        isUpcoming: nextIsUpcoming,
         isPersonalReview:
           body.isPersonalReview !== undefined
             ? Boolean(body.isPersonalReview)
@@ -182,7 +193,14 @@ export async function PATCH(
       },
     });
 
-    return NextResponse.json({ title: toAdminTitle(updated) });
+    // If an Upcoming title just became Reviewed & Live, notify everyone who tapped "Notify Me"!
+    let notifiedUsers = 0;
+    if (existing.isUpcoming && !updated.isUpcoming) {
+      const notifResult = await dispatchReviewLiveNotifications(updated.id);
+      notifiedUsers = notifResult.notifiedUsers;
+    }
+
+    return NextResponse.json({ title: toAdminTitle(updated), notifiedUsers });
   } catch (error) {
     console.error("PATCH /api/admin/titles/[id] error:", error);
     return NextResponse.json(

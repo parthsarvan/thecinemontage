@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   runCatalogRefresh,
   runIndustrySync,
+  runUpcomingSync,
   type SyncIndustry,
   type SyncJobType,
 } from "@/lib/sync";
@@ -87,10 +88,11 @@ export async function POST(request: Request) {
       raw !== "HOLLYWOOD" &&
       raw !== "BOLLYWOOD" &&
       raw !== "OTHERS" &&
-      raw !== "REFRESH"
+      raw !== "REFRESH" &&
+      raw !== "UPCOMING"
     ) {
       return NextResponse.json(
-        { error: "Job must be REFRESH, HOLLYWOOD, BOLLYWOOD, or OTHERS." },
+        { error: "Job must be REFRESH, UPCOMING, HOLLYWOOD, BOLLYWOOD, or OTHERS." },
         { status: 400 }
       );
     }
@@ -98,7 +100,9 @@ export async function POST(request: Request) {
     const result =
       raw === "REFRESH"
         ? await runCatalogRefresh("MANUAL")
-        : await runIndustrySync(raw as SyncIndustry, "MANUAL");
+        : raw === "UPCOMING"
+          ? await runUpcomingSync("MANUAL")
+          : await runIndustrySync(raw as SyncIndustry, "MANUAL");
     return NextResponse.json({ result });
   } catch (error) {
     console.error("POST /api/admin/sync error:", error);

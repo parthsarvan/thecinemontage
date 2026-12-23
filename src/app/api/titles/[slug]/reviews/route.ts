@@ -57,6 +57,15 @@ export async function POST(
     if (!title) {
       return NextResponse.json({ error: "Title not found." }, { status: 404 });
     }
+    if (title.isUpcoming) {
+      return NextResponse.json(
+        {
+          error:
+            "This title hasn't released yet — tap Notify Me to review it in The Room once it's out!",
+        },
+        { status: 400 }
+      );
+    }
 
     const body = await request.json();
     const numericScore = Number(body.score);
@@ -132,6 +141,15 @@ export async function DELETE(
     const title = await prisma.title.findUnique({ where: { slug } });
     if (!title) {
       return NextResponse.json({ error: "Title not found." }, { status: 404 });
+    }
+    if (title.isUpcoming) {
+      return NextResponse.json(
+        {
+          error:
+            "This title hasn't released yet — tap Notify Me to review it in The Room once it's out!",
+        },
+        { status: 400 }
+      );
     }
 
     const { searchParams } = new URL(request.url);

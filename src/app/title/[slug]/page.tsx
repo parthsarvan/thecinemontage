@@ -21,6 +21,7 @@ export async function generateMetadata({
       title: true,
       type: true,
       releaseYear: true,
+      isUpcoming: true,
       posterUrl: true,
       backdropUrl: true,
     },
@@ -32,8 +33,12 @@ export async function generateMetadata({
 
   const label = title.type === "TV_SERIES" ? "TV Series" : "Movie";
   // Intentionally omit the score so sharing creates curiosity and drives clicks
-  const pageTitle = `${title.title} (${title.releaseYear}) — Should You Watch It? | theCineMontage`;
-  const description = `Check out The Founder's Cut & The Room review for ${title.title} (${label}) on theCineMontage — 100% ad-free cinema verdicts.`;
+  const pageTitle = title.isUpcoming
+    ? `${title.title} (${title.releaseYear}) — Coming Soon | theCineMontage`
+    : `${title.title} (${title.releaseYear}) — Should You Watch It? | theCineMontage`;
+  const description = title.isUpcoming
+    ? `Get notified on theCineMontage the moment The Founder's Cut verdict drops for ${title.title} (${label}).`
+    : `Check out The Founder's Cut & The Room review for ${title.title} (${label}) on theCineMontage — 100% ad-free cinema verdicts.`;
   const shareImage = title.backdropUrl || title.posterUrl;
 
   return {
@@ -83,12 +88,20 @@ export default async function TitleDetailPage({
   ]);
 
   let initialInWatchlist = false;
+  let initialIsNotifying = false;
   if (user) {
-    const wl = await prisma.watchlistItem.findUnique({
-      where: { userId_titleId: { userId: user.userId, titleId: title.id } },
-      select: { id: true },
-    });
+    const [wl, interest] = await Promise.all([
+      prisma.watchlistItem.findUnique({
+        where: { userId_titleId: { userId: user.userId, titleId: title.id } },
+        select: { id: true },
+      }),
+      prisma.upcomingInterest.findUnique({
+        where: { userId_titleId: { userId: user.userId, titleId: title.id } },
+        select: { id: true },
+      }),
+    ]);
     initialInWatchlist = Boolean(wl);
+    initialIsNotifying = Boolean(interest);
   }
 
   const similarTitles = findSimilarTitles(
@@ -103,6 +116,7 @@ export default async function TitleDetailPage({
       initialReviews={title.reviews.map(toRoomReviewDTO)}
       similarTitles={similarTitles}
       initialInWatchlist={initialInWatchlist}
+      initialIsNotifying={initialIsNotifying}
     />
   );
 }

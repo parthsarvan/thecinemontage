@@ -18,6 +18,7 @@ export default async function ExplorePage({
   searchParams: Promise<{
     type?: string;
     tier?: string;
+    status?: string;
     q?: string;
     genre?: string;
     language?: string;
@@ -34,6 +35,7 @@ export default async function ExplorePage({
       initialTitles={dbTitles.map(toPublicTitle)}
       initialType={params.type}
       initialTier={params.tier}
+      initialStatus={params.status}
       initialQuery={params.q}
       initialGenre={params.genre}
       initialLanguage={params.language}

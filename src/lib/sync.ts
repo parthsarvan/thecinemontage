@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import {
   discoverTmdbRecentWindow,
+  discoverTmdbUpcoming,
   fetchOmdbRatings,
   getTmdbFullDetails,
   INDUSTRY_LANGUAGE_NAMES,
@@ -11,6 +12,7 @@ import {
   type TmdbFullDetails,
 } from "./tmdb";
 import { fetchRssReviewRadar, type RssSourceKey } from "./rss";
+import { dispatchReviewLiveNotifications } from "./notifications";
 import {
   computeFoundersCutFromPlatforms,
   snapToSteppedScale,
@@ -20,7 +22,7 @@ import {
 import { slugifyTitle } from "./slug";
 
 export type SyncIndustry = Exclude<IndustryBucket, "ALL">;
-export type SyncJobType = SyncIndustry | "REFRESH";
+export type SyncJobType = SyncIndustry | "REFRESH" | "UPCOMING";
 
 export interface SyncRunOutcome {
   id: string;
@@ -81,8 +83,9 @@ async function createTitleFromDetails(params: {
   details: TmdbFullDetails;
   extraScores?: Partial<PlatformScoresInput>;
   foundersCutScore: number;
+  isUpcoming?: boolean;
 }) {
-  const { details, extraScores, foundersCutScore } = params;
+  const { details, extraScores, foundersCutScore, isUpcoming = false } = params;
   const slug = await generateUniqueSlug(details.title, details.releaseYear);
 
   return prisma.title.create({
@@ -108,13 +111,16 @@ async function createTitleFromDetails(params: {
       posterUrl: details.posterUrl!,
       backdropUrl: details.backdropUrl,
       isFeatured: false,
+      isUpcoming,
       isPersonalReview: false,
-      foundersCutScore,
+      foundersCutScore: isUpcoming ? 0 : foundersCutScore,
       foundersCutReview: null,
-      imdbScore: details.imdbScore,
-      rottenTomatoesScore: details.rottenTomatoesScore,
-      metacriticScore: details.metacriticScore,
-      indianExpressScore: extraScores?.indianExpressScore ?? null,
+      imdbScore: isUpcoming ? null : details.imdbScore,
+      rottenTomatoesScore: isUpcoming ? null : details.rottenTomatoesScore,
+      metacriticScore: isUpcoming ? null : details.metacriticScore,
+      indianExpressScore: isUpcoming
+        ? null
+        : extraScores?.indianExpressScore ?? null,
     },
   });
 }
@@ -200,9 +206,9 @@ export async function runIndustrySync(
 
           const existingByTmdb = await prisma.title.findFirst({
             where: { tmdbId: candidate.id, type: quota.type },
-            select: { id: true },
+            select: { id: true, isUpcoming: true },
           });
-          if (existingByTmdb) {
+          if (existingByTmdb && !existingByTmdb.isUpcoming) {
             skippedCount += 1;
             continue;
           }
@@ -213,7 +219,7 @@ export async function runIndustrySync(
             continue;
           }
 
-          if (details.imdbId) {
+          if (!existingByTmdb && details.imdbId) {
             const existingByImdb = await prisma.title.findUnique({
               where: { imdbId: details.imdbId },
               select: { id: true },
@@ -237,6 +243,30 @@ export async function runIndustrySync(
 
           if (!resolved) {
             skippedCount += 1;
+            continue;
+          }
+
+          if (existingByTmdb && existingByTmdb.isUpcoming) {
+            // Graduate Upcoming title -> Released & notify waiting users!
+            await prisma.title.update({
+              where: { id: existingByTmdb.id },
+              data: {
+                isUpcoming: false,
+                status: details.status ?? "Released",
+                runtime: details.runtime,
+                budget:
+                  details.budget !== null ? BigInt(Math.round(details.budget)) : undefined,
+                revenue:
+                  details.revenue !== null ? BigInt(Math.round(details.revenue)) : undefined,
+                imdbScore: details.imdbScore,
+                rottenTomatoesScore: details.rottenTomatoesScore,
+                metacriticScore: details.metacriticScore,
+                foundersCutScore: resolved.score,
+              },
+            });
+            await dispatchReviewLiveNotifications(existingByTmdb.id);
+            refreshedCount += 1;
+            addedForType += 1;
             continue;
           }
 
@@ -442,6 +472,11 @@ export async function runIndustrySync(
       }
     }
 
+    // ------------------------------------------------------------------
+    // STEP D: Keep Coming Soon fresh for this industry (zero OMDb calls)
+    // ------------------------------------------------------------------
+    await pullUpcomingForIndustry(industry, 4, 3);
+
     const summary = `${industry}: +${importedCount} added, ${refreshedCount} scores refreshed, ${rssMatchedCount} RSS matched, ${skippedCount} skipped.`;
 
     const run = await prisma.syncRun.create({
@@ -539,18 +574,32 @@ export async function runCatalogRefresh(
     };
   }
 
-  let checkedCount = 0;
+    let checkedCount = 0;
   let scoresUpdatedCount = 0;
   let revenueUpdatedCount = 0;
   let metadataUpdatedCount = 0;
+  let graduatedCount = 0;
   let unchangedCount = 0;
 
   try {
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const twoDaysAhead = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
 
-    // Tier 1: Active titles from last 90 days
+    // Tier 0: Upcoming titles whose release date has arrived (or within 2 days)
+    const dueUpcoming = await prisma.title.findMany({
+      where: {
+        isUpcoming: true,
+        releaseDate: { lte: twoDaysAhead },
+        OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }],
+      },
+      orderBy: { releaseDate: "asc" },
+      take: 25,
+    });
+
+    // Tier 1: Active released titles from last 90 days
     const activeTitles = await prisma.title.findMany({
       where: {
+        isUpcoming: false,
         AND: [
           { OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }] },
           {
@@ -562,22 +611,26 @@ export async function runCatalogRefresh(
         ],
       },
       orderBy: { updatedAt: "asc" },
-      take: 80,
+      take: 70,
     });
 
-    const activeIds = new Set(activeTitles.map((t) => t.id));
+    const seenBatchIds = new Set([
+      ...dueUpcoming.map((t) => t.id),
+      ...activeTitles.map((t) => t.id),
+    ]);
 
-    // Tier 2: 30 least-recently-updated older catalog titles
+    // Tier 2: 30 least-recently-updated older released catalog titles
     const rotatingOlder = await prisma.title.findMany({
       where: {
-        id: { notIn: Array.from(activeIds) },
+        isUpcoming: false,
+        id: { notIn: Array.from(seenBatchIds) },
         OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }],
       },
       orderBy: { updatedAt: "asc" },
       take: 30,
     });
 
-    const batch = [...activeTitles, ...rotatingOlder];
+    const batch = [...dueUpcoming, ...activeTitles, ...rotatingOlder];
 
     for (const existing of batch) {
       checkedCount += 1;
@@ -652,6 +705,8 @@ export async function runCatalogRefresh(
           nextMeta !== existing.metacriticScore;
 
         let nextFoundersCutScore = existing.foundersCutScore;
+        let nextIsUpcoming = existing.isUpcoming;
+        let graduatedNow = false;
 
         // Protect Founder's personal reviews from automatic score changes
         if (!existing.isPersonalReview) {
@@ -671,8 +726,16 @@ export async function runCatalogRefresh(
 
           if (recomputed) {
             nextFoundersCutScore = recomputed.snappedScore;
-          } else if (freshTmdbAvg > 0 && freshTmdbVotes >= 10) {
+            if (existing.isUpcoming) {
+              nextIsUpcoming = false;
+              graduatedNow = true;
+            }
+          } else if (freshTmdbAvg > 0 && freshTmdbVotes >= 15) {
             nextFoundersCutScore = snapToSteppedScale(freshTmdbAvg / 2);
+            if (existing.isUpcoming) {
+              nextIsUpcoming = false;
+              graduatedNow = true;
+            }
           }
         }
 
@@ -689,6 +752,7 @@ export async function runCatalogRefresh(
             budget: freshBudget,
             status: freshStatus,
             runtime: freshRuntime,
+            isUpcoming: nextIsUpcoming,
             imdbScore: nextImdb,
             rottenTomatoesScore: nextRt,
             metacriticScore: nextMeta,
@@ -697,10 +761,15 @@ export async function runCatalogRefresh(
           },
         });
 
+        if (graduatedNow) {
+          await dispatchReviewLiveNotifications(existing.id);
+          graduatedCount += 1;
+        }
+
         if (scoreChanged) scoresUpdatedCount += 1;
         if (revenueChanged) revenueUpdatedCount += 1;
         if (metadataChanged && !revenueChanged) metadataUpdatedCount += 1;
-        if (!scoreChanged && !revenueChanged && !metadataChanged) {
+        if (!scoreChanged && !revenueChanged && !metadataChanged && !graduatedNow) {
           unchangedCount += 1;
         }
       } catch {
@@ -710,8 +779,8 @@ export async function runCatalogRefresh(
     }
 
     const totalUpdated =
-      scoresUpdatedCount + revenueUpdatedCount + metadataUpdatedCount;
-    const summary = `REFRESH: checked ${checkedCount} titles — ${scoresUpdatedCount} scores updated, ${revenueUpdatedCount} revenue updated, ${metadataUpdatedCount} facts updated.`;
+      scoresUpdatedCount + revenueUpdatedCount + metadataUpdatedCount + graduatedCount;
+    const summary = `REFRESH: checked ${checkedCount} titles — ${scoresUpdatedCount} scores, ${revenueUpdatedCount} revenue, ${graduatedCount} upcoming graduated, ${metadataUpdatedCount} facts updated.`;
 
     const run = await prisma.syncRun.create({
       data: {
@@ -763,6 +832,179 @@ export async function runCatalogRefresh(
       refreshedCount: scoresUpdatedCount + revenueUpdatedCount,
       rssMatchedCount: 0,
       skippedCount: unchangedCount,
+      importedTitles: [],
+      summary: run.summary || "",
+      errorMessage: message,
+    };
+  }
+}
+
+async function pullUpcomingForIndustry(
+  industry: IndustryBucket,
+  maxMovies: number,
+  maxSeries: number
+): Promise<{
+  added: Array<{ title: string; type: MediaType; score: number }>;
+  skipped: number;
+}> {
+  const added: Array<{ title: string; type: MediaType; score: number }> = [];
+  let skipped = 0;
+
+  const quotas: Array<{ type: MediaType; maxNew: number }> = [
+    { type: "MOVIE", maxNew: maxMovies },
+    { type: "TV_SERIES", maxNew: maxSeries },
+  ];
+
+  for (const quota of quotas) {
+    let addedForType = 0;
+    for (let page = 1; page <= 2 && addedForType < quota.maxNew; page++) {
+      const discovery = await discoverTmdbUpcoming({
+        type: quota.type,
+        industry,
+        monthsAhead: 6,
+        page,
+      });
+
+      if (discovery.results.length === 0) break;
+
+      for (const candidate of discovery.results) {
+        if (addedForType >= quota.maxNew) break;
+
+        const existingByTmdb = await prisma.title.findFirst({
+          where: { tmdbId: candidate.id, type: quota.type },
+          select: { id: true },
+        });
+        if (existingByTmdb) {
+          skipped += 1;
+          continue;
+        }
+
+        // Skip OMDb completely while unreleased — zero OMDb quota used!
+        const details = await getTmdbFullDetails(candidate.id, quota.type, {
+          skipOmdb: true,
+        });
+        if (!details.posterUrl || !details.intro || !details.releaseDate) {
+          skipped += 1;
+          continue;
+        }
+
+        if (details.imdbId) {
+          const existingByImdb = await prisma.title.findUnique({
+            where: { imdbId: details.imdbId },
+            select: { id: true },
+          });
+          if (existingByImdb) {
+            skipped += 1;
+            continue;
+          }
+        }
+
+        await createTitleFromDetails({
+          details,
+          foundersCutScore: 0,
+          isUpcoming: true,
+        });
+
+        addedForType += 1;
+        added.push({ title: details.title, type: quota.type, score: 0 });
+      }
+
+      if (page >= discovery.totalPages) break;
+    }
+  }
+
+  return { added, skipped };
+}
+
+/**
+ * Pulls Upcoming Movies & TV Series (next 6 months) across Hollywood, Bollywood,
+ * and Others so the Coming Soon rows stay populated immediately.
+ */
+export async function runUpcomingSync(
+  trigger: "CRON" | "MANUAL" = "MANUAL"
+): Promise<SyncRunOutcome> {
+  if (!isTmdbConfigured()) {
+    const run = await prisma.syncRun.create({
+      data: {
+        industry: "UPCOMING",
+        trigger,
+        status: "ERROR",
+        errorMessage: "TMDB credentials are not configured.",
+        summary: "Skipped upcoming pull: TMDB credentials missing.",
+      },
+    });
+    return {
+      id: run.id,
+      industry: "UPCOMING",
+      trigger,
+      status: "ERROR",
+      importedCount: 0,
+      refreshedCount: 0,
+      rssMatchedCount: 0,
+      skippedCount: 0,
+      importedTitles: [],
+      summary: run.summary || "",
+      errorMessage: run.errorMessage,
+    };
+  }
+
+  try {
+    const [holly, bolly, others] = await Promise.all([
+      pullUpcomingForIndustry("HOLLYWOOD", 8, 6),
+      pullUpcomingForIndustry("BOLLYWOOD", 6, 4),
+      pullUpcomingForIndustry("OTHERS", 4, 4),
+    ]);
+
+    const importedTitles = [...holly.added, ...bolly.added, ...others.added];
+    const skippedCount = holly.skipped + bolly.skipped + others.skipped;
+    const summary = `UPCOMING: +${importedTitles.length} coming soon titles added (Hollywood: ${holly.added.length}, Bollywood: ${bolly.added.length}, Others: ${others.added.length}), ${skippedCount} skipped.`;
+
+    const run = await prisma.syncRun.create({
+      data: {
+        industry: "UPCOMING",
+        trigger,
+        status: "SUCCESS",
+        importedCount: importedTitles.length,
+        refreshedCount: 0,
+        rssMatchedCount: 0,
+        skippedCount,
+        summary,
+      },
+    });
+
+    return {
+      id: run.id,
+      industry: "UPCOMING",
+      trigger,
+      status: "SUCCESS",
+      importedCount: importedTitles.length,
+      refreshedCount: 0,
+      rssMatchedCount: 0,
+      skippedCount,
+      importedTitles,
+      summary,
+      errorMessage: null,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown upcoming error";
+    const run = await prisma.syncRun.create({
+      data: {
+        industry: "UPCOMING",
+        trigger,
+        status: "ERROR",
+        summary: `UPCOMING failed: ${message.slice(0, 180)}`,
+        errorMessage: message,
+      },
+    });
+    return {
+      id: run.id,
+      industry: "UPCOMING",
+      trigger,
+      status: "ERROR",
+      importedCount: 0,
+      refreshedCount: 0,
+      rssMatchedCount: 0,
+      skippedCount: 0,
       importedTitles: [],
       summary: run.summary || "",
       errorMessage: message,

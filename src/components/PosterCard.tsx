@@ -1,37 +1,96 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { Award, Users } from "lucide-react";
+import {
+  Award,
+  Bell,
+  BellRing,
+  CalendarClock,
+  Heart,
+  Users,
+} from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import { formatScore } from "@/lib/scoring";
+import { useAuth } from "./AuthProvider";
 
 interface PosterCardProps {
   title: PublicTitleDTO;
   fluid?: boolean;
 }
 
-function formatCardRelease(
+function formatShortRelease(
   releaseDate: string | null,
-  releaseYear: number
+  releaseYear: number,
+  isUpcoming: boolean
 ): string {
   if (!releaseDate) return String(releaseYear);
   const parsed = new Date(`${releaseDate}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return String(releaseYear);
-  return parsed.toLocaleDateString("en-US", {
+  return parsed.toLocaleDateString(
+    "en-US",
+    isUpcoming
+      ? { month: "short", day: "numeric", timeZone: "UTC" }
+      : { month: "short", year: "numeric", timeZone: "UTC" }
+  );
+}
+
+function formatCountdown(releaseDate: string | null): string {
+  if (!releaseDate) return "Coming Soon";
+  const target = Date.parse(`${releaseDate}T00:00:00Z`);
+  if (Number.isNaN(target)) return "Coming Soon";
+  const diffDays = Math.ceil((target - Date.now()) / (24 * 60 * 60 * 1000));
+  if (diffDays <= 0) return "Releasing Now";
+  if (diffDays === 1) return "Tomorrow";
+  if (diffDays <= 30) return `In ${diffDays} Days`;
+  return new Date(target).toLocaleDateString("en-US", {
     month: "short",
-    year: "numeric",
+    day: "numeric",
     timeZone: "UTC",
   });
 }
 
 export function PosterCard({ title, fluid = false }: PosterCardProps) {
+  const { watchlistIds, notifyingIds, toggleWatchlist, toggleNotify } =
+    useAuth();
+  const [busyWatchlist, setBusyWatchlist] = useState(false);
+  const [busyNotify, setBusyNotify] = useState(false);
+
+  const inWatchlist = watchlistIds.has(title.id);
+  const isNotifying = notifyingIds.has(title.id);
+
+  const handleHeartClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (busyWatchlist) return;
+    setBusyWatchlist(true);
+    try {
+      await toggleWatchlist(title.id);
+    } finally {
+      setBusyWatchlist(false);
+    }
+  };
+
+  const handleNotifyClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (busyNotify) return;
+    setBusyNotify(true);
+    try {
+      await toggleNotify(title.id);
+    } finally {
+      setBusyNotify(false);
+    }
+  };
+
   return (
     <Link
       href={`/title/${title.slug}`}
-      className={`group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#10131d] shadow-lg shadow-black/50 transition-all duration-300 hover:-translate-y-1 hover:border-yellow-400/50 hover:shadow-2xl hover:shadow-black/80 focus:outline-none ${
-        fluid ? "w-full" : "w-[156px] sm:w-[198px] shrink-0 snap-start"
-      }`}
+      className={`group flex flex-col overflow-hidden rounded-2xl border bg-[#10131d] shadow-lg shadow-black/50 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-black/80 focus:outline-none ${
+        title.isUpcoming
+          ? "border-amber-400/25 hover:border-amber-400/60"
+          : "border-white/10 hover:border-yellow-400/50"
+      } ${fluid ? "w-full" : "w-[156px] sm:w-[198px] shrink-0 snap-start"}`}
     >
       {/* Clean, unobstructed 2:3 Poster Artwork */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#151927]">
@@ -46,54 +105,118 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
       {/* Structured Metadata Footer — Zero overlap with artwork */}
       <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              {title.type === "TV_SERIES" ? "TV Series" : "Movie"} •{" "}
-              {formatCardRelease(title.releaseDate, title.releaseYear)}
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 truncate">
+              {title.type === "TV_SERIES" ? "TV" : "Movie"} •{" "}
+              {formatShortRelease(
+                title.releaseDate,
+                title.releaseYear,
+                title.isUpcoming
+              )}
             </span>
             <span className="text-[10px] font-medium text-zinc-500 truncate">
               {title.language}
             </span>
           </div>
 
-          <h3 className="mt-1 line-clamp-1 text-sm font-extrabold text-white group-hover:text-yellow-300 transition">
-            {title.title}
-          </h3>
-        </div>
+          <div className="mt-1 flex items-center justify-between gap-1.5">
+            <h3 className="line-clamp-1 text-sm font-extrabold text-white group-hover:text-yellow-300 transition flex-1 min-w-0">
+              {title.title}
+            </h3>
 
-        <div className="space-y-2">
-          {/* Scores Row: Founder's Cut + The Room */}
-          <div className="flex items-center justify-between gap-1.5">
-            <span
-              title="The Founder's Cut"
-              className="inline-flex items-center gap-1 rounded-md bg-yellow-400 px-2 py-0.5 text-xs font-black text-black tabular-nums"
+            {/* Direct Watchlist Heart Button */}
+            <button
+              type="button"
+              onClick={handleHeartClick}
+              disabled={busyWatchlist}
+              aria-label={
+                inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"
+              }
+              title={
+                inWatchlist ? "In My Watchlist (click to remove)" : "Add to Watchlist"
+              }
+              className={`shrink-0 rounded-full p-1 transition cursor-pointer ${
+                inWatchlist
+                  ? "text-rose-500 hover:bg-rose-500/15"
+                  : "text-zinc-500 hover:bg-white/10 hover:text-rose-400"
+              }`}
             >
-              <Award className="h-3 w-3" />
-              {formatScore(title.foundersCutScore)}
-            </span>
-
-            {title.roomScore !== null ? (
-              <span
-                title="The Room (Public Score)"
-                className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 text-xs font-bold text-indigo-200 tabular-nums"
-              >
-                <Users className="h-3 w-3 text-indigo-300" />
-                {formatScore(title.roomScore)}
-              </span>
-            ) : (
-              <span className="text-[10px] font-medium text-zinc-500">
-                No Room score
-              </span>
-            )}
-          </div>
-
-          {/* Dedicated Full-Width Verdict Tag */}
-          <div
-            className={`w-full truncate rounded-lg border px-2 py-1 text-center text-[11px] font-bold tracking-wide ${title.foundersCutVerdict.badgeClass}`}
-          >
-            {title.foundersCutVerdict.shortTag}
+              <Heart
+                className={`h-4 w-4 transition-transform active:scale-90 ${
+                  inWatchlist ? "fill-rose-500 text-rose-500" : ""
+                }`}
+              />
+            </button>
           </div>
         </div>
+
+        {title.isUpcoming ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-1.5 text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-amber-400/15 px-2 py-0.5 font-bold text-amber-200 truncate">
+                <CalendarClock className="h-3 w-3 shrink-0" />
+                {formatCountdown(title.releaseDate)}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNotifyClick}
+              disabled={busyNotify}
+              className={`w-full inline-flex items-center justify-center gap-1.5 truncate rounded-lg border px-2 py-1.5 text-[11px] font-extrabold tracking-wide transition cursor-pointer ${
+                isNotifying
+                  ? "border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300"
+                  : "border-yellow-400/35 bg-yellow-400/10 text-yellow-300 hover:bg-yellow-400/20"
+              }`}
+            >
+              {isNotifying ? (
+                <>
+                  <BellRing className="h-3 w-3 shrink-0" />
+                  Notification Set ✓
+                </>
+              ) : (
+                <>
+                  <Bell className="h-3 w-3 shrink-0" />
+                  Notify Me
+                </>
+              )}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {/* Scores Row: Founder's Cut + The Room */}
+            <div className="flex items-center justify-between gap-1.5">
+              <span
+                title="The Founder's Cut"
+                className="inline-flex items-center gap-1 rounded-md bg-yellow-400 px-2 py-0.5 text-xs font-black text-black tabular-nums"
+              >
+                <Award className="h-3 w-3" />
+                {formatScore(title.foundersCutScore)}
+              </span>
+
+              {title.roomScore !== null ? (
+                <span
+                  title="The Room (Public Score)"
+                  className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 text-xs font-bold text-indigo-200 tabular-nums"
+                >
+                  <Users className="h-3 w-3 text-indigo-300" />
+                  {formatScore(title.roomScore)}
+                </span>
+              ) : (
+                <span className="text-[10px] font-medium text-zinc-500">
+                  No Room score
+                </span>
+              )}
+            </div>
+
+            {/* Dedicated Full-Width Verdict Tag */}
+            <div
+              className={`w-full truncate rounded-lg border px-2 py-1 text-center text-[11px] font-bold tracking-wide ${title.foundersCutVerdict.badgeClass}`}
+            >
+              {title.foundersCutVerdict.shortTag}
+            </div>
+          </div>
+        )}
       </div>
     </Link>
   );

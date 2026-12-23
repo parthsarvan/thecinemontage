@@ -92,6 +92,22 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
           seeAllHref={exploreBase}
         />
 
+        {/* Coming Soon Row — Tap Notify Me to get alerted when reviewed */}
+        {feed.upcomingTitles.length > 0 && (
+          <PosterRow
+            heading={
+              isMovieOnly
+                ? "Coming Soon — Upcoming Movies"
+                : isSeriesOnly
+                  ? "Coming Soon — Upcoming TV Series"
+                  : "Coming Soon on theCineMontage"
+            }
+            subtitle="Tap Notify Me on any release — we'll alert you the moment The Founder's Cut drops"
+            titles={feed.upcomingTitles}
+            seeAllHref={`/explore?${exploreTypeQuery}status=upcoming`}
+          />
+        )}
+
         {/* Member Watchlist (filtered to Movies / Series / All automatically) */}
         <HomeWatchlistRow mediaType={mode === "ALL" ? undefined : mode} />
 
