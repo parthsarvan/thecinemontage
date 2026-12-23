@@ -57,8 +57,8 @@ const SITE_JSON_LD = {
       url: SITE_URL,
       logo: `${SITE_URL}/logo.png`,
       founder: {
-        "@type": "Person",
-        name: "Parth Sarvan",
+        "@type": "Organization",
+        name: "The Sarvan Brothers",
         url: `${SITE_URL}/founder`,
       },
       sameAs: [APP_STORE_URL],
@@ -108,7 +108,7 @@ export default function RootLayout({
                     href="/founder"
                     className="font-semibold text-zinc-200 hover:text-yellow-400 transition"
                   >
-                    Parth Sarvan
+                    The Sarvan Brothers
                   </Link>
                 </span>
               </div>
@@ -116,7 +116,7 @@ export default function RootLayout({
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-xs text-zinc-400">
                 <AppStoreBadge variant="default" />
                 <Link href="/founder" className="hover:text-white transition">
-                  The Founder
+                  The Founders
                 </Link>
                 <Link href="/explore" className="hover:text-white transition">
                   Explore

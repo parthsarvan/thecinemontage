@@ -13,7 +13,7 @@ struct FounderView: View {
                         .liquidGlassPill(borderTint: CinemaTheme.gold, interactive: false)
 
                     HStack(spacing: 14) {
-                        Text("PS")
+                        Text("SB")
                             .font(.title2.weight(.black))
                             .foregroundStyle(.black)
                             .frame(width: 58, height: 58)
@@ -27,16 +27,16 @@ struct FounderView: View {
                             )
 
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Parth Sarvan")
-                                .font(.title.weight(.black))
+                            Text("The Sarvan Brothers")
+                                .font(.title2.weight(.black))
                                 .foregroundStyle(.white)
-                            Text("Founder & Creator of theCineMontage")
+                            Text("Founders & Creators of theCineMontage")
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(CinemaTheme.gold)
                         }
                     }
 
-                    Text("theCineMontage was created out of a simple frustration: checking whether a movie is worth your evening shouldn't mean fighting pop-ups, auto-playing ads, or juggling eight different apps. It was built to feel like cinema itself—dark, calm, fast, and brutally honest about where a title deserves to be watched.")
+                    Text("theCineMontage was created out of a simple frustration: checking whether a movie or series is worth your evening shouldn't mean fighting pop-ups, auto-playing video ads, or juggling multiple review apps. It was built to feel like cinema itself—dark, calm, fast, and brutally honest about where a title deserves to be watched.")
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.84))
                         .lineSpacing(4)
@@ -74,7 +74,7 @@ struct FounderView: View {
             .padding(18)
         }
         .background(CinemaTheme.background.ignoresSafeArea())
-        .navigationTitle("The Founder")
+        .navigationTitle("The Founders")
         .navigationBarTitleDisplayMode(.inline)
     }
 

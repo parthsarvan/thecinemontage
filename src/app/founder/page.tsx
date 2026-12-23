@@ -17,9 +17,9 @@ import { AppStoreBadge } from "@/components/AppStoreBadge";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "The Founder — Parth Sarvan | theCineMontage",
+  title: "The Founders — The Sarvan Brothers | theCineMontage",
   description:
-    "Meet Parth Sarvan, creator of theCineMontage — the 100% ad-free Movie & TV review platform featuring The Founder's Cut and The Room.",
+    "Meet The Sarvan Brothers, founders and creators of theCineMontage — the 100% ad-free Movie & TV review platform featuring The Founder's Cut and The Room.",
   alternates: { canonical: "/founder" },
 };
 
@@ -46,24 +46,25 @@ export default async function FounderPage() {
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-400 via-amber-500 to-amber-600 text-xl font-black tracking-tight text-black shadow-lg shadow-yellow-500/20">
-              PS
+              SB
             </div>
             <div>
               <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
-                Parth Sarvan
+                The Sarvan Brothers
               </h1>
               <p className="mt-1 text-sm sm:text-base font-medium text-yellow-300/90">
-                Founder &amp; Creator of theCineMontage
+                Founders &amp; Creators of theCineMontage
               </p>
             </div>
           </div>
 
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl pt-1">
             <strong className="text-white">theCineMontage</strong> was created
-            out of a simple frustration: checking whether a movie is worth your
-            evening shouldn&apos;t mean fighting pop-ups, auto-playing video
-            ads, or juggling eight different review apps. It was built to feel
-            like cinema itself—dark, calm, fast, and brutally honest about{" "}
+            out of a simple frustration: checking whether a movie or series is
+            worth your evening shouldn&apos;t mean fighting pop-ups,
+            auto-playing video ads, or juggling multiple review apps. It was
+            built to feel like cinema itself—dark, calm, fast, and brutally
+            honest about{" "}
             <em className="text-yellow-200 not-italic font-semibold">where</em>{" "}
             a title deserves to be watched.
           </p>

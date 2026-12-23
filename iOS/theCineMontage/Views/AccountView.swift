@@ -354,7 +354,7 @@ struct AccountView: View {
                 FounderView()
             } label: {
                 HStack {
-                    Label("About the Founder — Parth Sarvan", systemImage: "film.stack")
+                    Label("About the Founders — The Sarvan Brothers", systemImage: "film.stack")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                     Spacer()

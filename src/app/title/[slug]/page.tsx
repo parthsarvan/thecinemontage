@@ -167,8 +167,8 @@ export default async function TitleDetailPage({
       url: pageUrl,
       datePublished: title.updatedAt.toISOString(),
       author: {
-        "@type": "Person",
-        name: "Parth Sarvan",
+        "@type": "Organization",
+        name: "The Sarvan Brothers",
         url: "https://thecinemontage.com/founder",
       },
       publisher: {
