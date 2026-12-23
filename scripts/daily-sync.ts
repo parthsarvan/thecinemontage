@@ -29,23 +29,31 @@ loadEnvFile();
 
 async function main() {
   const arg = String(process.argv[2] || "").toUpperCase();
-  if (arg !== "HOLLYWOOD" && arg !== "BOLLYWOOD" && arg !== "OTHERS") {
+  if (
+    arg !== "HOLLYWOOD" &&
+    arg !== "BOLLYWOOD" &&
+    arg !== "OTHERS" &&
+    arg !== "REFRESH"
+  ) {
     console.error(
-      "Usage: npx tsx scripts/daily-sync.ts <HOLLYWOOD|BOLLYWOOD|OTHERS>"
+      "Usage: npx tsx scripts/daily-sync.ts <HOLLYWOOD|BOLLYWOOD|OTHERS|REFRESH>"
     );
     process.exit(1);
   }
 
-  const [{ runIndustrySync }, { prisma }] = await Promise.all([
+  const [{ runIndustrySync, runCatalogRefresh }, { prisma }] = await Promise.all([
     import("../src/lib/sync"),
     import("../src/lib/prisma"),
   ]);
 
   const startedAt = new Date().toISOString();
-  console.log(`[${startedAt}] Starting daily ${arg} sync...`);
+  console.log(`[${startedAt}] Starting daily ${arg} job...`);
 
   try {
-    const result = await runIndustrySync(arg, "CRON");
+    const result =
+      arg === "REFRESH"
+        ? await runCatalogRefresh("CRON")
+        : await runIndustrySync(arg, "CRON");
     console.log(`[${new Date().toISOString()}] ${result.summary}`);
     if (result.importedTitles.length > 0) {
       console.log(

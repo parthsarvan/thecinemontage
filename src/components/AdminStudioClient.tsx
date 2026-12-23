@@ -74,7 +74,7 @@ interface FormState {
 }
 
 interface SyncScheduleSlot {
-  industry: "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS";
+  industry: "REFRESH" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS";
   timeET: string;
   label: string;
   languages: string;
@@ -430,7 +430,7 @@ export function AdminStudioClient() {
   };
 
   const handleManualSync = async (
-    industry: "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS"
+    industry: "REFRESH" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS"
   ) => {
     setRunningSyncIndustry(industry);
     setSyncMessage(null);
@@ -1042,8 +1042,9 @@ export function AdminStudioClient() {
                 Daily Auto-Sync Schedule (Eastern Time)
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Runs automatically 3x/day on AWS (7-day rolling window + RSS +
-                opening-week score refresh). Personal reviews are never overwritten.
+                Runs automatically 4x/day on AWS (2 AM score &amp; box office
+                refresh + 7/9/11 AM new releases). Personal scores are never
+                overwritten.
               </p>
             </div>
           </div>
@@ -1052,6 +1053,13 @@ export function AdminStudioClient() {
             {(syncSchedule.length > 0
               ? syncSchedule
               : [
+                  {
+                    industry: "REFRESH" as const,
+                    timeET: "02:00 AM ET",
+                    label: "Score & Box Office Refresh",
+                    languages:
+                      "Active 90-day titles + 30 rotating catalog titles (IMDb, RT, Metacritic, Revenue & Status)",
+                  },
                   {
                     industry: "HOLLYWOOD" as const,
                     timeET: "07:00 AM ET",
@@ -1078,7 +1086,13 @@ export function AdminStudioClient() {
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-bold shrink-0 ${
+                        slot.industry === "REFRESH"
+                          ? "bg-sky-500/15 border-sky-500/30 text-sky-300"
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      }`}
+                    >
                       {slot.timeET}
                     </span>
                     <span className="text-xs font-bold text-white truncate">
@@ -1100,7 +1114,7 @@ export function AdminStudioClient() {
                   ) : (
                     <Play className="h-3 w-3" />
                   )}
-                  Run Now
+                  {slot.industry === "REFRESH" ? "Refresh Now" : "Run Now"}
                 </button>
               </div>
             ))}

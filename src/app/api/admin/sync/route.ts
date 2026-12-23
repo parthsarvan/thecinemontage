@@ -1,25 +1,36 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { runIndustrySync, type SyncIndustry } from "@/lib/sync";
+import {
+  runCatalogRefresh,
+  runIndustrySync,
+  type SyncIndustry,
+  type SyncJobType,
+} from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
 
 const SCHEDULE = [
   {
-    industry: "HOLLYWOOD" as SyncIndustry,
+    industry: "REFRESH" as SyncJobType,
+    timeET: "02:00 AM ET",
+    label: "Score & Box Office Refresh",
+    languages: "Active 90-day titles + 30 rotating catalog titles (IMDb, RT, Metacritic, Revenue & Status)",
+  },
+  {
+    industry: "HOLLYWOOD" as SyncJobType,
     timeET: "07:00 AM ET",
     label: "Hollywood (Movies & TV Series)",
     languages: "English",
   },
   {
-    industry: "BOLLYWOOD" as SyncIndustry,
+    industry: "BOLLYWOOD" as SyncJobType,
     timeET: "09:00 AM ET",
     label: "Bollywood (Movies & TV Series)",
     languages: "Hindi, Tamil, Telugu, Malayalam, Kannada",
   },
   {
-    industry: "OTHERS" as SyncIndustry,
+    industry: "OTHERS" as SyncJobType,
     timeET: "11:00 AM ET",
     label: "Others (Movies & TV Series)",
     languages: "Korean, Japanese",
@@ -72,14 +83,22 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const raw = String(body.industry || "").toUpperCase();
-    if (raw !== "HOLLYWOOD" && raw !== "BOLLYWOOD" && raw !== "OTHERS") {
+    if (
+      raw !== "HOLLYWOOD" &&
+      raw !== "BOLLYWOOD" &&
+      raw !== "OTHERS" &&
+      raw !== "REFRESH"
+    ) {
       return NextResponse.json(
-        { error: "Industry must be HOLLYWOOD, BOLLYWOOD, or OTHERS." },
+        { error: "Job must be REFRESH, HOLLYWOOD, BOLLYWOOD, or OTHERS." },
         { status: 400 }
       );
     }
 
-    const result = await runIndustrySync(raw as SyncIndustry, "MANUAL");
+    const result =
+      raw === "REFRESH"
+        ? await runCatalogRefresh("MANUAL")
+        : await runIndustrySync(raw as SyncIndustry, "MANUAL");
     return NextResponse.json({ result });
   } catch (error) {
     console.error("POST /api/admin/sync error:", error);

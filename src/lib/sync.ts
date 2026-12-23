@@ -20,10 +20,11 @@ import {
 import { slugifyTitle } from "./slug";
 
 export type SyncIndustry = Exclude<IndustryBucket, "ALL">;
+export type SyncJobType = SyncIndustry | "REFRESH";
 
 export interface SyncRunOutcome {
   id: string;
-  industry: SyncIndustry;
+  industry: SyncJobType;
   trigger: "CRON" | "MANUAL";
   status: "SUCCESS" | "ERROR";
   importedCount: number;
@@ -494,6 +495,275 @@ export async function runIndustrySync(
       rssMatchedCount,
       skippedCount,
       importedTitles,
+      summary: run.summary || "",
+      errorMessage: message,
+    };
+  }
+}
+
+/**
+ * Dedicated daily Score & Box Office Refresh job (02:00 AM ET):
+ * - Tier 1: All active titles released or added in the last 90 days (up to 80/night)
+ * - Tier 2: Rotating slice of 30 least-recently-updated older catalog titles
+ *
+ * Updates box office revenue, budget, status, runtime/seasons, newly linked imdbId,
+ * and latest IMDb / Rotten Tomatoes / Metacritic scores.
+ * Preserves all manual platform inputs (IGN, TOI, BH, Letterboxd, etc.) and NEVER
+ * overwrites a Founder's personal score or written review (isPersonalReview = true).
+ */
+export async function runCatalogRefresh(
+  trigger: "CRON" | "MANUAL" = "CRON"
+): Promise<SyncRunOutcome> {
+  if (!isTmdbConfigured()) {
+    const run = await prisma.syncRun.create({
+      data: {
+        industry: "REFRESH",
+        trigger,
+        status: "ERROR",
+        errorMessage: "TMDB credentials are not configured.",
+        summary: "Skipped refresh: TMDB credentials missing.",
+      },
+    });
+    return {
+      id: run.id,
+      industry: "REFRESH",
+      trigger,
+      status: "ERROR",
+      importedCount: 0,
+      refreshedCount: 0,
+      rssMatchedCount: 0,
+      skippedCount: 0,
+      importedTitles: [],
+      summary: run.summary || "",
+      errorMessage: run.errorMessage,
+    };
+  }
+
+  let checkedCount = 0;
+  let scoresUpdatedCount = 0;
+  let revenueUpdatedCount = 0;
+  let metadataUpdatedCount = 0;
+  let unchangedCount = 0;
+
+  try {
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
+    // Tier 1: Active titles from last 90 days
+    const activeTitles = await prisma.title.findMany({
+      where: {
+        AND: [
+          { OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }] },
+          {
+            OR: [
+              { releaseDate: { gte: ninetyDaysAgo } },
+              { createdAt: { gte: ninetyDaysAgo } },
+            ],
+          },
+        ],
+      },
+      orderBy: { updatedAt: "asc" },
+      take: 80,
+    });
+
+    const activeIds = new Set(activeTitles.map((t) => t.id));
+
+    // Tier 2: 30 least-recently-updated older catalog titles
+    const rotatingOlder = await prisma.title.findMany({
+      where: {
+        id: { notIn: Array.from(activeIds) },
+        OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }],
+      },
+      orderBy: { updatedAt: "asc" },
+      take: 30,
+    });
+
+    const batch = [...activeTitles, ...rotatingOlder];
+
+    for (const existing of batch) {
+      checkedCount += 1;
+
+      try {
+        let freshImdb: number | null = null;
+        let freshRt: number | null = null;
+        let freshMeta: number | null = null;
+        let freshTmdbAvg = 0;
+        let freshTmdbVotes = 0;
+
+        let freshRevenue: bigint | null = existing.revenue;
+        let freshBudget: bigint | null = existing.budget;
+        let freshStatus: string | null = existing.status;
+        let freshRuntime: string | null = existing.runtime;
+        let freshImdbId: string | null = existing.imdbId;
+
+        if (existing.tmdbId !== null) {
+          const details = await getTmdbFullDetails(
+            existing.tmdbId,
+            existing.type as MediaType
+          );
+          freshImdb = details.imdbScore;
+          freshRt = details.rottenTomatoesScore;
+          freshMeta = details.metacriticScore;
+          freshTmdbAvg = details.tmdbVoteAverage;
+          freshTmdbVotes = details.tmdbVoteCount;
+
+          if (details.revenue !== null && details.revenue > 0) {
+            freshRevenue = BigInt(Math.round(details.revenue));
+          }
+          if (details.budget !== null && details.budget > 0) {
+            freshBudget = BigInt(Math.round(details.budget));
+          }
+          if (details.status) {
+            freshStatus = details.status;
+          }
+          if (details.runtime) {
+            freshRuntime = details.runtime;
+          }
+          if (!existing.imdbId && details.imdbId) {
+            const imdbTaken = await prisma.title.findUnique({
+              where: { imdbId: details.imdbId },
+              select: { id: true },
+            });
+            if (!imdbTaken) {
+              freshImdbId = details.imdbId;
+            }
+          }
+        } else if (existing.imdbId && isOmdbConfigured()) {
+          const omdb = await fetchOmdbRatings(existing.imdbId);
+          freshImdb = omdb.imdbScore;
+          freshRt = omdb.rottenTomatoesScore;
+          freshMeta = omdb.metacriticScore;
+        }
+
+        // Only replace scores when fresh non-null values arrive (never wipe on transient OMDb glitch)
+        const nextImdb = freshImdb ?? existing.imdbScore;
+        const nextRt = freshRt ?? existing.rottenTomatoesScore;
+        const nextMeta = freshMeta ?? existing.metacriticScore;
+
+        const revenueChanged = freshRevenue !== existing.revenue;
+        const metadataChanged =
+          freshBudget !== existing.budget ||
+          freshStatus !== existing.status ||
+          freshRuntime !== existing.runtime ||
+          freshImdbId !== existing.imdbId;
+
+        const rawScoresChanged =
+          nextImdb !== existing.imdbScore ||
+          nextRt !== existing.rottenTomatoesScore ||
+          nextMeta !== existing.metacriticScore;
+
+        let nextFoundersCutScore = existing.foundersCutScore;
+
+        // Protect Founder's personal reviews from automatic score changes
+        if (!existing.isPersonalReview) {
+          const recomputed = computeFoundersCutFromPlatforms({
+            imdbScore: nextImdb,
+            rottenTomatoesScore: nextRt,
+            metacriticScore: nextMeta,
+            ignScore: existing.ignScore,
+            indianExpressScore: existing.indianExpressScore,
+            toiScore: existing.toiScore,
+            letterboxdScore: existing.letterboxdScore,
+            justWatchScore: existing.justWatchScore,
+            traktScore: existing.traktScore,
+            bollywoodHungamaScore: existing.bollywoodHungamaScore,
+            moctaleScore: existing.moctaleScore,
+          });
+
+          if (recomputed) {
+            nextFoundersCutScore = recomputed.snappedScore;
+          } else if (freshTmdbAvg > 0 && freshTmdbVotes >= 10) {
+            nextFoundersCutScore = snapToSteppedScale(freshTmdbAvg / 2);
+          }
+        }
+
+        const foundersCutChanged =
+          Math.abs(nextFoundersCutScore - existing.foundersCutScore) > 1e-6;
+        const scoreChanged = rawScoresChanged || foundersCutChanged;
+
+        // Always update updatedAt so Tier 2 rotates cleanly across the entire catalog
+        await prisma.title.update({
+          where: { id: existing.id },
+          data: {
+            imdbId: freshImdbId,
+            revenue: freshRevenue,
+            budget: freshBudget,
+            status: freshStatus,
+            runtime: freshRuntime,
+            imdbScore: nextImdb,
+            rottenTomatoesScore: nextRt,
+            metacriticScore: nextMeta,
+            foundersCutScore: nextFoundersCutScore,
+            updatedAt: new Date(),
+          },
+        });
+
+        if (scoreChanged) scoresUpdatedCount += 1;
+        if (revenueChanged) revenueUpdatedCount += 1;
+        if (metadataChanged && !revenueChanged) metadataUpdatedCount += 1;
+        if (!scoreChanged && !revenueChanged && !metadataChanged) {
+          unchangedCount += 1;
+        }
+      } catch {
+        // Continue batch cleanly if a single TMDB/OMDb lookup fails
+        unchangedCount += 1;
+      }
+    }
+
+    const totalUpdated =
+      scoresUpdatedCount + revenueUpdatedCount + metadataUpdatedCount;
+    const summary = `REFRESH: checked ${checkedCount} titles — ${scoresUpdatedCount} scores updated, ${revenueUpdatedCount} revenue updated, ${metadataUpdatedCount} facts updated.`;
+
+    const run = await prisma.syncRun.create({
+      data: {
+        industry: "REFRESH",
+        trigger,
+        status: "SUCCESS",
+        importedCount: 0,
+        refreshedCount: totalUpdated,
+        rssMatchedCount: 0,
+        skippedCount: unchangedCount,
+        summary,
+      },
+    });
+
+    return {
+      id: run.id,
+      industry: "REFRESH",
+      trigger,
+      status: "SUCCESS",
+      importedCount: 0,
+      refreshedCount: totalUpdated,
+      rssMatchedCount: 0,
+      skippedCount: unchangedCount,
+      importedTitles: [],
+      summary,
+      errorMessage: null,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown refresh error";
+    const run = await prisma.syncRun.create({
+      data: {
+        industry: "REFRESH",
+        trigger,
+        status: "ERROR",
+        importedCount: 0,
+        refreshedCount: scoresUpdatedCount + revenueUpdatedCount,
+        rssMatchedCount: 0,
+        skippedCount: unchangedCount,
+        summary: `REFRESH failed: ${message.slice(0, 180)}`,
+        errorMessage: message,
+      },
+    });
+    return {
+      id: run.id,
+      industry: "REFRESH",
+      trigger,
+      status: "ERROR",
+      importedCount: 0,
+      refreshedCount: scoresUpdatedCount + revenueUpdatedCount,
+      rssMatchedCount: 0,
+      skippedCount: unchangedCount,
+      importedTitles: [],
       summary: run.summary || "",
       errorMessage: message,
     };
