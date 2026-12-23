@@ -14,25 +14,25 @@ export const dynamic = "force-dynamic";
 const SCHEDULE = [
   {
     industry: "REFRESH" as SyncJobType,
-    timeET: "02:00 AM ET",
+    timeET: "02:00 AM GMT",
     label: "Score & Box Office Refresh",
     languages: "Active 90-day titles + 30 rotating catalog titles (IMDb, RT, Metacritic, Revenue & Status)",
   },
   {
     industry: "HOLLYWOOD" as SyncJobType,
-    timeET: "07:00 AM ET",
+    timeET: "07:00 AM GMT",
     label: "Hollywood (Movies & TV Series)",
     languages: "English",
   },
   {
     industry: "BOLLYWOOD" as SyncJobType,
-    timeET: "09:00 AM ET",
+    timeET: "09:00 AM GMT",
     label: "Bollywood (Movies & TV Series)",
     languages: "Hindi, Tamil, Telugu, Malayalam, Kannada",
   },
   {
     industry: "OTHERS" as SyncJobType,
-    timeET: "11:00 AM ET",
+    timeET: "11:00 AM GMT",
     label: "Others (Movies & TV Series)",
     languages: "Korean, Japanese",
   },
