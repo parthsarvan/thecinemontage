@@ -110,6 +110,8 @@ async function createTitleFromDetails(params: {
       intro: details.intro,
       posterUrl: details.posterUrl!,
       backdropUrl: details.backdropUrl,
+      trailerKey: details.trailerKey,
+      watchProviders: details.watchProviders as unknown as object,
       isFeatured: false,
       isUpcoming,
       isPersonalReview: false,
@@ -262,6 +264,10 @@ export async function runIndustrySync(
                 rottenTomatoesScore: details.rottenTomatoesScore,
                 metacriticScore: details.metacriticScore,
                 foundersCutScore: resolved.score,
+                watchProviders:
+                  details.watchProviders.length > 0
+                    ? (details.watchProviders as unknown as object)
+                    : undefined,
               },
             });
             await dispatchReviewLiveNotifications(existingByTmdb.id);
@@ -647,6 +653,8 @@ export async function runCatalogRefresh(
         let freshStatus: string | null = existing.status;
         let freshRuntime: string | null = existing.runtime;
         let freshImdbId: string | null = existing.imdbId;
+        let freshTrailerKey: string | null = existing.trailerKey;
+        let freshWatchProviders: object | undefined = undefined;
 
         if (existing.tmdbId !== null) {
           const details = await getTmdbFullDetails(
@@ -670,6 +678,12 @@ export async function runCatalogRefresh(
           }
           if (details.runtime) {
             freshRuntime = details.runtime;
+          }
+          if (!existing.trailerKey && details.trailerKey) {
+            freshTrailerKey = details.trailerKey;
+          }
+          if (details.watchProviders.length > 0) {
+            freshWatchProviders = details.watchProviders as unknown as object;
           }
           if (!existing.imdbId && details.imdbId) {
             const imdbTaken = await prisma.title.findUnique({
@@ -697,7 +711,8 @@ export async function runCatalogRefresh(
           freshBudget !== existing.budget ||
           freshStatus !== existing.status ||
           freshRuntime !== existing.runtime ||
-          freshImdbId !== existing.imdbId;
+          freshImdbId !== existing.imdbId ||
+          freshTrailerKey !== existing.trailerKey;
 
         const rawScoresChanged =
           nextImdb !== existing.imdbScore ||
@@ -752,6 +767,8 @@ export async function runCatalogRefresh(
             budget: freshBudget,
             status: freshStatus,
             runtime: freshRuntime,
+            trailerKey: freshTrailerKey,
+            ...(freshWatchProviders ? { watchProviders: freshWatchProviders } : {}),
             isUpcoming: nextIsUpcoming,
             imdbScore: nextImdb,
             rottenTomatoesScore: nextRt,

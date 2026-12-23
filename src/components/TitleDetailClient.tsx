@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Award,
@@ -24,12 +25,16 @@ import {
   Bell,
   BellRing,
   CalendarClock,
+  Tv,
+  Ticket,
+  X,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import { PosterCard } from "./PosterCard";
+import { CinemaTrailerPlayer } from "./CinemaTrailerPlayer";
 
 interface TitleDetailClientProps {
   initialTitle: PublicTitleDTO;
@@ -74,6 +79,7 @@ export function TitleDetailClient({
   initialInWatchlist,
   initialIsNotifying = false,
 }: TitleDetailClientProps) {
+  const router = useRouter();
   const {
     user,
     openAuthModal,
@@ -95,6 +101,7 @@ export function TitleDetailClient({
   );
   const [togglingNotify, setTogglingNotify] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   const inWatchlist = user
     ? libraryLoaded
@@ -135,6 +142,17 @@ export function TitleDetailClient({
   React.useEffect(() => {
     setLocalIsNotifying(notifyingIds.has(title.id));
   }, [notifyingIds, title.id]);
+
+  React.useEffect(() => {
+    if (!showConfirmModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) {
+        setShowConfirmModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showConfirmModal, saving]);
 
   const handleToggleNotify = async () => {
     setTogglingNotify(true);
@@ -187,8 +205,14 @@ export function TitleDetailClient({
     }
   };
 
-  const handleSaveReview = async (e: React.FormEvent) => {
+  const handleRequestSaveReview = (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    setShowConfirmModal(true);
+  };
+
+  const handleConfirmSaveReview = async () => {
     setSaving(true);
     setError(null);
     setFeedback(null);
@@ -202,6 +226,7 @@ export function TitleDetailClient({
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Could not submit your review.");
+        setShowConfirmModal(false);
         return;
       }
 
@@ -210,13 +235,16 @@ export function TitleDetailClient({
         const withoutMine = prev.filter((r) => r.userId !== data.review.userId);
         return [data.review, ...withoutMine];
       });
+      setShowConfirmModal(false);
       setFeedback(
         existingUserReview
           ? "Your review in The Room has been updated."
           : "Thanks! Your score is now live in The Room."
       );
+      router.refresh();
     } catch {
       setError("Network error while saving review.");
+      setShowConfirmModal(false);
     } finally {
       setSaving(false);
     }
@@ -245,6 +273,7 @@ export function TitleDetailClient({
         setScore(3.5);
       }
       setFeedback("Review removed from The Room.");
+      router.refresh();
     } catch {
       setError("Network error while deleting review.");
     } finally {
@@ -398,6 +427,54 @@ export function TitleDetailClient({
                 </button>
               </div>
 
+              {/* Where to Watch (Platform-Only — Clean Pills) */}
+              {title.watchProviders && title.watchProviders.length > 0 && (
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">
+                      <Tv className="h-3.5 w-3.5 text-yellow-400" />
+                      {title.isUpcoming ? "Releasing On" : "Where to Watch"}
+                    </span>
+                    <span className="text-[10px] text-zinc-500">
+                      Data via TMDB / JustWatch
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {title.watchProviders.map((provider, idx) => (
+                      <div
+                        key={`${provider.name}-${provider.type}-${idx}`}
+                        className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                          provider.type === "THEATER"
+                            ? "border-yellow-400/40 bg-yellow-400/15 text-yellow-200"
+                            : provider.type === "RENT"
+                              ? "border-white/10 bg-white/5 text-zinc-300"
+                              : "border-white/15 bg-[#121624] text-white"
+                        }`}
+                      >
+                        {provider.type === "THEATER" ? (
+                          <Ticket className="h-4 w-4 text-yellow-400 shrink-0" />
+                        ) : provider.logoUrl ? (
+                          <img
+                            src={provider.logoUrl}
+                            alt={provider.name}
+                            className="h-5 w-5 rounded-md object-cover shrink-0"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <Tv className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+                        )}
+                        <span>{provider.name}</span>
+                        {provider.type === "RENT" && (
+                          <span className="text-[10px] font-semibold text-zinc-400">
+                            Rent/Buy
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Dual Verdict Panel OR Coming Soon Countdown Card */}
               {title.isUpcoming ? (
                 <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-[#161926] via-[#12141e] to-[#0c0e16] p-6 shadow-xl space-y-4">
@@ -541,6 +618,15 @@ export function TitleDetailClient({
 
       {/* Main Content Below Hero */}
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 mt-10 space-y-12">
+        {/* Official Trailer — Custom 2s Auto-Fade Cinema Player (Above Top Billed Cast) */}
+        {title.trailerKey && (
+          <CinemaTrailerPlayer
+            trailerKey={title.trailerKey}
+            title={title.title}
+            backdropUrl={title.backdropUrl}
+          />
+        )}
+
         {/* Top Billed Cast (Photos + Roles) + Film/Series Facts Sidebar */}
         <section className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-8 items-start">
           {/* Top Billed Cast */}
@@ -725,7 +811,7 @@ export function TitleDetailClient({
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSaveReview} className="space-y-4">
+              <form onSubmit={handleRequestSaveReview} className="space-y-4">
                 <SteppedScorePicker
                   value={score}
                   onChange={setScore}
@@ -915,6 +1001,93 @@ export function TitleDetailClient({
           </section>
         )}
       </div>
+
+      {/* Confirmation Modal before posting/updating Room Score */}
+      {showConfirmModal && (() => {
+        const chosenVerdict = getVerdict(score, title.type);
+        const trimmedComment = comment.trim();
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-room-score-title"
+            onClick={() => !saving && setShowConfirmModal(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-white/15 bg-[#10131d] p-6 shadow-2xl space-y-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-yellow-400">
+                    <Users className="h-3.5 w-3.5" />
+                    Confirm Your Room Score
+                  </span>
+                  <h3
+                    id="confirm-room-score-title"
+                    className="mt-1 text-lg font-black text-white"
+                  >
+                    Are you sure you want to{" "}
+                    {existingUserReview ? "update" : "post"} this score?
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !saving && setShowConfirmModal(false)}
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                  aria-label="Close confirmation"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#08090d] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-bold text-white truncate">
+                    {title.title}
+                  </p>
+                  <span
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-sm font-black tabular-nums ${chosenVerdict.scoreBgClass}`}
+                  >
+                    {formatScore(score)} / 5
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-bold ${chosenVerdict.badgeClass}`}
+                >
+                  {chosenVerdict.message}
+                </div>
+                {trimmedComment && (
+                  <p className="text-xs text-zinc-300 line-clamp-3 border-t border-white/10 pt-2.5">
+                    &ldquo;{trimmedComment}&rdquo;
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setShowConfirmModal(false)}
+                  className="flex-1 rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-50 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleConfirmSaveReview}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Confirm &amp; {existingUserReview ? "Update" : "Post"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

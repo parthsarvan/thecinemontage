@@ -7,6 +7,14 @@ export interface CastDetailDTO {
   profileUrl: string | null;
 }
 
+export type WatchProviderType = "THEATER" | "STREAM" | "RENT";
+
+export interface WatchProviderDTO {
+  name: string;
+  logoUrl: string | null;
+  type: WatchProviderType;
+}
+
 export interface PublicTitleDTO {
   id: string;
   slug: string;
@@ -25,6 +33,8 @@ export interface PublicTitleDTO {
   intro: string;
   posterUrl: string;
   backdropUrl: string | null;
+  trailerKey: string | null;
+  watchProviders: WatchProviderDTO[];
   isFeatured: boolean;
   isUpcoming: boolean;
   notifyCount: number;
@@ -88,6 +98,47 @@ function normalizeCastDetails(
   }));
 }
 
+function isSafeLogoUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeWatchProviders(raw: unknown): WatchProviderDTO[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, 12)
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === "object")
+    )
+    .map((item) => {
+      const t = String(item.type ?? "STREAM").toUpperCase();
+      const type: WatchProviderType =
+        t === "THEATER" ? "THEATER" : t === "RENT" ? "RENT" : "STREAM";
+      const rawLogo = item.logoUrl ? String(item.logoUrl).trim() : "";
+      return {
+        name: String(item.name ?? "").trim().slice(0, 60),
+        logoUrl: rawLogo && isSafeLogoUrl(rawLogo) ? rawLogo : null,
+        type,
+      };
+    })
+    .filter((item) => Boolean(item.name));
+}
+
+const UPCOMING_VERDICT: VerdictInfo = {
+  tier: "flex",
+  message: "Coming Soon — Verdict Pending",
+  shortTag: "Coming Soon",
+  accentText: "text-amber-300",
+  badgeClass: "bg-amber-400/15 text-amber-200 border-amber-400/35",
+  barClass: "bg-amber-400",
+  glowClass: "shadow-amber-400/20",
+  scoreBgClass: "bg-amber-400 text-black",
+};
+
 export function toPublicTitle(title: Title): PublicTitleDTO {
   const mediaType = title.type as MediaType;
   return {
@@ -110,16 +161,22 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     intro: title.intro,
     posterUrl: title.posterUrl,
     backdropUrl: title.backdropUrl,
+    trailerKey: title.trailerKey,
+    watchProviders: normalizeWatchProviders(title.watchProviders),
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,
-    foundersCutScore: title.foundersCutScore,
-    foundersCutVerdict: getVerdict(title.foundersCutScore, mediaType),
-    foundersCutReview: title.foundersCutReview,
-    roomScore: title.roomScore,
+    foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
+    foundersCutVerdict: title.isUpcoming
+      ? UPCOMING_VERDICT
+      : getVerdict(title.foundersCutScore, mediaType),
+    foundersCutReview: title.isUpcoming ? null : title.foundersCutReview,
+    roomScore: title.isUpcoming ? null : title.roomScore,
     roomVerdict:
-      title.roomScore !== null ? getVerdict(title.roomScore, mediaType) : null,
-    roomReviewCount: title.roomReviewCount,
+      !title.isUpcoming && title.roomScore !== null
+        ? getVerdict(title.roomScore, mediaType)
+        : null,
+    roomReviewCount: title.isUpcoming ? 0 : title.roomReviewCount,
     createdAt: title.createdAt.toISOString(),
   };
 }

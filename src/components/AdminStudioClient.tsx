@@ -26,7 +26,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
-import type { AdminTitleDTO, CastDetailDTO } from "@/lib/serializers";
+import type {
+  AdminTitleDTO,
+  CastDetailDTO,
+  WatchProviderDTO,
+} from "@/lib/serializers";
 import {
   PLATFORM_CONFIGS,
   computeFoundersCutFromPlatforms,
@@ -56,6 +60,8 @@ interface FormState {
   intro: string;
   posterUrl: string;
   backdropUrl: string;
+  trailerKey: string;
+  watchProviders: WatchProviderDTO[];
   isFeatured: boolean;
   isUpcoming: boolean;
   isPersonalReview: boolean;
@@ -155,6 +161,8 @@ const EMPTY_FORM: FormState = {
   intro: "",
   posterUrl: "",
   backdropUrl: "",
+  trailerKey: "",
+  watchProviders: [],
   isFeatured: false,
   isUpcoming: false,
   isPersonalReview: false,
@@ -358,6 +366,8 @@ export function AdminStudioClient() {
         intro: d.intro,
         posterUrl: d.posterUrl ?? form.posterUrl,
         backdropUrl: d.backdropUrl ?? "",
+        trailerKey: d.trailerKey ?? form.trailerKey,
+        watchProviders: d.watchProviders ?? form.watchProviders,
         imdbScore: d.imdbScore !== null ? String(d.imdbScore) : form.imdbScore,
         rottenTomatoesScore:
           d.rottenTomatoesScore !== null
@@ -535,6 +545,8 @@ export function AdminStudioClient() {
         intro: d.intro,
         posterUrl: d.posterUrl ?? "",
         backdropUrl: d.backdropUrl ?? "",
+        trailerKey: d.trailerKey ?? "",
+        watchProviders: d.watchProviders ?? [],
         imdbScore: d.imdbScore !== null ? String(d.imdbScore) : "",
         rottenTomatoesScore:
           d.rottenTomatoesScore !== null ? String(d.rottenTomatoesScore) : "",
@@ -580,6 +592,7 @@ export function AdminStudioClient() {
     setForm((prev) => ({
       ...prev,
       isPersonalReview: false,
+      isUpcoming: false,
       foundersCutScore: result.snappedScore,
     }));
   };
@@ -633,6 +646,8 @@ export function AdminStudioClient() {
       intro: item.intro,
       posterUrl: item.posterUrl,
       backdropUrl: item.backdropUrl ?? "",
+      trailerKey: item.trailerKey ?? "",
+      watchProviders: item.watchProviders ?? [],
       isFeatured: item.isFeatured,
       isUpcoming: item.isUpcoming,
       isPersonalReview: item.isPersonalReview,
@@ -710,6 +725,8 @@ export function AdminStudioClient() {
         intro: form.intro,
         posterUrl: form.posterUrl,
         backdropUrl: form.backdropUrl || null,
+        trailerKey: form.trailerKey || null,
+        watchProviders: form.watchProviders,
         isFeatured: form.isFeatured,
         isUpcoming: form.isUpcoming,
         isPersonalReview: form.isPersonalReview,
@@ -1663,6 +1680,19 @@ export function AdminStudioClient() {
               </div>
             </div>
 
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Official YouTube Trailer (optional — auto-filled from TMDB, paste URL or 11-char ID)
+              </label>
+              <input
+                type="text"
+                value={form.trailerKey}
+                onChange={(e) => setForm({ ...form, trailerKey: e.target.value })}
+                placeholder="e.g. https://www.youtube.com/watch?v=... or dQw4w9WgXcQ"
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
             <div className="sm:col-span-2 space-y-2.5">
               <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-zinc-200">
                 <input
@@ -1822,7 +1852,7 @@ export function AdminStudioClient() {
               />
             )}
 
-            {activeVerdict && form.foundersCutScore !== null && (
+            {!form.isUpcoming && activeVerdict && form.foundersCutScore !== null && (
               <div className="rounded-2xl border border-yellow-400/40 bg-yellow-400/10 p-4 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-yellow-300">

@@ -156,6 +156,8 @@ export async function POST(request: Request) {
             intro: details.intro,
             posterUrl: details.posterUrl,
             backdropUrl: details.backdropUrl,
+            trailerKey: details.trailerKey,
+            watchProviders: details.watchProviders as unknown as object,
             isFeatured: foundersCutScore >= 4.3 && imported < 2,
             isPersonalReview: false,
             foundersCutScore,

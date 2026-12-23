@@ -140,11 +140,12 @@ export function Navbar() {
               </Link>
               <button
                 onClick={logout}
-                className="rounded-full border border-white/10 bg-white/5 p-2 text-zinc-400 hover:bg-white/10 hover:text-white transition cursor-pointer"
-                title="Sign out"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:border-rose-400/45 hover:bg-rose-500/15 hover:text-rose-200 transition cursor-pointer whitespace-nowrap"
+                title="Sign out of your account"
                 aria-label="Sign out"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
               </button>
             </div>
           ) : (

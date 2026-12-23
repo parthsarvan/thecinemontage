@@ -7,6 +7,7 @@ import {
   snapToSteppedScale,
 } from "@/lib/scoring";
 import { slugifyTitle } from "@/lib/slug";
+import { parseYouTubeKey } from "@/lib/tmdb";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -94,9 +95,13 @@ export async function POST(request: Request) {
     const castDetails = Array.isArray(body.castDetails)
       ? body.castDetails
       : undefined;
+    const watchProviders = Array.isArray(body.watchProviders)
+      ? body.watchProviders
+      : undefined;
     const intro = String(body.intro ?? "").trim();
     const posterUrl = String(body.posterUrl ?? "").trim();
     const backdropUrl = body.backdropUrl ? String(body.backdropUrl).trim() : null;
+    const trailerKey = parseYouTubeKey(body.trailerKey);
     const isFeatured = Boolean(body.isFeatured);
     const isUpcoming = Boolean(body.isUpcoming);
     const isPersonalReview = Boolean(body.isPersonalReview);
@@ -189,6 +194,8 @@ export async function POST(request: Request) {
         intro,
         posterUrl,
         backdropUrl,
+        trailerKey,
+        watchProviders,
         isFeatured: isUpcoming ? false : isFeatured,
         isUpcoming,
         foundersCutScore,

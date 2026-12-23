@@ -225,6 +225,7 @@ export interface VerdictInfo {
   badgeClass: string;
   barClass: string;
   glowClass: string;
+  scoreBgClass: string;
 }
 
 export function getVerdict(score: number, type: MediaType): VerdictInfo {
@@ -236,10 +237,11 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
         tier: "skip",
         message: "Leave It on the Shelf — Total Skip",
         shortTag: "Hard Pass",
-        accentText: "text-rose-400",
-        badgeClass: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-        barClass: "bg-rose-500",
-        glowClass: "shadow-rose-500/20",
+        accentText: "text-red-400",
+        badgeClass: "bg-red-700/80 text-red-50 border-red-500/75",
+        barClass: "bg-red-600",
+        glowClass: "shadow-red-700/30",
+        scoreBgClass: "bg-red-700 text-white",
       };
     }
     if (s <= 2.7) {
@@ -247,10 +249,11 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
         tier: "home",
         message: "Watch Only If You're Out of Shows",
         shortTag: "Optional",
-        accentText: "text-amber-400",
-        badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-        barClass: "bg-amber-500",
-        glowClass: "shadow-amber-500/20",
+        accentText: "text-orange-300",
+        badgeClass: "bg-orange-500/25 text-orange-200 border-orange-400/55",
+        barClass: "bg-orange-400",
+        glowClass: "shadow-orange-400/25",
+        scoreBgClass: "bg-orange-400 text-black",
       };
     }
     if (s <= 3.3) {
@@ -258,10 +261,11 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
         tier: "flex",
         message: "Easy Weekend Watch — TV or Tablet Ready",
         shortTag: "Weekend Watch",
-        accentText: "text-sky-400",
-        badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-        barClass: "bg-sky-400",
-        glowClass: "shadow-sky-500/20",
+        accentText: "text-yellow-300",
+        badgeClass: "bg-yellow-400/20 text-yellow-200 border-yellow-400/55",
+        barClass: "bg-yellow-400",
+        glowClass: "shadow-yellow-400/25",
+        scoreBgClass: "bg-yellow-400 text-black",
       };
     }
     if (s <= 3.7) {
@@ -269,20 +273,22 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
         tier: "theater",
         message: "Clear Your Schedule — Big-Screen Binge Worthy",
         shortTag: "Big TV Binge",
-        accentText: "text-emerald-400",
-        badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-        barClass: "bg-emerald-400",
-        glowClass: "shadow-emerald-500/20",
+        accentText: "text-lime-300",
+        badgeClass: "bg-lime-400/20 text-lime-200 border-lime-400/55",
+        barClass: "bg-lime-400",
+        glowClass: "shadow-lime-400/25",
+        scoreBgClass: "bg-lime-400 text-black",
       };
     }
     return {
       tier: "premium",
       message: "Drop Everything — Binge in 4K on Your Biggest TV",
       shortTag: "4K Must-Binge",
-      accentText: "text-yellow-300",
-      badgeClass: "bg-yellow-400/15 text-yellow-200 border-yellow-400/40",
-      barClass: "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500",
-      glowClass: "shadow-yellow-400/25",
+      accentText: "text-emerald-400",
+      badgeClass: "bg-emerald-800/90 text-emerald-50 border-emerald-500/75",
+      barClass: "bg-gradient-to-r from-emerald-700 via-emerald-600 to-green-700",
+      glowClass: "shadow-emerald-700/35",
+      scoreBgClass: "bg-emerald-800 text-emerald-50 ring-1 ring-emerald-400/70",
     };
   }
 
@@ -292,10 +298,11 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
       tier: "skip",
       message: "Hard Pass — Protect Your Two Hours",
       shortTag: "Hard Pass",
-      accentText: "text-rose-400",
-      badgeClass: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-      barClass: "bg-rose-500",
-      glowClass: "shadow-rose-500/20",
+      accentText: "text-red-400",
+      badgeClass: "bg-red-700/80 text-red-50 border-red-500/75",
+      barClass: "bg-red-600",
+      glowClass: "shadow-red-700/30",
+      scoreBgClass: "bg-red-700 text-white",
     };
   }
   if (s <= 2.7) {
@@ -303,10 +310,11 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
       tier: "home",
       message: "Skip the Ticket — Save It for Couch Night",
       shortTag: "Couch Watch",
-      accentText: "text-amber-400",
-      badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-      barClass: "bg-amber-500",
-      glowClass: "shadow-amber-500/20",
+      accentText: "text-orange-300",
+      badgeClass: "bg-orange-500/25 text-orange-200 border-orange-400/55",
+      barClass: "bg-orange-400",
+      glowClass: "shadow-orange-400/25",
+      scoreBgClass: "bg-orange-400 text-black",
     };
   }
   if (s <= 3.3) {
@@ -314,10 +322,11 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
       tier: "flex",
       message: "Theater or Couch — Works Great Either Way",
       shortTag: "Theater / Home",
-      accentText: "text-sky-400",
-      badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-      barClass: "bg-sky-400",
-      glowClass: "shadow-sky-500/20",
+      accentText: "text-yellow-300",
+      badgeClass: "bg-yellow-400/20 text-yellow-200 border-yellow-400/55",
+      barClass: "bg-yellow-400",
+      glowClass: "shadow-yellow-400/25",
+      scoreBgClass: "bg-yellow-400 text-black",
     };
   }
   if (s <= 3.7) {
@@ -325,19 +334,21 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
       tier: "theater",
       message: "Grab Your Popcorn — Built for the Big Screen",
       shortTag: "Big Screen",
-      accentText: "text-emerald-400",
-      badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-      barClass: "bg-emerald-400",
-      glowClass: "shadow-emerald-500/20",
+      accentText: "text-lime-300",
+      badgeClass: "bg-lime-400/20 text-lime-200 border-lime-400/55",
+      barClass: "bg-lime-400",
+      glowClass: "shadow-lime-400/25",
+      scoreBgClass: "bg-lime-400 text-black",
     };
   }
   return {
     tier: "premium",
     message: "Go All Out — IMAX, Dolby, 3D or 4DX Only",
     shortTag: "IMAX / Dolby",
-    accentText: "text-yellow-300",
-    badgeClass: "bg-yellow-400/15 text-yellow-200 border-yellow-400/40",
-    barClass: "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500",
-    glowClass: "shadow-yellow-400/25",
+    accentText: "text-emerald-400",
+    badgeClass: "bg-emerald-800/90 text-emerald-50 border-emerald-500/75",
+    barClass: "bg-gradient-to-r from-emerald-700 via-emerald-600 to-green-700",
+    glowClass: "shadow-emerald-700/35",
+    scoreBgClass: "bg-emerald-800 text-emerald-50 ring-1 ring-emerald-400/70",
   };
 }

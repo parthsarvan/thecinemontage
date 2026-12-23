@@ -69,7 +69,9 @@ export function HeroBanner({ featured }: HeroBannerProps) {
           {/* Dual Score Cards: The Founder's Cut + The Room */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch gap-3 pt-1">
             <div className="flex items-center gap-3.5 rounded-xl border border-yellow-400/35 bg-black/70 backdrop-blur-xl px-4 py-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-yellow-400 to-amber-500 text-black font-black text-lg shadow-lg shadow-yellow-500/20">
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg font-black text-lg shadow-lg tabular-nums ${active.foundersCutVerdict.scoreBgClass}`}
+              >
                 {formatScore(active.foundersCutScore)}
               </div>
               <div className="min-w-0">
@@ -77,14 +79,22 @@ export function HeroBanner({ featured }: HeroBannerProps) {
                   <Award className="h-3.5 w-3.5 shrink-0" />
                   The Founder&apos;s Cut
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-white mt-0.5 sm:max-w-xs">
+                <p
+                  className={`text-xs sm:text-sm font-semibold mt-0.5 sm:max-w-xs ${active.foundersCutVerdict.accentText}`}
+                >
                   {active.foundersCutVerdict.message}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-black/60 backdrop-blur-xl px-4 py-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 font-black text-lg">
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg font-black text-lg tabular-nums ${
+                  active.roomVerdict
+                    ? active.roomVerdict.scoreBgClass
+                    : "bg-indigo-500/20 border border-indigo-400/30 text-indigo-200"
+                }`}
+              >
                 {active.roomScore !== null ? formatScore(active.roomScore) : "—"}
               </div>
               <div className="min-w-0">

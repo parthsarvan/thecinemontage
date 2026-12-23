@@ -52,6 +52,8 @@ model Title {
   intro                 String
   posterUrl             String
   backdropUrl           String?
+  trailerKey            String?
+  watchProviders        Json?
   isFeatured            Boolean      @default(false)
   isUpcoming            Boolean      @default(false)
   notifyCount           Int          @default(0)

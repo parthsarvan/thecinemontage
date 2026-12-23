@@ -7,6 +7,7 @@ import {
   snapToSteppedScale,
 } from "@/lib/scoring";
 import { dispatchReviewLiveNotifications } from "@/lib/notifications";
+import { parseYouTubeKey } from "@/lib/tmdb";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -173,6 +174,14 @@ export async function PATCH(
           body.backdropUrl !== undefined
             ? String(body.backdropUrl).trim() || null
             : existing.backdropUrl,
+        trailerKey:
+          body.trailerKey !== undefined
+            ? parseYouTubeKey(body.trailerKey)
+            : existing.trailerKey,
+        watchProviders:
+          Array.isArray(body.watchProviders)
+            ? body.watchProviders
+            : undefined,
         isFeatured:
           nextIsUpcoming
             ? false

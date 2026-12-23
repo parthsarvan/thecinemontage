@@ -4,6 +4,292 @@ const TMDB_API_BASE = "https://api.themoviedb.org/3";
 const TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500";
 const TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
 const TMDB_PROFILE_BASE = "https://image.tmdb.org/t/p/w185";
+const TMDB_LOGO_BASE = "https://image.tmdb.org/t/p/w92";
+
+export type WatchProviderType = "THEATER" | "STREAM" | "RENT";
+
+export interface WatchProviderItem {
+  name: string;
+  logoUrl: string | null;
+  type: WatchProviderType;
+}
+
+interface TmdbProviderRaw {
+  provider_id?: number;
+  provider_name?: string;
+  logo_path?: string | null;
+  display_priority?: number;
+}
+
+interface TmdbRegionProvidersRaw {
+  flatrate?: TmdbProviderRaw[];
+  free?: TmdbProviderRaw[];
+  ads?: TmdbProviderRaw[];
+  rent?: TmdbProviderRaw[];
+  buy?: TmdbProviderRaw[];
+}
+
+interface TmdbWatchProvidersPayload {
+  results?: Record<string, TmdbRegionProvidersRaw>;
+}
+
+const PROVIDER_PRIORITY: Record<string, number> = {
+  "In Theaters": 1,
+  Netflix: 2,
+  "Prime Video": 3,
+  "Apple TV+": 4,
+  "Disney+": 5,
+  JioHotstar: 6,
+  Max: 7,
+  Hulu: 8,
+  "Paramount+": 9,
+  Peacock: 10,
+  Crunchyroll: 11,
+  SonyLIV: 12,
+  ZEE5: 13,
+  JioCinema: 14,
+  MUBI: 15,
+  "Lionsgate Play": 16,
+  "Apple TV": 20,
+  "YouTube": 21,
+  "Google Play": 22,
+};
+
+function canonicalizeProviderName(rawName: string): string | null {
+  const n = rawName.trim();
+  if (!n) return null;
+  const lower = n.toLowerCase();
+
+  if (lower.includes("netflix")) return "Netflix";
+  if (lower.includes("amazon prime") || lower === "prime video") return "Prime Video";
+  if (lower === "amazon video" || lower.includes("amazon store")) return "Prime Video";
+  if (lower.includes("apple tv plus") || lower.includes("apple tv+")) return "Apple TV+";
+  if (lower === "apple tv") return "Apple TV";
+  if (lower.includes("hotstar")) return "JioHotstar";
+  if (lower.includes("disney plus") || lower === "disney+") return "Disney+";
+  if (lower === "max" || lower.startsWith("max ") || lower.includes("hbo max") || lower === "hbo") {
+    return "Max";
+  }
+  if (lower === "hulu" || lower.startsWith("hulu ")) return "Hulu";
+  if (lower.includes("paramount")) return "Paramount+";
+  if (lower.includes("peacock")) return "Peacock";
+  if (lower.includes("crunchyroll")) return "Crunchyroll";
+  if (lower.includes("sony liv") || lower === "sonyliv") return "SonyLIV";
+  if (lower === "zee5" || lower === "zee 5") return "ZEE5";
+  if (lower.includes("jiocinema") || lower.includes("jio cinema")) return "JioCinema";
+  if (lower.includes("mubi")) return "MUBI";
+  if (lower.includes("lionsgate")) return "Lionsgate Play";
+  if (lower.includes("google play")) return "Google Play";
+  if (lower === "youtube" || lower === "youtube movies") return "YouTube";
+  if (lower.includes("fandango") || lower.includes("vudu")) return "Fandango at Home";
+  if (lower === "starz" || lower.startsWith("starz ")) return "STARZ";
+  if (lower === "amc+" || lower.startsWith("amc+ ")) return "AMC+";
+  if (lower === "shudder" || lower.startsWith("shudder ")) return "Shudder";
+  if (lower === "tubi" || lower.startsWith("tubi ")) return "Tubi";
+  if (lower === "pluto tv") return "Pluto TV";
+  if (lower === "aha") return "aha";
+  if (lower === "sun nxt") return "Sun NXT";
+  if (lower === "manoramamax") return "ManoramaMAX";
+  if (lower === "hoichoi") return "Hoichoi";
+  if (lower === "mx player" || lower === "amazon mx player") return "MX Player";
+
+  // Ignore redundant channel wrappers if not matched above
+  if (
+    lower.includes("amazon channel") ||
+    lower.includes("apple tv channel") ||
+    lower.includes("roku premium channel") ||
+    lower.includes("with ads")
+  ) {
+    return null;
+  }
+
+  return n;
+}
+
+/**
+ * Extracts a clean, platform-only Where to Watch list (no region labels/picker).
+ * Merges streaming providers across US, IN, and GB, deduplicates canonical brands,
+ * uses TV network fallback for upcoming series, and detects theatrical releases.
+ */
+export function extractWatchProviders(params: {
+  rawProviders?: TmdbWatchProvidersPayload | null;
+  type: MediaType;
+  status?: string | null;
+  releaseDate?: string | null;
+  networks?: Array<{ name?: string; logo_path?: string | null }>;
+  productionCompanies?: Array<{ name?: string; logo_path?: string | null }>;
+}): WatchProviderItem[] {
+  const {
+    rawProviders,
+    type,
+    status,
+    releaseDate,
+    networks = [],
+    productionCompanies = [],
+  } = params;
+  const results = rawProviders?.results ?? {};
+  const regionsToMerge = ["US", "IN", "GB", "CA"];
+
+  const streamMap = new Map<string, WatchProviderItem>();
+  const rentMap = new Map<string, WatchProviderItem>();
+
+  for (const region of regionsToMerge) {
+    const bucket = results[region];
+    if (!bucket) continue;
+
+    for (const p of [...(bucket.flatrate ?? []), ...(bucket.free ?? [])]) {
+      const name = canonicalizeProviderName(p.provider_name ?? "");
+      if (!name) continue;
+      if (!streamMap.has(name)) {
+        streamMap.set(name, {
+          name,
+          logoUrl: p.logo_path ? `${TMDB_LOGO_BASE}${p.logo_path}` : null,
+          type: "STREAM",
+        });
+      }
+    }
+
+    for (const p of [...(bucket.rent ?? []), ...(bucket.buy ?? [])]) {
+      const name = canonicalizeProviderName(p.provider_name ?? "");
+      if (!name || streamMap.has(name)) continue;
+      if (!rentMap.has(name)) {
+        rentMap.set(name, {
+          name,
+          logoUrl: p.logo_path ? `${TMDB_LOGO_BASE}${p.logo_path}` : null,
+          type: "RENT",
+        });
+      }
+    }
+  }
+
+  // Fallback for TV Series (especially Upcoming series before watch/providers populates): use TMDB networks
+  if (type === "TV_SERIES" && streamMap.size === 0 && networks.length > 0) {
+    for (const net of networks.slice(0, 3)) {
+      const name = canonicalizeProviderName(net.name ?? "");
+      if (!name) continue;
+      if (!streamMap.has(name)) {
+        streamMap.set(name, {
+          name,
+          logoUrl: net.logo_path ? `${TMDB_LOGO_BASE}${net.logo_path}` : null,
+          type: "STREAM",
+        });
+      }
+    }
+  }
+
+  // Fallback for Upcoming streaming-original Movies (Netflix / Apple TV+ / Prime Video)
+  const releaseMs = releaseDate ? Date.parse(`${releaseDate}T00:00:00Z`) : NaN;
+  const nowMs = Date.now();
+  const isFutureRelease = !Number.isNaN(releaseMs) && releaseMs > nowMs + 2 * 24 * 60 * 60 * 1000;
+  const daysSinceRelease = !Number.isNaN(releaseMs)
+    ? (nowMs - releaseMs) / (24 * 60 * 60 * 1000)
+    : null;
+
+  if (type === "MOVIE" && streamMap.size === 0 && productionCompanies.length > 0) {
+    for (const comp of productionCompanies) {
+      const lower = (comp.name ?? "").toLowerCase();
+      if (lower === "netflix") {
+        streamMap.set("Netflix", {
+          name: "Netflix",
+          logoUrl: null,
+          type: "STREAM",
+        });
+      } else if (lower === "apple tv+" || lower === "apple studios") {
+        // Apple Studios films often go theatrical first; only mark streaming if not theatrical
+      }
+    }
+  }
+
+  const sortByPriority = (a: WatchProviderItem, b: WatchProviderItem) => {
+    const pa = PROVIDER_PRIORITY[a.name] ?? 99;
+    const pb = PROVIDER_PRIORITY[b.name] ?? 99;
+    if (pa !== pb) return pa - pb;
+    return a.name.localeCompare(b.name);
+  };
+
+  const streams = Array.from(streamMap.values()).sort(sortByPriority).slice(0, 6);
+  const items: WatchProviderItem[] = [...streams];
+
+  // Theatrical detection for Movies with no flatrate streaming yet
+  if (type === "MOVIE" && streams.length === 0) {
+    const isRecentlyReleased =
+      daysSinceRelease !== null && daysSinceRelease >= -3 && daysSinceRelease <= 75;
+    const isUpcomingTheatrical =
+      isFutureRelease ||
+      status === "Post Production" ||
+      status === "In Production" ||
+      status === "Planned";
+
+    if (isRecentlyReleased || isUpcomingTheatrical) {
+      items.unshift({
+        name: "In Theaters",
+        logoUrl: null,
+        type: "THEATER",
+      });
+    }
+  }
+
+  // If still no streaming platforms (e.g. older or PVOD movie), surface top 3 Rent/Buy platforms
+  if (streams.length === 0 && rentMap.size > 0) {
+    const rents = Array.from(rentMap.values())
+      .filter((r) => ["Apple TV", "Prime Video", "YouTube", "Google Play", "Fandango at Home"].includes(r.name))
+      .sort(sortByPriority)
+      .slice(0, 3);
+    items.push(...rents);
+  }
+
+  return items;
+}
+
+export async function fetchTmdbWatchProviders(params: {
+  tmdbId: number;
+  type: MediaType;
+  status?: string | null;
+  releaseDate?: string | null;
+}): Promise<WatchProviderItem[]> {
+  const { tmdbId, type, status, releaseDate } = params;
+  const endpoint =
+    type === "TV_SERIES"
+      ? `/tv/${tmdbId}/watch/providers`
+      : `/movie/${tmdbId}/watch/providers`;
+  try {
+    const rawProviders = await tmdbFetch<TmdbWatchProvidersPayload>(endpoint);
+    let networks: Array<{ name?: string; logo_path?: string | null }> = [];
+    let productionCompanies: Array<{ name?: string; logo_path?: string | null }> = [];
+
+    const hasAnyRegion = Boolean(
+      rawProviders.results?.US?.flatrate?.length ||
+        rawProviders.results?.IN?.flatrate?.length ||
+        rawProviders.results?.GB?.flatrate?.length
+    );
+
+    if (!hasAnyRegion) {
+      try {
+        const meta = await tmdbFetch<{
+          networks?: Array<{ name?: string; logo_path?: string | null }>;
+          production_companies?: Array<{ name?: string; logo_path?: string | null }>;
+        }>(type === "TV_SERIES" ? `/tv/${tmdbId}` : `/movie/${tmdbId}`, {
+          language: "en-US",
+        });
+        networks = meta.networks ?? [];
+        productionCompanies = meta.production_companies ?? [];
+      } catch {
+        // ignore fallback lookup failure
+      }
+    }
+
+    return extractWatchProviders({
+      rawProviders,
+      type,
+      status,
+      releaseDate,
+      networks,
+      productionCompanies,
+    });
+  } catch {
+    return [];
+  }
+}
 
 export type IndustryBucket = "ALL" | "HOLLYWOOD" | "BOLLYWOOD" | "OTHERS";
 
@@ -17,6 +303,106 @@ export const INDUSTRY_LANGUAGE_NAMES: Record<
 };
 
 const BOLLYWOOD_LANG_CODES = new Set(["hi", "ta", "te", "ml", "kn"]);
+
+interface TmdbVideoItem {
+  key?: string;
+  site?: string;
+  type?: string;
+  official?: boolean;
+  name?: string;
+  iso_639_1?: string;
+}
+
+/**
+ * Extracts a clean 11-char YouTube video key from a raw key or full YouTube URL.
+ */
+export function parseYouTubeKey(input?: string | null): string | null {
+  if (!input) return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "youtu.be") {
+      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "youtube-nocookie.com"
+    ) {
+      const v = parsed.searchParams.get("v");
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      if (
+        (parts[0] === "embed" || parts[0] === "shorts" || parts[0] === "live") &&
+        parts[1] &&
+        /^[A-Za-z0-9_-]{11}$/.test(parts[1])
+      ) {
+        return parts[1];
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Picks the best official YouTube Trailer or Teaser key from TMDB's videos list.
+ */
+export function selectBestTrailerKey(videos?: TmdbVideoItem[]): string | null {
+  if (!videos || videos.length === 0) return null;
+
+  const yt = videos.filter(
+    (v) =>
+      v.site === "YouTube" &&
+      Boolean(v.key) &&
+      /^[A-Za-z0-9_-]{11}$/.test(v.key!) &&
+      (v.type === "Trailer" || v.type === "Teaser")
+  );
+  if (yt.length === 0) return null;
+
+  const rank = (v: TmdbVideoItem): number => {
+    let score = 0;
+    if (v.type === "Trailer") score += 40;
+    else if (v.type === "Teaser") score += 20;
+    if (v.official) score += 20;
+    if (v.name && /official\s+trailer/i.test(v.name)) score += 10;
+    if (v.iso_639_1 === "en") score += 5;
+    return score;
+  };
+
+  yt.sort((a, b) => rank(b) - rank(a));
+  return yt[0]?.key ?? null;
+}
+
+export async function fetchTmdbTrailerKey(
+  tmdbId: number,
+  type: MediaType
+): Promise<string | null> {
+  const endpoint =
+    type === "TV_SERIES" ? `/tv/${tmdbId}/videos` : `/movie/${tmdbId}/videos`;
+  try {
+    // First try en-US; if empty (common for Bollywood/Korean/Japanese), try all languages
+    const enData = await tmdbFetch<{ results?: TmdbVideoItem[] }>(endpoint, {
+      language: "en-US",
+    });
+    const enKey = selectBestTrailerKey(enData.results);
+    if (enKey) return enKey;
+
+    const allData = await tmdbFetch<{ results?: TmdbVideoItem[] }>(endpoint);
+    return selectBestTrailerKey(allData.results);
+  } catch {
+    return null;
+  }
+}
 
 const languageDisplay = new Intl.DisplayNames(["en"], { type: "language" });
 
@@ -247,6 +633,8 @@ export interface TmdbFullDetails {
   intro: string;
   posterUrl: string | null;
   backdropUrl: string | null;
+  trailerKey: string | null;
+  watchProviders: WatchProviderItem[];
   tmdbVoteAverage: number;
   tmdbVoteCount: number;
   imdbScore: number | null;
@@ -287,8 +675,14 @@ export async function getTmdbFullDetails(
         profile_path?: string | null;
       }>;
     };
+    videos?: {
+      results?: TmdbVideoItem[];
+    };
+    networks?: Array<{ name?: string; logo_path?: string | null }>;
+    production_companies?: Array<{ name?: string; logo_path?: string | null }>;
+    "watch/providers"?: TmdbWatchProvidersPayload;
   }>(endpoint, {
-    append_to_response: "credits,external_ids",
+    append_to_response: "credits,external_ids,videos,watch/providers",
     language: "en-US",
   });
 
@@ -326,6 +720,21 @@ export async function getTmdbFullDetails(
   const revenue =
     typeof data.revenue === "number" && data.revenue > 0 ? data.revenue : null;
 
+  let trailerKey = selectBestTrailerKey(data.videos?.results);
+  if (!trailerKey && data.original_language && data.original_language !== "en") {
+    // Non-English titles (Bollywood / Korean / Japanese) often tag their official trailer in native language
+    trailerKey = await fetchTmdbTrailerKey(data.id, type);
+  }
+
+  const watchProviders = extractWatchProviders({
+    rawProviders: data["watch/providers"],
+    type,
+    status: data.status?.trim() || null,
+    releaseDate: parsedDate,
+    networks: data.networks,
+    productionCompanies: data.production_companies,
+  });
+
   return {
     tmdbId: data.id,
     imdbId,
@@ -347,6 +756,8 @@ export async function getTmdbFullDetails(
     backdropUrl: data.backdrop_path
       ? `${TMDB_BACKDROP_BASE}${data.backdrop_path}`
       : null,
+    trailerKey,
+    watchProviders,
     tmdbVoteAverage: Number((data.vote_average ?? 0).toFixed(1)),
     tmdbVoteCount: data.vote_count ?? 0,
     imdbScore: omdb.imdbScore,

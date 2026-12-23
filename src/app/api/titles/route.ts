@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { toPublicTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType, type VerdictTier } from "@/lib/scoring";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -53,11 +55,20 @@ export async function GET(request: Request) {
 
     if (tier) {
       publicTitles = publicTitles.filter(
-        (t) => getVerdict(t.foundersCutScore, t.type as MediaType).tier === tier
+        (t) =>
+          !t.isUpcoming &&
+          getVerdict(t.foundersCutScore, t.type as MediaType).tier === tier
       );
     }
 
-    return NextResponse.json({ titles: publicTitles });
+    return NextResponse.json(
+      { titles: publicTitles },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      }
+    );
   } catch (error) {
     console.error("GET /api/titles error:", error);
     return NextResponse.json(

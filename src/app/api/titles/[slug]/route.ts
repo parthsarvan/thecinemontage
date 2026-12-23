@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
 import { findSimilarTitles } from "@/lib/feed";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ slug: string }> }
@@ -57,14 +59,21 @@ export async function GET(
       isNotifying = Boolean(interest);
     }
 
-    return NextResponse.json({
-      title: publicTitle,
-      reviews,
-      myReview,
-      similarTitles,
-      inWatchlist,
-      isNotifying,
-    });
+    return NextResponse.json(
+      {
+        title: publicTitle,
+        reviews,
+        myReview,
+        similarTitles,
+        inWatchlist,
+        isNotifying,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      }
+    );
   } catch (error) {
     console.error("GET /api/titles/[slug] error:", error);
     return NextResponse.json(

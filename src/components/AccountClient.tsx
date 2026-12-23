@@ -406,12 +406,18 @@ export function AccountClient() {
                     {item.type === "TV_SERIES" ? "TV Series" : "Movie"} •{" "}
                     {item.releaseYear}
                   </p>
-                  <span
-                    className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${item.foundersCutVerdict.badgeClass}`}
-                  >
-                    {formatScore(item.foundersCutScore)} / 5 •{" "}
-                    {item.foundersCutVerdict.shortTag}
-                  </span>
+                  {item.isUpcoming ? (
+                    <span className="mt-1 inline-block rounded border border-amber-400/35 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                      Coming Soon
+                    </span>
+                  ) : (
+                    <span
+                      className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${item.foundersCutVerdict.badgeClass}`}
+                    >
+                      {formatScore(item.foundersCutScore)} / 5 •{" "}
+                      {item.foundersCutVerdict.shortTag}
+                    </span>
+                  )}
                 </Link>
                 <button
                   type="button"

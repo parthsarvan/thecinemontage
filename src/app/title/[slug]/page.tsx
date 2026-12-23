@@ -141,6 +141,23 @@ export default async function TitleDetailPage({
           })),
         }
       : {}),
+    ...(publicTitle.trailerKey
+      ? {
+          trailer: {
+            "@type": "VideoObject",
+            name: `${publicTitle.title} — Official Trailer`,
+            description: publicTitle.intro,
+            thumbnailUrl:
+              publicTitle.backdropUrl ||
+              `https://i.ytimg.com/vi/${publicTitle.trailerKey}/hqdefault.jpg`,
+            uploadDate: publicTitle.releaseDate
+              ? `${publicTitle.releaseDate}T00:00:00Z`
+              : title.createdAt.toISOString(),
+            embedUrl: `https://www.youtube-nocookie.com/embed/${publicTitle.trailerKey}`,
+            contentUrl: `https://www.youtube.com/watch?v=${publicTitle.trailerKey}`,
+          },
+        }
+      : {}),
   };
 
   if (!publicTitle.isUpcoming) {

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { toPublicTitle } from "@/lib/serializers";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const user = await getCurrentUser();
@@ -17,10 +19,17 @@ export async function GET() {
     });
 
     const titles = items.map((item) => toPublicTitle(item.title));
-    return NextResponse.json({
-      titles,
-      titleIds: titles.map((t) => t.id),
-    });
+    return NextResponse.json(
+      {
+        titles,
+        titleIds: titles.map((t) => t.id),
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      }
+    );
   } catch (error) {
     console.error("GET /api/watchlist error:", error);
     return NextResponse.json(

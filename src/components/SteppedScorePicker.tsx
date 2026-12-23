@@ -54,18 +54,19 @@ export function SteppedScorePicker({
         />
       </div>
 
-      {/* Clickable exact stepped pills — thumb-friendly on mobile */}
+      {/* Clickable exact stepped pills — color-coded to 5-tier scale */}
       <div className="grid grid-cols-5 sm:grid-cols-7 gap-1.5">
         {STEPPED_SCALE.map((step) => {
           const active = Math.abs(step - value) < 1e-6;
+          const stepVerdict = getVerdict(step, mediaType);
           return (
             <button
               key={step}
               type="button"
               onClick={() => onChange(step)}
-              className={`rounded-md py-2 sm:py-1.5 text-xs font-semibold tabular-nums transition cursor-pointer ${
+              className={`rounded-md py-2 sm:py-1.5 text-xs font-bold tabular-nums transition cursor-pointer ${
                 active
-                  ? "bg-yellow-400 text-black shadow-sm shadow-yellow-400/40 scale-[1.03]"
+                  ? `${stepVerdict.scoreBgClass} shadow-sm scale-[1.05]`
                   : "bg-white/5 text-zinc-300 hover:bg-white/15 hover:text-white"
               }`}
             >

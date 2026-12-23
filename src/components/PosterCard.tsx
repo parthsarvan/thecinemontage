@@ -8,6 +8,8 @@ import {
   BellRing,
   CalendarClock,
   Heart,
+  Ticket,
+  Tv,
   Users,
 } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
@@ -58,6 +60,9 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
 
   const inWatchlist = watchlistIds.has(title.id);
   const isNotifying = notifyingIds.has(title.id);
+  const providers = title.watchProviders ?? [];
+  const primaryProvider = providers[0] ?? null;
+  const extraProviderCount = Math.max(0, providers.length - 1);
 
   const handleHeartClick = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -148,6 +153,38 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
               />
             </button>
           </div>
+
+          {/* Compact Where to Watch Micro-Strip */}
+          {primaryProvider && (
+            <div className="mt-1.5 flex items-center gap-1.5 min-w-0">
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold truncate max-w-full ${
+                  primaryProvider.type === "THEATER"
+                    ? "border-yellow-400/35 bg-yellow-400/10 text-yellow-200"
+                    : "border-white/10 bg-white/[0.04] text-zinc-300"
+                }`}
+              >
+                {primaryProvider.type === "THEATER" ? (
+                  <Ticket className="h-3 w-3 text-yellow-400 shrink-0" />
+                ) : primaryProvider.logoUrl ? (
+                  <img
+                    src={primaryProvider.logoUrl}
+                    alt={primaryProvider.name}
+                    className="h-3.5 w-3.5 rounded-[3px] object-cover shrink-0"
+                    loading="lazy"
+                  />
+                ) : (
+                  <Tv className="h-3 w-3 text-zinc-400 shrink-0" />
+                )}
+                <span className="truncate">{primaryProvider.name}</span>
+              </span>
+              {extraProviderCount > 0 && (
+                <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-bold text-zinc-400 tabular-nums">
+                  +{extraProviderCount}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {title.isUpcoming ? (
@@ -188,18 +225,18 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
             <div className="flex items-center justify-between gap-1.5">
               <span
                 title="The Founder's Cut"
-                className="inline-flex items-center gap-1 rounded-md bg-yellow-400 px-2 py-0.5 text-xs font-black text-black tabular-nums"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-black tabular-nums ${title.foundersCutVerdict.scoreBgClass}`}
               >
                 <Award className="h-3 w-3" />
                 {formatScore(title.foundersCutScore)}
               </span>
 
-              {title.roomScore !== null ? (
+              {title.roomScore !== null && title.roomVerdict ? (
                 <span
                   title="The Room (Public Score)"
-                  className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 text-xs font-bold text-indigo-200 tabular-nums"
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${title.roomVerdict.badgeClass}`}
                 >
-                  <Users className="h-3 w-3 text-indigo-300" />
+                  <Users className="h-3 w-3" />
                   {formatScore(title.roomScore)}
                 </span>
               ) : (
