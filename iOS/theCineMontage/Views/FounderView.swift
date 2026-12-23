@@ -36,7 +36,7 @@ struct FounderView: View {
                         }
                     }
 
-                    Text("theCineMontage was created out of a simple frustration: checking whether a movie or series is worth your evening shouldn't mean fighting pop-ups, auto-playing video ads, or juggling multiple review apps. It was built to feel like cinema itself—dark, calm, fast, and brutally honest about where a title deserves to be watched.")
+                    Text("theCineMontage was born from a simple frustration: deciding what to watch shouldn't mean dodging pop-ups, auto-playing video ads, or bouncing between multiple review apps. We built it to feel like cinema itself — dark, calm, fast, and brutally honest about where a movie or series deserves to be watched.")
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.84))
                         .lineSpacing(4)

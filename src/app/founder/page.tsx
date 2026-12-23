@@ -59,14 +59,13 @@ export default async function FounderPage() {
           </div>
 
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl pt-1">
-            <strong className="text-white">theCineMontage</strong> was created
-            out of a simple frustration: checking whether a movie or series is
-            worth your evening shouldn&apos;t mean fighting pop-ups,
-            auto-playing video ads, or juggling multiple review apps. It was
-            built to feel like cinema itself—dark, calm, fast, and brutally
-            honest about{" "}
+            <strong className="text-white">theCineMontage</strong> was born from
+            a simple frustration: deciding what to watch shouldn&apos;t mean
+            dodging pop-ups, auto-playing video ads, or bouncing between
+            multiple review apps. We built it to feel like cinema itself — dark,
+            calm, fast, and brutally honest about{" "}
             <em className="text-yellow-200 not-italic font-semibold">where</em>{" "}
-            a title deserves to be watched.
+            a movie or series deserves to be watched.
           </p>
         </div>
       </header>
