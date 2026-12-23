@@ -31,6 +31,8 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let posterUrl: String
     let backdropUrl: String?
     let isFeatured: Bool
+    let isUpcoming: Bool?
+    let notifyCount: Int?
     let foundersCutScore: Double
     let foundersCutVerdict: VerdictInfo
     let foundersCutReview: String?
@@ -39,29 +41,59 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let roomReviewCount: Int
     let createdAt: String
 
+    var isUpcomingRelease: Bool {
+        isUpcoming ?? false
+    }
+
+    var waitingCount: Int {
+        notifyCount ?? 0
+    }
+
+    private var parsedReleaseDate: Date? {
+        guard let releaseDate else { return nil }
+        let parser = DateFormatter()
+        parser.dateFormat = "yyyy-MM-dd"
+        parser.timeZone = TimeZone(secondsFromGMT: 0)
+        return parser.date(from: releaseDate)
+    }
+
     var formattedReleaseBadge: String {
-        if let releaseDate {
-            let parser = DateFormatter()
-            parser.dateFormat = "yyyy-MM-dd"
-            parser.timeZone = TimeZone(secondsFromGMT: 0)
-            if let date = parser.date(from: releaseDate) {
-                let display = DateFormatter()
-                display.dateFormat = "MMM yyyy"
-                display.timeZone = TimeZone(secondsFromGMT: 0)
-                return display.string(from: date)
-            }
+        if let date = parsedReleaseDate {
+            let display = DateFormatter()
+            display.dateFormat = isUpcomingRelease ? "MMM d" : "MMM yyyy"
+            display.timeZone = TimeZone(secondsFromGMT: 0)
+            return display.string(from: date)
         }
         return String(releaseYear)
     }
 
+    var formattedFullReleaseDate: String {
+        if let date = parsedReleaseDate {
+            let display = DateFormatter()
+            display.dateFormat = "MMMM d, yyyy"
+            display.timeZone = TimeZone(secondsFromGMT: 0)
+            return display.string(from: date)
+        }
+        return String(releaseYear)
+    }
+
+    var daysUntilRelease: Int? {
+        guard let date = parsedReleaseDate else { return nil }
+        let seconds = date.timeIntervalSinceNow
+        return Int(ceil(seconds / 86_400.0))
+    }
+
+    var countdownBadge: String {
+        guard let days = daysUntilRelease else { return "Coming Soon" }
+        if days <= 0 { return "Releasing Now" }
+        if days == 1 { return "Tomorrow" }
+        if days <= 30 { return "In \(days) Days" }
+        return formattedReleaseBadge
+    }
+
     var releaseTimestamp: TimeInterval {
-        if let releaseDate {
-            let parser = DateFormatter()
-            parser.dateFormat = "yyyy-MM-dd"
-            parser.timeZone = TimeZone(secondsFromGMT: 0)
-            if let d = parser.date(from: releaseDate) {
-                return d.timeIntervalSince1970
-            }
+        if let d = parsedReleaseDate {
+            return d.timeIntervalSince1970
         }
         var comps = DateComponents()
         comps.year = releaseYear
@@ -75,7 +107,10 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     }
 
     var noSpoilerShareMessage: String {
-        "Check out the review for \"\(title)\" on theCineMontage — see The Founder's Cut & The Room verdict!"
+        if isUpcomingRelease {
+            return "\"\(title)\" is Coming Soon on theCineMontage — tap Notify Me to get alerted when The Founder's Cut verdict drops!"
+        }
+        return "Check out the review for \"\(title)\" on theCineMontage — see The Founder's Cut & The Room verdict!"
     }
 }
 
@@ -92,6 +127,7 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
 
 struct HomeFeedDTO: Codable {
     let heroTitles: [PublicTitleDTO]
+    let upcomingTitles: [PublicTitleDTO]?
     let latestTitles: [PublicTitleDTO]
     let latest30DayCount: Int
     let premiumRecentTitles: [PublicTitleDTO]
@@ -103,6 +139,33 @@ struct HomeFeedDTO: Codable {
     let movies: [PublicTitleDTO]
     let tvSeries: [PublicTitleDTO]
     let couchAndWeekend: [PublicTitleDTO]
+
+    var upcomingList: [PublicTitleDTO] {
+        upcomingTitles ?? []
+    }
+}
+
+struct AppNotificationDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let type: String
+    let heading: String
+    let message: String
+    let linkSlug: String?
+    let posterUrl: String?
+    let read: Bool
+    let createdAt: String
+
+    var relativeTime: String {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = iso.date(from: createdAt) ?? ISO8601DateFormatter().date(from: createdAt)
+        guard let date else { return "" }
+        let mins = max(1, Int(Date().timeIntervalSince(date) / 60))
+        if mins < 60 { return "\(mins)m ago" }
+        let hrs = mins / 60
+        if hrs < 24 { return "\(hrs)h ago" }
+        return "\(hrs / 24)d ago"
+    }
 }
 
 struct AuthUser: Codable, Hashable {
@@ -150,6 +213,7 @@ struct TitleDetailResponse: Codable {
     let myReview: RoomReviewDTO?
     let similarTitles: [PublicTitleDTO]
     let inWatchlist: Bool
+    let isNotifying: Bool?
 }
 struct AuthResponse: Codable {
     let token: String?
@@ -161,6 +225,26 @@ struct WatchlistResponse: Codable {
     let titleIds: [String]
 }
 struct WatchlistToggleResponse: Codable { let inWatchlist: Bool }
+struct NotifyListResponse: Codable {
+    let titles: [PublicTitleDTO]
+    let titleIds: [String]
+}
+struct NotifyToggleResponse: Codable {
+    let interested: Bool
+    let notifyCount: Int
+}
+struct NotificationsResponse: Codable {
+    let unreadCount: Int
+    let notifications: [AppNotificationDTO]
+}
+struct NotificationReadResponse: Codable {
+    let ok: Bool
+    let unreadCount: Int
+}
+struct DeviceRegisterResponse: Codable {
+    let registered: Bool?
+    let removed: Bool?
+}
 struct ReviewSaveResponse: Codable {
     let review: RoomReviewDTO
     let title: PublicTitleDTO

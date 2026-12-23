@@ -21,22 +21,33 @@ struct TitleDetailView: View {
     @State private var showReportConfirmation = false
 
     @State private var nextSelectedTitle: PublicTitleDTO?
+    @State private var liveNotifyCount: Int
 
     init(initialTitle: PublicTitleDTO) {
         self.initialTitle = initialTitle
         self._title = State(initialValue: initialTitle)
+        self._liveNotifyCount = State(initialValue: initialTitle.waitingCount)
     }
 
     private var inWatchlist: Bool {
         appState.watchlistIDs.contains(title.id)
     }
 
+    private var isNotifying: Bool {
+        appState.notifyingIDs.contains(title.id)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 heroHeaderSection
-                dualScoreCardsSection
-                    .padding(.horizontal, horizontalPadding)
+                if title.isUpcomingRelease {
+                    upcomingCountdownSection
+                        .padding(.horizontal, horizontalPadding)
+                } else {
+                    dualScoreCardsSection
+                        .padding(.horizontal, horizontalPadding)
+                }
 
                 if let note = title.foundersCutReview, !note.isEmpty {
                     foundersNoteSection(note)
@@ -171,55 +182,94 @@ struct TitleDetailView: View {
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Quick Actions: Watchlist + No-Spoiler ShareLink
-            LiquidGlassGroup(spacing: 10) {
-                HStack(spacing: 10) {
-                    Button {
-                        Haptics.light()
-                        Task { _ = await appState.toggleWatchlist(for: title) }
-                    } label: {
-                        if inWatchlist {
-                            HStack(spacing: 6) {
-                                Image(systemName: "bookmark.fill")
-                                Text("In My Watchlist")
-                                    .font(.subheadline.weight(.bold))
+            // Quick Actions: Notify Me (if upcoming) + Watchlist (Heart) + No-Spoiler ShareLink
+            ScrollView(.horizontal, showsIndicators: false) {
+                LiquidGlassGroup(spacing: 10) {
+                    HStack(spacing: 10) {
+                        if title.isUpcomingRelease {
+                            Button {
+                                Haptics.light()
+                                Task {
+                                    if let res = await appState.toggleNotify(for: title) {
+                                        liveNotifyCount = res.notifyCount
+                                    }
+                                }
+                            } label: {
+                                if isNotifying {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "bell.badge.fill")
+                                        Text("Notification Set ✓")
+                                            .font(.subheadline.weight(.bold))
+                                    }
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                                    .background(CinemaTheme.gold, in: Capsule())
+                                } else {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "bell.fill")
+                                            .foregroundStyle(CinemaTheme.gold)
+                                        Text("Notify Me When Reviewed")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                                    .liquidGlassPill(borderTint: CinemaTheme.gold, interactive: true)
+                                }
                             }
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(CinemaTheme.gold, in: Capsule())
-                        } else {
-                            HStack(spacing: 6) {
-                                Image(systemName: "bookmark")
-                                    .foregroundStyle(CinemaTheme.gold)
-                                Text("Add to Watchlist")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .liquidGlassPill(borderTint: CinemaTheme.gold, interactive: true)
+                            .buttonStyle(.plain)
                         }
-                    }
-                    .buttonStyle(.plain)
 
-                    // No-Spoiler Native iOS Share Sheet
-                    ShareLink(
-                        item: title.webShareURL,
-                        subject: Text("\(title.title) — theCineMontage"),
-                        message: Text(title.noSpoilerShareMessage)
-                    ) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "square.and.arrow.up")
-                            Text("Share Review")
-                                .font(.subheadline.weight(.semibold))
+                        Button {
+                            Haptics.light()
+                            Task { _ = await appState.toggleWatchlist(for: title) }
+                        } label: {
+                            if inWatchlist {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "heart.fill")
+                                        .foregroundStyle(Color.red)
+                                    Text("In My Watchlist")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(Color.red.opacity(0.18), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.red.opacity(0.55), lineWidth: 1))
+                            } else {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "heart")
+                                        .foregroundStyle(Color.red.opacity(0.85))
+                                    Text("Add to Watchlist")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .liquidGlassPill(borderTint: Color.red.opacity(0.45), interactive: true)
+                            }
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .liquidGlassPill(interactive: true)
+                        .buttonStyle(.plain)
+
+                        // No-Spoiler Native iOS Share Sheet
+                        ShareLink(
+                            item: title.webShareURL,
+                            subject: Text("\(title.title) — theCineMontage"),
+                            message: Text(title.noSpoilerShareMessage)
+                        ) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.arrow.up")
+                                Text(title.isUpcomingRelease ? "Share Upcoming" : "Share Review")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .liquidGlassPill(interactive: true)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -249,6 +299,56 @@ struct TitleDetailView: View {
                 }
         }
         .clipped()
+    }
+
+    // MARK: - Coming Soon Countdown Card
+    private var upcomingCountdownSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("COMING SOON — VERDICT PENDING", systemImage: "calendar.badge.clock")
+                    .font(.caption2.weight(.heavy))
+                    .foregroundStyle(CinemaTheme.gold)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
+                    .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8))
+
+                Spacer()
+
+                Text(
+                    liveNotifyCount > 0
+                        ? "\(liveNotifyCount) \(liveNotifyCount == 1 ? "member" : "members") waiting"
+                        : "Be first to get alerted"
+                )
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.58))
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(title.formattedFullReleaseDate)
+                    .font(.title2.weight(.black))
+                    .foregroundStyle(.white)
+
+                Text(title.countdownBadge)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CinemaTheme.gold)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8)
+                    )
+            }
+
+            Text("Tap Notify Me When Reviewed above and we'll send you an instant push alert the moment The Founder's Cut verdict drops — zero spoilers, zero ads.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.76))
+                .lineSpacing(3)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.gold.opacity(0.4))
     }
 
     // MARK: - Dual Verdict Cards
@@ -487,6 +587,30 @@ struct TitleDetailView: View {
 
     // MARK: - The Room Composer & Feed
     private var theRoomSection: some View {
+        Group {
+            if title.isUpcomingRelease {
+                VStack(spacing: 10) {
+                    Image(systemName: "person.2.fill")
+                        .font(.title2)
+                        .foregroundStyle(CinemaTheme.indigo)
+                    Text("The Room Opens on Release Day")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("To keep scores honest, member reviews unlock once \(title.title) releases. Tap Notify Me above to be first in The Room!")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.64))
+                        .multilineTextAlignment(.center)
+                }
+                .padding(22)
+                .frame(maxWidth: .infinity)
+                .cinemaCard(cornerRadius: 20)
+            } else {
+                theRoomActiveContent
+            }
+        }
+    }
+
+    private var theRoomActiveContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Label("The Room", systemImage: "person.2.fill")
@@ -702,6 +826,7 @@ struct TitleDetailView: View {
         do {
             let detail = try await APIClient.shared.fetchTitleDetail(slug: initialTitle.slug)
             self.title = detail.title
+            self.liveNotifyCount = detail.title.waitingCount
             self.reviews = detail.reviews
             self.similarTitles = detail.similarTitles
             self.myReview = detail.myReview

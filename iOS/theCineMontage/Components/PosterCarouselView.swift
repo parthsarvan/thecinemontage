@@ -9,7 +9,7 @@ struct PosterCarouselView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var cardWidth: CGFloat {
-        sizeClass == .regular ? 186 : 156
+        sizeClass == .regular ? 186 : 158
     }
 
     var body: some View {
@@ -30,13 +30,12 @@ struct PosterCarouselView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 14) {
                         ForEach(titles) { item in
-                            Button {
-                                Haptics.light()
-                                onSelect(item)
-                            } label: {
-                                PosterCardView(title: item, fixedWidth: cardWidth)
-                            }
-                            .buttonStyle(.plain)
+                            PosterCardView(title: item, fixedWidth: cardWidth)
+                                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .onTapGesture {
+                                    Haptics.light()
+                                    onSelect(item)
+                                }
                         }
                     }
                     .scrollTargetLayout()

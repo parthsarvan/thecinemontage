@@ -107,8 +107,9 @@ actor APIClient {
         return res.feed
     }
 
-    func fetchAllTitles() async throws -> [PublicTitleDTO] {
-        let req = try makeRequest(path: "/api/titles")
+    func fetchAllTitles(includeUpcoming: Bool = true) async throws -> [PublicTitleDTO] {
+        let path = includeUpcoming ? "/api/titles?includeUpcoming=true" : "/api/titles"
+        let req = try makeRequest(path: path)
         let res: TitlesResponse = try await send(req)
         return res.titles
     }
@@ -191,6 +192,74 @@ actor APIClient {
             requiresAuth: true
         )
         let _: WatchlistToggleResponse = try await send(req)
+    }
+
+    // MARK: - Upcoming Notify Me & Review Alerts
+    func fetchNotifying() async throws -> NotifyListResponse {
+        let req = try makeRequest(path: "/api/upcoming/notify")
+        return try await send(req)
+    }
+
+    func toggleNotify(titleId: String) async throws -> NotifyToggleResponse {
+        let req = try makeRequest(
+            path: "/api/upcoming/notify",
+            method: "POST",
+            body: ["titleId": titleId],
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func fetchNotifications() async throws -> NotificationsResponse {
+        let req = try makeRequest(path: "/api/notifications")
+        return try await send(req)
+    }
+
+    func markNotificationRead(id: String) async throws -> Int {
+        let req = try makeRequest(
+            path: "/api/notifications",
+            method: "PATCH",
+            body: ["id": id],
+            requiresAuth: true
+        )
+        let res: NotificationReadResponse = try await send(req)
+        return res.unreadCount
+    }
+
+    func markAllNotificationsRead() async throws -> Int {
+        let req = try makeRequest(
+            path: "/api/notifications",
+            method: "PATCH",
+            body: ["markAll": true],
+            requiresAuth: true
+        )
+        let res: NotificationReadResponse = try await send(req)
+        return res.unreadCount
+    }
+
+    // MARK: - Native Apple APNs Push Device Registration
+    func registerPushDeviceToken(_ token: String, sandbox: Bool) async throws {
+        let req = try makeRequest(
+            path: "/api/devices",
+            method: "POST",
+            body: [
+                "token": token,
+                "platform": "IOS",
+                "sandbox": sandbox
+            ],
+            requiresAuth: true
+        )
+        let _: DeviceRegisterResponse = try await send(req)
+    }
+
+    func unregisterPushDeviceToken(_ token: String) async throws {
+        let req = try makeRequest(
+            path: "/api/devices",
+            method: "DELETE",
+            body: ["token": token],
+            requiresAuth: true
+        )
+        let _: DeviceRegisterResponse = try await send(req)
     }
 
     // MARK: - Account & Permanent Deletion (App Store 5.1.1(v))

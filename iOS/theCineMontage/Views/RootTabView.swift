@@ -3,6 +3,7 @@ import SwiftUI
 struct RootTabView: View {
     @Environment(AppState.self) private var appState
     @State private var selectedTab: AppTab = .home
+    @State private var deepLinkedTitle: PublicTitleDTO?
 
     enum AppTab: Hashable {
         case home
@@ -21,8 +22,43 @@ struct RootTabView: View {
             .sheet(isPresented: $state.showAuthSheet) {
                 AuthSheetView()
             }
+            .sheet(isPresented: $state.showNotificationsSheet) {
+                NotificationsSheetView()
+            }
+            .sheet(item: $deepLinkedTitle) { title in
+                NavigationStack {
+                    TitleDetailView(initialTitle: title)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") {
+                                    deepLinkedTitle = nil
+                                }
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                            }
+                        }
+                }
+                .preferredColorScheme(.dark)
+            }
             .task {
                 await appState.bootstrap()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .cineMontageRefreshAlerts)) { _ in
+                Task { await appState.refreshNotifications() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .cineMontageOpenSlug)) { note in
+                if let slug = note.userInfo?["slug"] as? String {
+                    appState.pendingDeepLinkSlug = slug
+                }
+            }
+            .onChange(of: appState.pendingDeepLinkSlug) { _, slug in
+                guard let slug, !slug.isEmpty else { return }
+                appState.pendingDeepLinkSlug = nil
+                Task {
+                    if let detail = try? await APIClient.shared.fetchTitleDetail(slug: slug) {
+                        deepLinkedTitle = detail.title
+                    }
+                }
             }
     }
 

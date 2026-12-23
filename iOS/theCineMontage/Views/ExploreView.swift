@@ -8,6 +8,14 @@ enum ExploreSortOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum ExploreReleaseStatus: String, CaseIterable, Identifiable {
+    case released = "Reviewed"
+    case upcoming = "Coming Soon"
+    case all = "All Status"
+
+    var id: String { rawValue }
+}
+
 struct ExploreView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -16,6 +24,7 @@ struct ExploreView: View {
     @State private var errorMessage: String?
 
     @State private var searchText = ""
+    @State private var releaseStatus: ExploreReleaseStatus = .released
     @State private var selectedType: MediaType? = nil
     @State private var selectedTier: VerdictTier? = nil
     @State private var selectedGenre: String = "ALL"
@@ -38,6 +47,7 @@ struct ExploreView: View {
     }
 
     private var hasActiveFilters: Bool {
+        releaseStatus != .released ||
         selectedType != nil ||
         selectedTier != nil ||
         selectedGenre != "ALL" ||
@@ -46,12 +56,20 @@ struct ExploreView: View {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
+    private var upcomingCount: Int {
+        allTitles.filter { $0.isUpcomingRelease }.count
+    }
+
     private var filteredTitles: [PublicTitleDTO] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         let list = allTitles.filter { item in
+            if releaseStatus == .released && item.isUpcomingRelease { return false }
+            if releaseStatus == .upcoming && !item.isUpcomingRelease { return false }
             if let selectedType, item.type != selectedType { return false }
-            if let selectedTier, item.foundersCutVerdict.tier != selectedTier { return false }
+            if releaseStatus != .upcoming, let selectedTier {
+                if item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier { return false }
+            }
             if selectedGenre != "ALL", !item.genres.contains(where: { $0.caseInsensitiveCompare(selectedGenre) == .orderedSame }) {
                 return false
             }
@@ -70,6 +88,15 @@ struct ExploreView: View {
                 if !matches { return false }
             }
             return true
+        }
+
+        if releaseStatus == .upcoming {
+            return list.sorted {
+                if $0.releaseTimestamp != $1.releaseTimestamp {
+                    return $0.releaseTimestamp < $1.releaseTimestamp
+                }
+                return $0.waitingCount > $1.waitingCount
+            }
         }
 
         switch sortOption {
@@ -142,13 +169,12 @@ struct ExploreView: View {
                             } else {
                                 LazyVGrid(columns: gridColumns, spacing: 16) {
                                     ForEach(filteredTitles) { item in
-                                        Button {
-                                            Haptics.light()
-                                            selectedTitle = item
-                                        } label: {
-                                            PosterCardView(title: item)
-                                        }
-                                        .buttonStyle(.plain)
+                                        PosterCardView(title: item)
+                                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                            .onTapGesture {
+                                                Haptics.light()
+                                                selectedTitle = item
+                                            }
                                     }
                                 }
                             }
@@ -164,6 +190,11 @@ struct ExploreView: View {
             }
             .navigationTitle("Explore")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NotificationBellToolbarButton()
+                }
+            }
             .searchable(text: $searchText, prompt: "Title, actor, genre, language…")
             .navigationDestination(item: $selectedTitle) { title in
                 TitleDetailView(initialTitle: title)
@@ -178,10 +209,29 @@ struct ExploreView: View {
 
     private var filterToolbar: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Row 1: Type + Verdict Pills
+            // Row 1: Release Status + Type + Verdict Pills
             ScrollView(.horizontal, showsIndicators: false) {
                 LiquidGlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
+                        filterPill("Reviewed", active: releaseStatus == .released, accent: CinemaTheme.indigo) {
+                            releaseStatus = .released
+                        }
+                        filterPill(
+                            upcomingCount > 0 ? "Coming Soon (\(upcomingCount))" : "Coming Soon",
+                            active: releaseStatus == .upcoming,
+                            accent: CinemaTheme.gold
+                        ) {
+                            releaseStatus = .upcoming
+                            selectedTier = nil
+                        }
+                        filterPill("All Status", active: releaseStatus == .all, accent: CinemaTheme.indigo) {
+                            releaseStatus = .all
+                        }
+
+                        Divider()
+                            .frame(height: 18)
+                            .overlay(Color.white.opacity(0.15))
+
                         filterPill("All", active: selectedType == nil, accent: CinemaTheme.gold) {
                             selectedType = nil
                         }
@@ -192,17 +242,19 @@ struct ExploreView: View {
                             selectedType = .tvSeries
                         }
 
-                        Divider()
-                            .frame(height: 18)
-                            .overlay(Color.white.opacity(0.15))
+                        if releaseStatus != .upcoming {
+                            Divider()
+                                .frame(height: 18)
+                                .overlay(Color.white.opacity(0.15))
 
-                        ForEach(VerdictTier.allCases) { tier in
-                            filterPill(
-                                tier.filterLabel,
-                                active: selectedTier == tier,
-                                accent: tier.accentColor
-                            ) {
-                                selectedTier = (selectedTier == tier) ? nil : tier
+                            ForEach(VerdictTier.allCases) { tier in
+                                filterPill(
+                                    tier.filterLabel,
+                                    active: selectedTier == tier,
+                                    accent: tier.accentColor
+                                ) {
+                                    selectedTier = (selectedTier == tier) ? nil : tier
+                                }
                             }
                         }
                     }
@@ -340,6 +392,7 @@ struct ExploreView: View {
 
     private func resetFilters() {
         searchText = ""
+        releaseStatus = .released
         selectedType = nil
         selectedTier = nil
         selectedGenre = "ALL"

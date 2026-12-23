@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct theCineMontageApp: App {
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @State private var appState = AppState()
 
     init() {

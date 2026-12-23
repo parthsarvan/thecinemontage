@@ -12,6 +12,12 @@ final class AppState {
     var watchlistTitles: [PublicTitleDTO] = []
     var watchlistIDs: Set<String> = []
 
+    var notifyingIDs: Set<String> = []
+    var notifications: [AppNotificationDTO] = []
+    var unreadNotificationCount: Int = 0
+    var showNotificationsSheet = false
+    var pendingDeepLinkSlug: String? = nil
+
     enum AuthSheetMode {
         case login
         case register
@@ -22,9 +28,7 @@ final class AppState {
         defer { isAuthLoading = false }
 
         if KeychainHelper.loadToken() == nil {
-            user = nil
-            watchlistTitles = []
-            watchlistIDs = []
+            clearUserLibrary()
             return
         }
 
@@ -32,13 +36,24 @@ final class AppState {
             let me = try await APIClient.shared.fetchMe()
             self.user = me
             if me != nil {
-                await refreshWatchlist()
+                await refreshUserLibrary()
+                await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
             } else {
                 KeychainHelper.deleteToken()
+                clearUserLibrary()
             }
         } catch {
             self.user = nil
         }
+    }
+
+    private func clearUserLibrary() {
+        user = nil
+        watchlistTitles = []
+        watchlistIDs = []
+        notifyingIDs = []
+        notifications = []
+        unreadNotificationCount = 0
     }
 
     func presentAuth(_ mode: AuthSheetMode = .login) {
@@ -53,7 +68,8 @@ final class AppState {
         }
         self.user = res.user
         self.showAuthSheet = false
-        await refreshWatchlist()
+        await refreshUserLibrary()
+        await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
     }
 
     func register(name: String, email: String, password: String) async throws {
@@ -63,14 +79,24 @@ final class AppState {
         }
         self.user = res.user
         self.showAuthSheet = false
-        await refreshWatchlist()
+        await refreshUserLibrary()
+        await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
     }
 
     func signOut() {
+        Task {
+            await PushNotificationManager.shared.unregisterOnSignOut()
+        }
         KeychainHelper.deleteToken()
-        self.user = nil
-        self.watchlistTitles = []
-        self.watchlistIDs = []
+        clearUserLibrary()
+    }
+
+    func refreshUserLibrary() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.refreshWatchlist() }
+            group.addTask { await self.refreshNotifying() }
+            group.addTask { await self.refreshNotifications() }
+        }
     }
 
     func refreshWatchlist() async {
@@ -88,6 +114,34 @@ final class AppState {
         }
     }
 
+    func refreshNotifying() async {
+        guard user != nil else {
+            notifyingIDs = []
+            return
+        }
+        do {
+            let res = try await APIClient.shared.fetchNotifying()
+            self.notifyingIDs = Set(res.titleIds)
+        } catch {
+            // Keep previous state
+        }
+    }
+
+    func refreshNotifications() async {
+        guard user != nil else {
+            notifications = []
+            unreadNotificationCount = 0
+            return
+        }
+        do {
+            let res = try await APIClient.shared.fetchNotifications()
+            self.notifications = res.notifications
+            self.unreadNotificationCount = res.unreadCount
+        } catch {
+            // Keep previous state
+        }
+    }
+
     func toggleWatchlist(for title: PublicTitleDTO) async -> Bool {
         guard user != nil else {
             presentAuth(.register)
@@ -95,7 +149,6 @@ final class AppState {
         }
 
         let wasInList = watchlistIDs.contains(title.id)
-        // Optimistic update for ultra-snappy feel
         if wasInList {
             watchlistIDs.remove(title.id)
             watchlistTitles.removeAll { $0.id == title.id }
@@ -119,6 +172,74 @@ final class AppState {
         } catch {
             await refreshWatchlist()
             return wasInList
+        }
+    }
+
+    func toggleNotify(for title: PublicTitleDTO) async -> (interested: Bool, notifyCount: Int)? {
+        guard user != nil else {
+            presentAuth(.register)
+            return nil
+        }
+
+        let wasNotifying = notifyingIDs.contains(title.id)
+        if wasNotifying {
+            notifyingIDs.remove(title.id)
+        } else {
+            notifyingIDs.insert(title.id)
+            // Ask for native iOS push permission at the exact moment user wants an alert!
+            await PushNotificationManager.shared.requestPermissionIfNeeded()
+        }
+
+        do {
+            let res = try await APIClient.shared.toggleNotify(titleId: title.id)
+            if res.interested {
+                notifyingIDs.insert(title.id)
+            } else {
+                notifyingIDs.remove(title.id)
+            }
+            return (res.interested, res.notifyCount)
+        } catch {
+            await refreshNotifying()
+            return nil
+        }
+    }
+
+    func markNotificationRead(_ item: AppNotificationDTO) async {
+        if let idx = notifications.firstIndex(where: { $0.id == item.id }), !notifications[idx].read {
+            let existing = notifications[idx]
+            notifications[idx] = AppNotificationDTO(
+                id: existing.id,
+                type: existing.type,
+                heading: existing.heading,
+                message: existing.message,
+                linkSlug: existing.linkSlug,
+                posterUrl: existing.posterUrl,
+                read: true,
+                createdAt: existing.createdAt
+            )
+            unreadNotificationCount = max(0, unreadNotificationCount - 1)
+        }
+        if let count = try? await APIClient.shared.markNotificationRead(id: item.id) {
+            unreadNotificationCount = count
+        }
+    }
+
+    func markAllNotificationsRead() async {
+        notifications = notifications.map { n in
+            AppNotificationDTO(
+                id: n.id,
+                type: n.type,
+                heading: n.heading,
+                message: n.message,
+                linkSlug: n.linkSlug,
+                posterUrl: n.posterUrl,
+                read: true,
+                createdAt: n.createdAt
+            )
+        }
+        unreadNotificationCount = 0
+        if let count = try? await APIClient.shared.markAllNotificationsRead() {
+            unreadNotificationCount = count
         }
     }
 

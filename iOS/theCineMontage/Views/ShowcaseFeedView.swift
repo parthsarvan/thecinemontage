@@ -90,6 +90,20 @@ struct ShowcaseFeedView: View {
                                 onSelect: { selectedTitle = $0 }
                             )
 
+                            // Coming Soon Carousel — Tap Notify Me to get alerted when reviewed
+                            if !feed.upcomingList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Coming Soon — Upcoming Movies"
+                                        : mode == .series
+                                            ? "Coming Soon — Upcoming TV Series"
+                                            : "Coming Soon on theCineMontage",
+                                    subtitle: "Tap Notify Me — we'll send a push alert when The Founder's Cut drops",
+                                    titles: feed.upcomingList,
+                                    onSelect: { selectedTitle = $0 }
+                                )
+                            }
+
                             // Member Watchlist (filtered automatically by mode)
                             let saved = appState.watchlist(for: mode.mediaType)
                             if !saved.isEmpty {
@@ -193,12 +207,17 @@ struct ShowcaseFeedView: View {
                     .ignoresSafeArea(edges: .top)
                     .refreshable {
                         await loadFeed()
-                        await appState.refreshWatchlist()
+                        await appState.refreshUserLibrary()
                     }
                 }
             }
             .navigationDestination(item: $selectedTitle) { title in
                 TitleDetailView(initialTitle: title)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NotificationBellToolbarButton()
+                }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
         }
