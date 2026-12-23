@@ -29,6 +29,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Prevent iOS Safari auto-zoom when tapping inputs (<16px triggers zoom) */
+@media (pointer: coarse), (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* Hide scrollbars cleanly for horizontal Netflix rows */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
