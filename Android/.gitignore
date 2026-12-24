@@ -9,4 +9,7 @@
 *.iml
 *.jks
 *.keystore
+*.aab
+*.apk
+app/release/
 app/google-services.json

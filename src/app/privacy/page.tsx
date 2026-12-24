@@ -5,7 +5,7 @@ import { ShieldCheck, Trash2, EyeOff, Lock, Mail } from "lucide-react";
 export const metadata = {
   title: "Privacy Policy — theCineMontage",
   description:
-    "Privacy Policy for theCineMontage website and iOS app — ad-free movie & TV reviews with full user control and permanent account deletion.",
+    "Privacy Policy for theCineMontage website, iOS app, and Android app — ad-free movie & TV reviews with full user control and permanent account deletion.",
 };
 
 export default function PrivacyPage() {
@@ -20,8 +20,8 @@ export default function PrivacyPage() {
           Your Privacy on theCineMontage
         </h1>
         <p className="text-xs sm:text-sm text-zinc-400">
-          Applies to theCineMontage Web and iOS App • Last updated: December 23,
-          2026
+          Applies to theCineMontage Web, iOS, and Android Apps (by The Sarvan
+          Brothers) • Last updated: December 24, 2026
         </p>
       </div>
 
@@ -76,14 +76,21 @@ export default function PrivacyPage() {
               never store plain-text passwords).
             </li>
             <li>
-              <strong className="text-white">User Reviews &amp; Watchlist:</strong>{" "}
+              <strong className="text-white">
+                User Reviews, Watchlist &amp; Alerts:
+              </strong>{" "}
               The stepped scores (0–5) and optional written reviews you choose
-              to publish in The Room, plus titles you save to your Watchlist.
+              to publish in The Room, titles you save to your Watchlist, and
+              upcoming titles you opt into for &ldquo;Notify Me&rdquo; alerts.
             </li>
             <li>
-              <strong className="text-white">Session Cookie / Token:</strong> An
-              essential authentication token strictly used to keep you signed
-              in.
+              <strong className="text-white">
+                Session &amp; Push Notification Tokens:
+              </strong>{" "}
+              An essential authentication token strictly used to keep you signed
+              in, and (only if you enable notifications on iOS or Android) a
+              device push token (APNs / Firebase Cloud Messaging) solely to
+              deliver alerts when an upcoming review goes live.
             </li>
           </ul>
         </section>
@@ -95,9 +102,9 @@ export default function PrivacyPage() {
           <p>
             theCineMontage is built to be a clean, ad-free platform. We do{" "}
             <strong className="text-white">not</strong> collect advertising
-            identifiers (IDFA), sell or rent your personal information, serve
-            third-party ads, or track your activity across other apps or
-            websites.
+            identifiers (IDFA or Android Advertising ID), sell or rent your
+            personal information, serve third-party ads, or track your activity
+            across other apps or websites.
           </p>
         </section>
 
@@ -106,7 +113,14 @@ export default function PrivacyPage() {
             3. How We Use Your Information
           </h2>
           <ul className="list-disc pl-5 space-y-1 text-zinc-300">
-            <li>To authenticate your sign-in across our web and iOS apps.</li>
+            <li>
+              To authenticate your sign-in across our web, iOS, and Android
+              apps.
+            </li>
+            <li>
+              To deliver optional &ldquo;Notify Me&rdquo; push notifications
+              when a review you followed goes live.
+            </li>
             <li>
               To display your display name, score, and review inside{" "}
               <strong className="text-white">The Room</strong> and compute
@@ -118,7 +132,7 @@ export default function PrivacyPage() {
           </ul>
         </section>
 
-        <section className="space-y-2">
+        <section id="delete-account" className="space-y-2">
           <h2 className="text-lg font-extrabold text-white">
             4. Account Deletion &amp; Your Data Rights
           </h2>
@@ -128,12 +142,18 @@ export default function PrivacyPage() {
             <strong className="text-white">
               permanently delete your entire account
             </strong>{" "}
-            at any time from both the website and our iOS app.
+            at any time from the website, our iOS app, or our Android app (go to{" "}
+            <strong className="text-white">
+              Account → Danger Zone → Delete Account
+            </strong>
+            ).
           </p>
           <p>
-            When you delete your account, your user profile, credentials, and
-            all reviews you submitted to The Room are permanently deleted from
-            our database immediately—not merely deactivated.
+            When you delete your account, your user profile (name and email),
+            hashed credentials, Watchlist, Notify Me subscriptions, push
+            notification device tokens, and all reviews you submitted to The
+            Room are permanently deleted from our database immediately with zero
+            retention period—not merely deactivated.
           </p>
           <div className="pt-2">
             <Link
@@ -152,9 +172,10 @@ export default function PrivacyPage() {
           </h2>
           <p>
             Passwords are salted and hashed with bcrypt before storage, and
-            session tokens are stored in secure HTTP-only cookies (or iOS
-            Keychain in the native app). We retain your account data only while
-            your account remains active.
+            session tokens are stored in secure HTTP-only cookies on Web, iOS
+            Keychain on iOS, and Android Keystore (AES-GCM encrypted) on
+            Android. All network traffic is encrypted in transit via HTTPS/TLS.
+            We retain your account data only while your account remains active.
           </p>
         </section>
 
