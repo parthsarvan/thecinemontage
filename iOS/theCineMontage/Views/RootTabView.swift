@@ -22,8 +22,9 @@ struct RootTabView: View {
         case home
         case movies
         case series
-        case explore
+        case why
         case account
+        case explore
     }
 
     var body: some View {
@@ -228,7 +229,7 @@ struct RootTabView: View {
         case "founder":
             showFounderSheet = true
         case "why-cinemontage":
-            showWhySheet = true
+            selectedTab = .why
         case "wrapped":
             showWrappedSheet = true
         case "member":
@@ -300,11 +301,16 @@ struct RootTabView: View {
             Tab("TV Series", systemImage: "tv.fill", value: AppTab.series) {
                 ShowcaseFeedView(mode: .series)
             }
-            Tab("Explore", systemImage: "magnifyingglass", value: AppTab.explore, role: .search) {
-                ExploreView()
+            Tab("Why", systemImage: "sparkles", value: AppTab.why) {
+                NavigationStack {
+                    WhyCineMontageView()
+                }
             }
             Tab("Account", systemImage: "person.crop.circle.fill", value: AppTab.account) {
                 AccountView()
+            }
+            Tab("Explore", systemImage: "magnifyingglass", value: AppTab.explore) {
+                ExploreView()
             }
         }
         .tabViewStyle(.sidebarAdaptable)

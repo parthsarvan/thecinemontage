@@ -280,72 +280,14 @@ struct TitleDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Compact 1-Line Clickable Verdict Strip (Option A — jumps smoothly to Verdicts Hub)
-            if !title.isUpcomingRelease {
-                Button {
-                    Haptics.light()
-                    withAnimation(.easeInOut(duration: 0.35)) {
-                        scrollProxy.scrollTo("verdicts-hub", anchor: .top)
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        HStack(spacing: 6) {
-                            Text(CineScoring.format(title.foundersCutScore))
-                                .font(.caption.weight(.black).monospacedDigit())
-                                .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(
-                                    title.foundersCutVerdict.tier.scoreBadgeFill,
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                )
-                            Text("Founder's Cut")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                        }
-
-                        Text("•")
-                            .foregroundStyle(.white.opacity(0.3))
-
-                        HStack(spacing: 6) {
-                            Text(title.roomScore.map(CineScoring.format) ?? "—")
-                                .font(.caption.weight(.black).monospacedDigit())
-                                .foregroundStyle(title.roomVerdict?.tier.scoreBadgeText ?? .white)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(
-                                    title.roomVerdict?.tier.scoreBadgeFill ?? CinemaTheme.indigo.opacity(0.35),
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                )
-                            Text("The Room (\(title.roomReviewCount))")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.84))
-                        }
-
-                        Spacer()
-
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(CinemaTheme.gold)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(CinemaTheme.gold.opacity(0.28), lineWidth: 0.9)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
+            // 2. Intro / Synopsis (exact same order as Website)
             Text(title.intro)
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.86))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Quick Actions: Notify Me / Watchlist / Log Watched Venue / Share Verdict Card / Share Link
+            // 3. Quick Actions: Notify Me / Watchlist / Log Watched Venue / Verdict Card / Share Review
             ScrollView(.horizontal, showsIndicators: false) {
                 LiquidGlassGroup(spacing: 10) {
                     HStack(spacing: 10) {
@@ -404,7 +346,7 @@ struct TitleDetailView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "heart")
                                         .foregroundStyle(Color.red.opacity(0.85))
-                                    Text("Watchlist")
+                                    Text("Add to Watchlist")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.white)
                                 }
@@ -456,7 +398,7 @@ struct TitleDetailView: View {
                                 )
                             }
 
-                            // 1-Tap HD Share Verdict Card PNG Generator
+                            // 1-Tap HD Verdict Card PNG Generator
                             Button {
                                 Haptics.light()
                                 openHeroShareCard()
@@ -464,7 +406,7 @@ struct TitleDetailView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "photo.on.rectangle.angled")
                                         .foregroundStyle(CinemaTheme.gold)
-                                    Text("Share Card")
+                                    Text("Verdict Card")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.white)
                                 }
@@ -475,7 +417,7 @@ struct TitleDetailView: View {
                             .buttonStyle(.plain)
                         }
 
-                        // No-Spoiler Native iOS Share Link
+                        // No-Spoiler Native iOS Share Review Link
                         ShareLink(
                             item: title.webShareURL,
                             subject: Text("\(title.title) — theCineMontage"),
@@ -483,7 +425,7 @@ struct TitleDetailView: View {
                         ) {
                             HStack(spacing: 6) {
                                 Image(systemName: "square.and.arrow.up")
-                                Text("Share Link")
+                                Text(title.isUpcomingRelease ? "Share Upcoming" : "Share Review")
                                     .font(.subheadline.weight(.semibold))
                             }
                             .foregroundStyle(.white)
@@ -496,7 +438,7 @@ struct TitleDetailView: View {
                 }
             }
 
-            // Where to Watch (Platform-Only — Clean Pills)
+            // 4. Where to Watch (Platform-Only — Clean Pills)
             if !title.watchProvidersList.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -569,6 +511,102 @@ struct TitleDetailView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8)
                 )
+            }
+
+            // 5. Compact 1-Line Clickable Verdict Strip (Right below Where to Watch — exact Website match!)
+            if !title.isUpcomingRelease {
+                Button {
+                    Haptics.light()
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        scrollProxy.scrollTo("verdicts-hub", anchor: .top)
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 1) {
+                                Text(CineScoring.format(title.foundersCutScore))
+                                    .font(.subheadline.weight(.black).monospacedDigit())
+                                Text("/5")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .opacity(0.75)
+                            }
+                            .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(
+                                title.foundersCutVerdict.tier.scoreBadgeFill,
+                                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Label("FOUNDER'S CUT", systemImage: "rosette")
+                                    .font(.system(size: 9.5, weight: .black))
+                                    .foregroundStyle(CinemaTheme.gold)
+                                Text(title.foundersCutVerdict.shortTag)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Rectangle()
+                            .fill(Color.white.opacity(0.12))
+                            .frame(width: 1, height: 28)
+
+                        HStack(spacing: 8) {
+                            HStack(spacing: 1) {
+                                Text(title.roomScore.map(CineScoring.format) ?? "—")
+                                    .font(.subheadline.weight(.black).monospacedDigit())
+                                if title.roomScore != nil {
+                                    Text("/5")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .opacity(0.75)
+                                }
+                            }
+                            .foregroundStyle(title.roomVerdict?.tier.scoreBadgeText ?? .white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(
+                                title.roomVerdict?.tier.scoreBadgeFill ?? CinemaTheme.indigo.opacity(0.35),
+                                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Label("THE ROOM", systemImage: "person.2.fill")
+                                    .font(.system(size: 9.5, weight: .black))
+                                    .foregroundStyle(CinemaTheme.indigo)
+                                Text("\(title.roomReviewCount) \(title.roomReviewCount == 1 ? "review" : "reviews")")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.82))
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Spacer(minLength: 4)
+
+                        HStack(spacing: 4) {
+                            Text("Verdicts & Reviews")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .opacity(sizeClass == .regular ? 1 : 0)
+                                .frame(width: sizeClass == .regular ? nil : 0)
+                                .clipped()
+                            Image(systemName: "arrow.down")
+                                .font(.caption2.weight(.black))
+                                .foregroundStyle(CinemaTheme.gold)
+                        }
+                    }
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.9)
+                    )
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, horizontalPadding)

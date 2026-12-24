@@ -231,19 +231,11 @@ struct ShowcaseFeedView: View {
                             Haptics.light()
                             showWrapped = true
                         } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "sparkles")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(CinemaTheme.gold)
-                                Text("Wrapped")
-                                    .font(.caption.weight(.black))
-                                    .foregroundStyle(.white)
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .liquidGlassPill(borderTint: CinemaTheme.indigo, interactive: true)
+                            Label("Wrapped", systemImage: "sparkles")
+                                .labelStyle(.titleAndIcon)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CinemaTheme.gold)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
