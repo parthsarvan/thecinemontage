@@ -202,7 +202,7 @@ struct AccountView: View {
                             WrappedView()
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "sparkles")
+                                Image(systemName: "book.pages.fill")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(CinemaTheme.gold)
                                 Text("Diary & Wrapped")
@@ -456,7 +456,7 @@ struct AccountView: View {
                 WhyCineMontageView()
             } label: {
                 HStack {
-                    Label("Why CineMontage — Compare Platforms", systemImage: "sparkles")
+                    Label("Why CineMontage — Compare Platforms", systemImage: "crown.fill")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(CinemaTheme.gold)
                     Spacer()

@@ -231,7 +231,7 @@ struct ShowcaseFeedView: View {
                             Haptics.light()
                             showWrapped = true
                         } label: {
-                            Label("Wrapped", systemImage: "sparkles")
+                            Label("Diary & Wrapped", systemImage: "book.pages.fill")
                                 .labelStyle(.titleAndIcon)
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(CinemaTheme.gold)

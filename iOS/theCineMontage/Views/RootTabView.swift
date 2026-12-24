@@ -301,7 +301,7 @@ struct RootTabView: View {
             Tab("TV Series", systemImage: "tv.fill", value: AppTab.series) {
                 ShowcaseFeedView(mode: .series)
             }
-            Tab("Why", systemImage: "sparkles", value: AppTab.why) {
+            Tab("Why", systemImage: "crown.fill", value: AppTab.why) {
                 NavigationStack {
                     WhyCineMontageView()
                 }
