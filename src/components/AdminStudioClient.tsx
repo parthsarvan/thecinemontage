@@ -23,6 +23,8 @@ import {
   Rss,
   Play,
   RefreshCw,
+  Maximize2,
+  X,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
@@ -210,6 +212,7 @@ export function AdminStudioClient() {
   const [generatedPreview, setGeneratedPreview] =
     useState<GeneratedScoreResult | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showReviewEditorModal, setShowReviewEditorModal] = useState(false);
   const [uploadingField, setUploadingField] = useState<
     "posterUrl" | "backdropUrl" | null
   >(null);
@@ -1872,18 +1875,39 @@ export function AdminStudioClient() {
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                Founder&apos;s Cut Written Review (optional)
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-300">
+                  Founder&apos;s Cut Written Review (optional)
+                </label>
+                <div className="flex items-center gap-2.5">
+                  {form.foundersCutReview.trim().length > 0 && (
+                    <span className="text-[11px] text-zinc-500 tabular-nums">
+                      {form.foundersCutReview.trim().split(/\s+/).length} words
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowReviewEditorModal(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                    title="Open large full-width review editor"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    Expand
+                  </button>
+                </div>
+              </div>
               <textarea
-                rows={3}
+                rows={10}
                 value={form.foundersCutReview}
                 onChange={(e) =>
                   setForm({ ...form, foundersCutReview: e.target.value })
                 }
                 placeholder="Write your personal take if you've watched it, or leave blank to display just the score & verdict..."
-                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-none"
+                className="w-full min-h-[220px] rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-y"
               />
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Drag bottom-right corner to resize, or click Expand for full-screen editing.
+              </p>
             </div>
           </div>
 
@@ -2051,6 +2075,52 @@ export function AdminStudioClient() {
           </div>
         )}
       </section>
+
+      {/* Full-Screen Founder's Cut Review Editor Modal */}
+      {showReviewEditorModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 sm:p-6"
+          onClick={() => setShowReviewEditorModal(false)}
+        >
+          <div
+            className="flex flex-col w-full max-w-4xl h-[85vh] rounded-2xl border border-white/15 bg-[#0e1017] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-white">
+                  The Founder&apos;s Cut — Written Review
+                  {form.title ? ` (${form.title})` : ""}
+                </h3>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {form.foundersCutReview.trim()
+                    ? `${form.foundersCutReview.trim().split(/\s+/).length} words · ${form.foundersCutReview.length} characters`
+                    : "Start writing your review below — paragraph breaks are preserved."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReviewEditorModal(false)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3.5 py-2 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                Done Editing
+              </button>
+            </div>
+            <div className="flex-1 p-4 sm:p-5 overflow-hidden">
+              <textarea
+                autoFocus
+                value={form.foundersCutReview}
+                onChange={(e) =>
+                  setForm({ ...form, foundersCutReview: e.target.value })
+                }
+                placeholder="Write your full review here..."
+                className="w-full h-full rounded-xl border border-white/10 bg-[#08090d] p-4 text-sm sm:text-base leading-relaxed text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-none"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
