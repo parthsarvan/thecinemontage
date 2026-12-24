@@ -422,13 +422,8 @@ struct WrappedView: View {
     }
 
     private func formattedDate(_ isoString: String) -> String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = iso.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString)
-        guard let date else { return "" }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "MMM d"
-        return fmt.string(from: date)
+        guard let date = CineDateFormatters.parseISO(isoString) else { return "" }
+        return CineDateFormatters.formatShortMonthDay(date)
     }
 }
 

@@ -6,7 +6,7 @@ struct WhyCineMontageView: View {
     @State private var selectedGroup: PlatformGroup = .global
 
     private struct FeatureHighlight: Identifiable {
-        let id = UUID()
+        var id: String { title }
         let icon: String
         let accent: Color
         let title: String
@@ -87,7 +87,7 @@ struct WhyCineMontageView: View {
     }
 
     private struct Row: Identifiable {
-        let id = UUID()
+        var id: String { feature }
         let feature: String
         let cm: Status
         let others: [Status]

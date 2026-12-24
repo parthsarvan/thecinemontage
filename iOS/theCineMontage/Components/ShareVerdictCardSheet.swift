@@ -154,8 +154,15 @@ struct ShareVerdictCardSheet: View {
 
     private func loadPosterImage() async {
         guard let url = URL(string: activeCard.posterUrl) else { return }
-        if let (data, _) = try? await URLSession.shared.data(from: url),
+        if let cached = ImageMemoryCache.shared.image(for: url) {
+            self.posterUIImage = cached
+            return
+        }
+        var req = URLRequest(url: url)
+        req.cachePolicy = .returnCacheDataElseLoad
+        if let (data, _) = try? await URLSession.shared.data(for: req),
            let img = UIImage(data: data) {
+            ImageMemoryCache.shared.store(img, for: url)
             self.posterUIImage = img
         }
     }

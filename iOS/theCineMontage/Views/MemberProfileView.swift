@@ -422,13 +422,8 @@ struct MemberProfileView: View {
     }
 
     private func formattedMonthYear(_ isoString: String) -> String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = iso.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString)
-        guard let date else { return "2026" }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "MMM yyyy"
-        return fmt.string(from: date)
+        guard let date = CineDateFormatters.parseISO(isoString) else { return "2026" }
+        return CineDateFormatters.formatMonthYear(date)
     }
 }
 

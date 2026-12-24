@@ -1,5 +1,88 @@
 import Foundation
 
+/// Cached, thread-safe date parsing/formatting utilities to avoid allocating
+/// DateFormatter instances inside SwiftUI scroll cells (critical for 120Hz ProMotion).
+enum CineDateFormatters {
+    private static let lock = NSLock()
+
+    private static let ymdParser: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+
+    private static let shortMonthDay: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMM d"
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+
+    private static let monthYear: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMM yyyy"
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+
+    private static let fullDate: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMMM d, yyyy"
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+
+    private static let mediumDate: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMM d, yyyy"
+        return f
+    }()
+
+    private nonisolated(unsafe) static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private nonisolated(unsafe) static let isoStandard: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    static func parseYMD(_ value: String) -> Date? {
+        lock.withLock { ymdParser.date(from: value) }
+    }
+
+    static func parseISO(_ value: String) -> Date? {
+        lock.withLock {
+            isoFractional.date(from: value) ?? isoStandard.date(from: value)
+        }
+    }
+
+    static func formatShortMonthDay(_ date: Date) -> String {
+        lock.withLock { shortMonthDay.string(from: date) }
+    }
+
+    static func formatMonthYear(_ date: Date) -> String {
+        lock.withLock { monthYear.string(from: date) }
+    }
+
+    static func formatFullDate(_ date: Date) -> String {
+        lock.withLock { fullDate.string(from: date) }
+    }
+
+    static func formatMediumDate(_ date: Date) -> String {
+        lock.withLock { mediumDate.string(from: date) }
+    }
+}
+
 struct CastDetailDTO: Codable, Hashable, Identifiable {
     var id: String { "\(name)-\(character ?? "")" }
     let name: String
@@ -73,28 +156,21 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
 
     private var parsedReleaseDate: Date? {
         guard let releaseDate else { return nil }
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
-        parser.timeZone = TimeZone(secondsFromGMT: 0)
-        return parser.date(from: releaseDate)
+        return CineDateFormatters.parseYMD(releaseDate)
     }
 
     var formattedReleaseBadge: String {
         if let date = parsedReleaseDate {
-            let display = DateFormatter()
-            display.dateFormat = isUpcomingRelease ? "MMM d" : "MMM yyyy"
-            display.timeZone = TimeZone(secondsFromGMT: 0)
-            return display.string(from: date)
+            return isUpcomingRelease
+                ? CineDateFormatters.formatShortMonthDay(date)
+                : CineDateFormatters.formatMonthYear(date)
         }
         return String(releaseYear)
     }
 
     var formattedFullReleaseDate: String {
         if let date = parsedReleaseDate {
-            let display = DateFormatter()
-            display.dateFormat = "MMMM d, yyyy"
-            display.timeZone = TimeZone(secondsFromGMT: 0)
-            return display.string(from: date)
+            return CineDateFormatters.formatFullDate(date)
         }
         return String(releaseYear)
     }
@@ -147,12 +223,7 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     let updatedAt: String
 
     var relativeTime: String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = iso.date(from: updatedAt)
-            ?? ISO8601DateFormatter().date(from: updatedAt)
-            ?? iso.date(from: createdAt)
-            ?? ISO8601DateFormatter().date(from: createdAt)
+        let date = CineDateFormatters.parseISO(updatedAt) ?? CineDateFormatters.parseISO(createdAt)
         guard let date else { return "" }
         let mins = max(1, Int(Date().timeIntervalSince(date) / 60))
         if mins < 60 { return "\(mins)m ago" }
@@ -160,9 +231,7 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
         if hrs < 24 { return "\(hrs)h ago" }
         let days = hrs / 24
         if days < 30 { return "\(days)d ago" }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "MMM d, yyyy"
-        return fmt.string(from: date)
+        return CineDateFormatters.formatMediumDate(date)
     }
 }
 
@@ -218,10 +287,7 @@ struct AppNotificationDTO: Codable, Hashable, Identifiable {
     let createdAt: String
 
     var relativeTime: String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = iso.date(from: createdAt) ?? ISO8601DateFormatter().date(from: createdAt)
-        guard let date else { return "" }
+        guard let date = CineDateFormatters.parseISO(createdAt) else { return "" }
         let mins = max(1, Int(Date().timeIntervalSince(date) / 60))
         if mins < 60 { return "\(mins)m ago" }
         let hrs = mins / 60

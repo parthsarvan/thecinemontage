@@ -16,7 +16,7 @@ final class ImageMemoryCache: @unchecked Sendable {
     }
 
     func store(_ image: UIImage, for url: URL) {
-        let cost = Int(image.size.width * image.size.height * image.scale * 4)
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         cache.setObject(image, forKey: url.absoluteString as NSString, cost: cost)
     }
 }
@@ -38,12 +38,13 @@ struct CachedAsyncImage<Placeholder: View>: View {
     }
 
     var body: some View {
+        let displayImage = loadedImage ?? resolvedURL.flatMap { ImageMemoryCache.shared.image(for: $0) }
         Group {
-            if let image = loadedImage {
+            if let image = displayImage {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity.animation(.easeOut(duration: 0.22)))
+                    .transition(.opacity.animation(.easeOut(duration: 0.18)))
             } else {
                 placeholder()
             }
