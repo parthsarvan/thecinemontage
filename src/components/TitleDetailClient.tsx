@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,7 +14,6 @@ import {
   Trash2,
   CheckCircle2,
   Loader2,
-  Quote,
   Info,
   DollarSign,
   TrendingUp,
@@ -28,6 +27,10 @@ import {
   Tv,
   Ticket,
   X,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Pencil,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
@@ -35,6 +38,8 @@ import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import { PosterCard } from "./PosterCard";
 import { CinemaTrailerPlayer } from "./CinemaTrailerPlayer";
+import { FoundersCutReviewCard } from "./FoundersCutReviewCard";
+import { RoomReviewCard } from "./RoomReviewCard";
 
 interface TitleDetailClientProps {
   initialTitle: PublicTitleDTO;
@@ -91,6 +96,11 @@ export function TitleDetailClient({
   } = useAuth();
   const [title, setTitle] = useState<PublicTitleDTO>(initialTitle);
   const [reviews, setReviews] = useState<RoomReviewDTO[]>(initialReviews);
+  const roomCarouselRef = useRef<HTMLDivElement | null>(null);
+  const [showRateModal, setShowRateModal] = useState(false);
+  const [showAllReviewsModal, setShowAllReviewsModal] = useState(false);
+  const [expandedRoomReview, setExpandedRoomReview] =
+    useState<RoomReviewDTO | null>(null);
   const [localInWatchlist, setLocalInWatchlist] =
     useState<boolean>(initialInWatchlist);
   const [togglingWatchlist, setTogglingWatchlist] = useState(false);
@@ -236,6 +246,7 @@ export function TitleDetailClient({
         return [data.review, ...withoutMine];
       });
       setShowConfirmModal(false);
+      setShowRateModal(false);
       setFeedback(
         existingUserReview
           ? "Your review in The Room has been updated."
@@ -273,6 +284,9 @@ export function TitleDetailClient({
         setScore(3.5);
       }
       setFeedback("Review removed from The Room.");
+      if (!reviewId) {
+        setShowRateModal(false);
+      }
       router.refresh();
     } catch {
       setError("Network error while deleting review.");
@@ -280,6 +294,25 @@ export function TitleDetailClient({
       setDeleting(false);
     }
   };
+
+  const scrollRoomCarousel = (direction: "left" | "right") => {
+    if (!roomCarouselRef.current) return;
+    const offset = direction === "left" ? -360 : 360;
+    roomCarouselRef.current.scrollBy({ left: offset, behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    if (!showRateModal && !showAllReviewsModal && !expandedRoomReview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !showConfirmModal) {
+        setExpandedRoomReview(null);
+        setShowAllReviewsModal(false);
+        setShowRateModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showRateModal, showAllReviewsModal, expandedRoomReview, showConfirmModal]);
 
   const backdrop = title.backdropUrl || title.posterUrl;
 
@@ -475,7 +508,7 @@ export function TitleDetailClient({
                 </div>
               )}
 
-              {/* Dual Verdict Panel OR Coming Soon Countdown Card */}
+              {/* Compact 1-Line Score Pill Strip (Hero) OR Coming Soon Countdown Card */}
               {title.isUpcoming ? (
                 <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-[#161926] via-[#12141e] to-[#0c0e16] p-6 shadow-xl space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -517,99 +550,78 @@ export function TitleDetailClient({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
-                {/* The Founder's Cut */}
-                <div className="rounded-2xl border border-yellow-400/35 bg-[#12141e]/95 p-5 shadow-xl">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-yellow-400">
-                      <Award className="h-4 w-4" />
-                      The Founder&apos;s Cut
-                    </span>
-                    <span className="text-xs font-medium text-zinc-400">
-                      Out of 5
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-4xl font-black text-white tabular-nums">
-                      {formatScore(title.foundersCutScore)}
-                    </span>
-                    <span className="text-lg font-bold text-zinc-500">/ 5</span>
-                  </div>
-
-                  {/* Visual score bar */}
-                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className={`h-full rounded-full ${title.foundersCutVerdict.barClass}`}
-                      style={{
-                        width: `${(title.foundersCutScore / 5) * 100}%`,
-                      }}
-                    />
-                  </div>
-
-                  <div
-                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold ${title.foundersCutVerdict.badgeClass}`}
-                  >
-                    {title.foundersCutVerdict.message}
-                  </div>
-                </div>
-
-                {/* The Room */}
-                <div className="rounded-2xl border border-indigo-400/30 bg-[#12141e]/95 p-5 shadow-xl">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-300">
-                      <Users className="h-4 w-4" />
-                      The Room
-                    </span>
-                    <span className="text-xs font-medium text-zinc-400">
-                      {title.roomReviewCount}{" "}
-                      {title.roomReviewCount === 1 ? "review" : "reviews"}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-4xl font-black text-white tabular-nums">
-                      {title.roomScore !== null
-                        ? formatScore(title.roomScore)
-                        : "—"}
-                    </span>
-                    {title.roomScore !== null && (
-                      <span className="text-lg font-bold text-zinc-500">
-                        / 5
+                <a
+                  href="#verdicts-hub"
+                  className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#12141e]/90 px-4 py-3 hover:border-yellow-400/45 transition shadow-lg"
+                >
+                  <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+                    {/* Founder's Cut Mini Pill */}
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`flex h-9 min-w-[46px] items-center justify-center rounded-xl px-2.5 text-sm font-black tabular-nums shadow-sm ${title.foundersCutVerdict.scoreBgClass}`}
+                      >
+                        {formatScore(title.foundersCutScore)}
+                        <span className="text-[10px] font-bold opacity-75 ml-0.5">
+                          /5
+                        </span>
                       </span>
-                    )}
+                      <div className="leading-tight">
+                        <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-yellow-400">
+                          <Award className="h-3 w-3" />
+                          Founder&apos;s Cut
+                        </p>
+                        <p
+                          className={`text-xs font-bold ${title.foundersCutVerdict.accentText}`}
+                        >
+                          {title.foundersCutVerdict.shortTag}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="hidden sm:block h-7 w-px bg-white/10" />
+
+                    {/* The Room Mini Pill */}
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`flex h-9 min-w-[46px] items-center justify-center rounded-xl px-2.5 text-sm font-black tabular-nums ${
+                          title.roomVerdict
+                            ? title.roomVerdict.scoreBgClass
+                            : "border border-white/10 bg-white/5 text-zinc-400"
+                        }`}
+                      >
+                        {title.roomScore !== null ? (
+                          <>
+                            {formatScore(title.roomScore)}
+                            <span className="text-[10px] font-bold opacity-75 ml-0.5">
+                              /5
+                            </span>
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </span>
+                      <div className="leading-tight">
+                        <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">
+                          <Users className="h-3 w-3" />
+                          The Room
+                        </p>
+                        <p className="text-xs font-semibold text-zinc-300">
+                          {title.roomReviewCount > 0
+                            ? `${title.roomReviewCount} ${
+                                title.roomReviewCount === 1
+                                  ? "review"
+                                  : "reviews"
+                              }`
+                            : "No reviews yet"}
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className={`h-full rounded-full ${
-                        title.roomVerdict
-                          ? title.roomVerdict.barClass
-                          : "bg-indigo-500/40"
-                      }`}
-                      style={{
-                        width: `${
-                          title.roomScore !== null
-                            ? (title.roomScore / 5) * 100
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-
-                  <div
-                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold ${
-                      title.roomVerdict
-                        ? title.roomVerdict.badgeClass
-                        : "border-white/10 bg-white/5 text-zinc-400"
-                    }`}
-                  >
-                    {title.roomVerdict
-                      ? title.roomVerdict.message
-                      : "No audience reviews yet — join The Room below!"}
-                  </div>
-                </div>
-              </div>
+                  <span className="text-[11px] font-extrabold text-zinc-400 group-hover:text-yellow-300 transition">
+                    Verdicts &amp; Reviews ↓
+                  </span>
+                </a>
               )}
             </div>
           </div>
@@ -738,20 +750,127 @@ export function TitleDetailClient({
           </aside>
         </section>
 
-        {/* Founder's Written Take (shown when available) */}
-        {title.foundersCutReview && (
-          <section className="rounded-2xl border border-yellow-400/20 bg-gradient-to-br from-[#141724] to-[#0d0f18] p-6 sm:p-8">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-yellow-400 mb-3">
-              <Quote className="h-4 w-4" />
-              The Founder&apos;s Cut — Written Note
-            </div>
-            <p className="text-sm sm:text-base text-zinc-200 leading-relaxed whitespace-pre-line">
-              {title.foundersCutReview}
-            </p>
-          </section>
-        )}
+        {/* Unified Verdicts & Reviews Hub (After Trailer & Cast) */}
+        <div
+          id="verdicts-hub"
+          className="scroll-mt-24 space-y-10 pt-6 border-t border-white/10"
+        >
+          {/* Full Dual Verdict Cards (The Founder's Cut + The Room) */}
+          {!title.isUpcoming && (
+            <section className="space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="h-5 w-1 rounded-full bg-yellow-400" />
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  theCineMontage Scores
+                </h2>
+              </div>
 
-        {/* THE ROOM: Review Submission + Community Feed (hidden until released) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* The Founder's Cut */}
+                <div className="rounded-2xl border border-yellow-400/35 bg-[#12141e]/95 p-5 sm:p-6 shadow-xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-yellow-400">
+                      <Award className="h-4 w-4" />
+                      The Founder&apos;s Cut
+                    </span>
+                    <span className="text-xs font-medium text-zinc-400">
+                      Out of 5
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="text-4xl font-black text-white tabular-nums">
+                      {formatScore(title.foundersCutScore)}
+                    </span>
+                    <span className="text-lg font-bold text-zinc-500">/ 5</span>
+                  </div>
+
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full ${title.foundersCutVerdict.barClass}`}
+                      style={{
+                        width: `${(title.foundersCutScore / 5) * 100}%`,
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold ${title.foundersCutVerdict.badgeClass}`}
+                  >
+                    {title.foundersCutVerdict.message}
+                  </div>
+                </div>
+
+                {/* The Room */}
+                <div className="rounded-2xl border border-indigo-400/30 bg-[#12141e]/95 p-5 sm:p-6 shadow-xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-300">
+                      <Users className="h-4 w-4" />
+                      The Room
+                    </span>
+                    <span className="text-xs font-medium text-zinc-400">
+                      {title.roomReviewCount}{" "}
+                      {title.roomReviewCount === 1 ? "review" : "reviews"}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="text-4xl font-black text-white tabular-nums">
+                      {title.roomScore !== null
+                        ? formatScore(title.roomScore)
+                        : "—"}
+                    </span>
+                    {title.roomScore !== null && (
+                      <span className="text-lg font-bold text-zinc-500">
+                        / 5
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full ${
+                        title.roomVerdict
+                          ? title.roomVerdict.barClass
+                          : "bg-indigo-500/40"
+                      }`}
+                      style={{
+                        width: `${
+                          title.roomScore !== null
+                            ? (title.roomScore / 5) * 100
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold ${
+                      title.roomVerdict
+                        ? title.roomVerdict.badgeClass
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    {title.roomVerdict
+                      ? title.roomVerdict.message
+                      : "No audience reviews yet — join The Room below!"}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Founder's Editorial Review & IGN-style Verdict Scorecard (shown when available) */}
+          {title.foundersCutReview && (
+            <FoundersCutReviewCard
+              reviewText={title.foundersCutReview}
+              score={title.foundersCutScore}
+              mediaType={title.type}
+              titleName={title.title}
+            />
+          )}
+
+        {/* Row 2: THE ROOM — Full-Width Horizontal Scrollable Carousel (RT Audience Style) */}
         {title.isUpcoming ? (
           <section className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-8 text-center space-y-2">
             <Users className="mx-auto h-6 w-6 text-indigo-400" />
@@ -766,209 +885,152 @@ export function TitleDetailClient({
             </p>
           </section>
         ) : (
-        <section className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 items-start">
-          {/* Left column: Rate in The Room */}
-          <div className="rounded-2xl border border-white/10 bg-[#10131d] p-6 space-y-5 lg:sticky lg:top-24">
-            <div>
-              <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <Users className="h-5 w-5 text-indigo-400" />
-                Enter The Room
-              </h2>
-              <p className="text-xs text-zinc-400 mt-1">
-                Share your verdict on the exact CineMontage 0–5 stepped scale.
-              </p>
-            </div>
-
-            {!user ? (
-              <div className="rounded-xl border border-white/10 bg-[#08090d] p-5 text-center space-y-4">
-                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">
-                  <Lock className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white">
-                    Account required to review
-                  </p>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    Guests can read all reviews freely. Create a free account to
-                    post your own score in The Room.
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal("register")}
-                    className="flex-1 rounded-lg bg-yellow-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
-                  >
-                    Create Free Account
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal("login")}
-                    className="flex-1 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 transition cursor-pointer"
-                  >
-                    Sign In
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleRequestSaveReview} className="space-y-4">
-                <SteppedScorePicker
-                  value={score}
-                  onChange={setScore}
-                  mediaType={title.type}
-                  label="Your Room Score"
-                />
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                    Your Review (optional)
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    maxLength={1500}
-                    placeholder="What stood out? Worth IMAX, big TV, or skip?"
-                    className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-none"
-                  />
-                </div>
-
-                {error && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                    {error}
-                  </div>
-                )}
-
-                {feedback && (
-                  <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    {feedback}
-                  </div>
-                )}
-
+          <section className="space-y-4">
+            {/* Carousel Header Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2.5">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
-                  >
-                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {existingUserReview ? "Update My Review" : "Post to The Room"}
-                  </button>
+                  <span className="h-5 w-1 rounded-full bg-indigo-400" />
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                    The Room Reviews
+                  </h2>
+                  <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-xs font-bold text-zinc-300 tabular-nums">
+                    {reviews.length}
+                  </span>
+                </div>
 
-                  {existingUserReview && (
+                {title.roomScore !== null && title.roomVerdict && (
+                  <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#10131d] pl-1.5 pr-3 py-1">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-black tabular-nums ${title.roomVerdict.scoreBgClass}`}
+                    >
+                      {formatScore(title.roomScore)}/5
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold ${title.roomVerdict.accentText}`}
+                    >
+                      {title.roomVerdict.shortTag}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setFeedback(null);
+                    setShowRateModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-4 py-2 text-xs font-black text-black hover:bg-yellow-300 transition shadow-md shadow-yellow-400/15 cursor-pointer"
+                >
+                  {existingUserReview ? (
+                    <>
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit My Review ({formatScore(existingUserReview.score)}/5)
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4" />
+                      Rate in The Room
+                    </>
+                  )}
+                </button>
+
+                {reviews.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllReviewsModal(true)}
+                    className="rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                  >
+                    View All
+                  </button>
+                )}
+
+                {reviews.length > 1 && (
+                  <div className="hidden sm:flex items-center gap-1.5 ml-1">
                     <button
                       type="button"
-                      disabled={deleting}
-                      onClick={() => handleDeleteReview()}
-                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
-                      title="Delete my review"
+                      onClick={() => scrollRoomCarousel("left")}
+                      className="rounded-full border border-white/15 bg-[#10131d] p-2 text-zinc-300 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                      aria-label="Scroll reviews left"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <ChevronLeft className="h-4 w-4" />
                     </button>
-                  )}
-                </div>
-              </form>
-            )}
-          </div>
-
-          {/* Right column: Audience Reviews Feed */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-black text-white">
-                The Room Reviews{" "}
-                <span className="text-sm font-semibold text-zinc-400">
-                  ({reviews.length})
-                </span>
-              </h2>
+                    <button
+                      type="button"
+                      onClick={() => scrollRoomCarousel("right")}
+                      className="rounded-full border border-white/15 bg-[#10131d] p-2 text-zinc-300 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                      aria-label="Scroll reviews right"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {reviews.length === 0 ? (
-              <div className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-10 text-center">
-                <p className="text-base font-bold text-white">
-                  The Room is quiet so far
-                </p>
-                <p className="text-sm text-zinc-400 mt-1">
-                  Be the first member to rate{" "}
-                  <span className="text-zinc-200">{title.title}</span>.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                {reviews.map((rev) => {
-                  const revVerdict = getVerdict(rev.score, title.type);
-                  return (
-                    <article
-                      key={rev.id}
-                      className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-xs font-black text-white uppercase">
-                            {rev.userName.slice(0, 2)}
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-white">
-                              {rev.userName}
-                              {user?.userId === rev.userId && (
-                                <span className="ml-2 rounded bg-yellow-400/15 px-1.5 py-0.5 text-[10px] font-bold text-yellow-300">
-                                  You
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-[11px] text-zinc-500">
-                              {new Date(rev.updatedAt).toLocaleDateString(
-                                "en-US",
-                                {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                }
-                              )}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`rounded-lg border px-2.5 py-1 text-xs font-black tabular-nums ${revVerdict.badgeClass}`}
-                          >
-                            {formatScore(rev.score)} / 5
-                          </span>
-
-                          {user?.role === "ADMIN" && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteReview(rev.id)}
-                              className="rounded-lg border border-white/10 p-1.5 text-zinc-500 hover:border-rose-500/40 hover:text-rose-400 transition cursor-pointer"
-                              title="Remove review (Admin)"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="text-[11px] font-semibold text-zinc-400">
-                        Verdict:{" "}
-                        <span className={revVerdict.accentText}>
-                          {revVerdict.message}
-                        </span>
-                      </div>
-
-                      {rev.comment && (
-                        <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line">
-                          {rev.comment}
-                        </p>
-                      )}
-                    </article>
-                  );
-                })}
+            {feedback && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-300">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  {feedback}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFeedback(null)}
+                  className="text-emerald-200/70 hover:text-white cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
-          </div>
-        </section>
+
+            {reviews.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/15 bg-[#10131d]/60 p-10 text-center space-y-3">
+                <Users className="mx-auto h-6 w-6 text-indigo-400" />
+                <div>
+                  <p className="text-base font-bold text-white">
+                    The Room is quiet so far
+                  </p>
+                  <p className="text-sm text-zinc-400 mt-1">
+                    Be the first member to rate{" "}
+                    <span className="text-zinc-200">{title.title}</span> on the
+                    0–5 stepped scale.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRateModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-5 py-2.5 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  Be the First to Rate
+                </button>
+              </div>
+            ) : (
+              <div
+                ref={roomCarouselRef}
+                className="flex gap-4 overflow-x-auto pb-3 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {reviews.map((rev) => (
+                  <RoomReviewCard
+                    key={rev.id}
+                    review={rev}
+                    mediaType={title.type}
+                    isCurrentUser={user?.userId === rev.userId}
+                    canAdminDelete={user?.role === "ADMIN"}
+                    onDelete={handleDeleteReview}
+                    carouselMode
+                    onExpandReview={(r) => setExpandedRoomReview(r)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         )}
+        </div>
 
         {/* More Like This — Genre & Cast Similarity Row */}
         {similarTitles.length > 0 && (
@@ -1002,13 +1064,223 @@ export function TitleDetailClient({
         )}
       </div>
 
+      {/* Enter The Room (Rate / Write Review) Modal */}
+      {showRateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowRateModal(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#10131d] p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-black text-white flex items-center gap-2">
+                  <Users className="h-5 w-5 text-indigo-400" />
+                  Enter The Room
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Rate <strong className="text-zinc-200">{title.title}</strong> on
+                  the 0–5 stepped CineMontage scale.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRateModal(false)}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
+                aria-label="Close rating modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {!user ? (
+              <div className="rounded-2xl border border-white/10 bg-[#08090d] p-6 text-center space-y-4">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">
+                    Account required to review
+                  </p>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Guests can read all reviews freely. Create a free account to
+                    post your verdict in The Room.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRateModal(false);
+                      openAuthModal("register");
+                    }}
+                    className="flex-1 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
+                  >
+                    Create Free Account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRateModal(false);
+                      openAuthModal("login");
+                    }}
+                    className="flex-1 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 transition cursor-pointer"
+                  >
+                    Sign In
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleRequestSaveReview} className="space-y-4">
+                <SteppedScorePicker
+                  value={score}
+                  onChange={setScore}
+                  mediaType={title.type}
+                  label="Your Room Score"
+                />
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                    Your Review (optional)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    maxLength={1500}
+                    placeholder="What stood out? Worth IMAX, big TV, or skip? (Tip: lines like 'Story: 4/5' turn into rating chips!)"
+                    className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-y"
+                  />
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                    {error}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 py-3 text-sm font-black text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
+                  >
+                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {existingUserReview ? "Update My Review" : "Post to The Room"}
+                  </button>
+
+                  {existingUserReview && (
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => handleDeleteReview()}
+                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                      title="Delete my review"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* View All Room Reviews Modal */}
+      {showAllReviewsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowAllReviewsModal(false)}
+        >
+          <div
+            className="flex flex-col w-full max-w-3xl max-h-[88vh] rounded-3xl border border-white/15 bg-[#0d1019] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#121624] px-6 py-4">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-white">
+                  All Room Reviews — {title.title} ({reviews.length})
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Click any member to see all of their verdicts on theCineMontage
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllReviewsModal(false)}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3.5">
+              {reviews.map((rev) => (
+                <RoomReviewCard
+                  key={rev.id}
+                  review={rev}
+                  mediaType={title.type}
+                  isCurrentUser={user?.userId === rev.userId}
+                  canAdminDelete={user?.role === "ADMIN"}
+                  onDelete={handleDeleteReview}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Expanded Single Room Review Reader Modal */}
+      {expandedRoomReview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setExpandedRoomReview(null)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#0d1019] p-4 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-2 pt-1">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-400">
+                Full Room Review · {title.title}
+              </span>
+              <button
+                type="button"
+                onClick={() => setExpandedRoomReview(null)}
+                className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <RoomReviewCard
+              review={expandedRoomReview}
+              mediaType={title.type}
+              isCurrentUser={user?.userId === expandedRoomReview.userId}
+              canAdminDelete={user?.role === "ADMIN"}
+              onDelete={(id) => {
+                setExpandedRoomReview(null);
+                handleDeleteReview(id);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Confirmation Modal before posting/updating Room Score */}
       {showConfirmModal && (() => {
         const chosenVerdict = getVerdict(score, title.type);
         const trimmedComment = comment.trim();
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-room-score-title"
