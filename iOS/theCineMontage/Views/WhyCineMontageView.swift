@@ -1,7 +1,78 @@
 import SwiftUI
 
 struct WhyCineMontageView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selectedGroup: PlatformGroup = .global
+
+    private struct FeatureHighlight: Identifiable {
+        let id = UUID()
+        let icon: String
+        let accent: Color
+        let title: String
+        let desc: String
+        let cta: String
+        let destination: FeatureDest
+    }
+
+    private enum FeatureDest {
+        case wrapped
+        case founder
+        case none
+    }
+
+    private var featureCards: [FeatureHighlight] {
+        [
+            FeatureHighlight(
+                icon: "sparkles",
+                accent: CinemaTheme.gold,
+                title: "10-Second Tonight's Pick",
+                desc: "Filter by Netflix, Prime, Apple TV+, In Theaters, language, genre, and minimum verdict — then tap Shuffle for instant picks.",
+                cta: "Available right on Home",
+                destination: .none
+            ),
+            FeatureHighlight(
+                icon: "photo.on.rectangle.angled",
+                accent: Color(red: 0.20, green: 0.83, blue: 0.56),
+                title: "1-Tap HD Verdict Cards",
+                desc: "Generate dark-cinema 9:16 Instagram Story & 1:1 X cards featuring the poster, your exact score, and verdict tagline in one tap.",
+                cta: "Tap Verdict Card on any title",
+                destination: .none
+            ),
+            FeatureHighlight(
+                icon: "person.2.fill",
+                accent: CinemaTheme.indigo,
+                title: "The Room, Taste Match & Block",
+                desc: "Follow reviewers whose taste matches yours (live Taste Match %), surface friends first, and remove or block unwanted users anytime.",
+                cta: "Tap any reviewer in The Room",
+                destination: .none
+            ),
+            FeatureHighlight(
+                icon: "book.pages.fill",
+                accent: .orange,
+                title: "Watch Diary & Yearly Wrapped",
+                desc: "Log every watch by venue (IMAX, Theater, or Couch) and export your shareable yearly CineMontage Wrapped story card for free.",
+                cta: "Open My Wrapped →",
+                destination: .wrapped
+            ),
+            FeatureHighlight(
+                icon: "bell.badge.fill",
+                accent: .red,
+                title: "Zero-Spoiler Notify Me Alerts",
+                desc: "Tap Notify Me on any Coming Soon release and get a native lock-screen push alert the moment The Founder's Cut verdict drops.",
+                cta: "Tap Notify Me on Coming Soon",
+                destination: .none
+            ),
+            FeatureHighlight(
+                icon: "iphone.gen3",
+                accent: .cyan,
+                title: "Web, Native iOS & Android Foldables",
+                desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, iPhone Duo, and Android — with 1-tap Apple & Google login.",
+                cta: "Meet the Founders →",
+                destination: .founder
+            ),
+        ]
+    }
 
     enum PlatformGroup: String, CaseIterable, Identifiable {
         case global = "Global (5)"
@@ -200,6 +271,106 @@ struct WhyCineMontageView: View {
                         .cinemaCard(cornerRadius: 16, accentBorder: mv.tier.badgeBorder)
                     }
                 }
+
+                // 4. Built for Modern Movie Lovers (6 Feature Cards)
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("BUILT FOR MODERN MOVIE LOVERS", systemImage: "checkmark.shield.fill")
+                            .font(.caption2.weight(.black))
+                            .foregroundStyle(CinemaTheme.gold)
+                        Text("Everything You Need — Zero Clutter")
+                            .font(.title3.weight(.black))
+                            .foregroundStyle(.white)
+                    }
+
+                    let columns = sizeClass == .regular
+                        ? [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+                        : [GridItem(.flexible())]
+
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(featureCards) { card in
+                            switch card.destination {
+                            case .wrapped:
+                                NavigationLink {
+                                    WrappedView()
+                                } label: {
+                                    featureCardBody(card)
+                                }
+                                .buttonStyle(.plain)
+                            case .founder:
+                                NavigationLink {
+                                    FounderView()
+                                } label: {
+                                    featureCardBody(card)
+                                }
+                                .buttonStyle(.plain)
+                            case .none:
+                                featureCardBody(card)
+                            }
+                        }
+                    }
+                }
+
+                // 5. Global Cinema Promise + Bottom CTA
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("HOLLYWOOD • BOLLYWOOD • SOUTH INDIAN • KOREAN • JAPANESE", systemImage: "globe")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundStyle(CinemaTheme.gold)
+
+                    Text("Ready to Ditch Pop-Ups Forever?")
+                        .font(.title2.weight(.black))
+                        .foregroundStyle(.white)
+
+                    Text("Join The Room in 1 tap with Apple, Google, or Email — completely free, forever ad-free.")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineSpacing(3)
+
+                    HStack(spacing: 10) {
+                        if appState.user == nil {
+                            Button {
+                                Haptics.light()
+                                appState.presentAuth(.register)
+                            } label: {
+                                Text("Join The Room Free")
+                                    .font(.subheadline.weight(.black))
+                                    .foregroundStyle(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(CinemaTheme.gold, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            NavigationLink {
+                                WrappedView()
+                            } label: {
+                                Text("Open My Wrapped")
+                                    .font(.subheadline.weight(.black))
+                                    .foregroundStyle(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(CinemaTheme.gold, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        NavigationLink {
+                            FounderView()
+                        } label: {
+                            Text("Meet The Founders")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .liquidGlassPill(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.gold.opacity(0.45))
             }
             .padding(16)
             .padding(.bottom, 32)
@@ -207,6 +378,40 @@ struct WhyCineMontageView: View {
         .background(CinemaTheme.background.ignoresSafeArea())
         .navigationTitle("Why CineMontage")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func featureCardBody(_ card: FeatureHighlight) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: card.icon)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(card.accent)
+                .frame(width: 40, height: 40)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8)
+                )
+
+            Text(card.title)
+                .font(.headline.weight(.black))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+
+            Text(card.desc)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.72))
+                .multilineTextAlignment(.leading)
+                .lineSpacing(3)
+
+            Spacer(minLength: 4)
+
+            Text(card.cta)
+                .font(.caption2.weight(.black))
+                .foregroundStyle(CinemaTheme.gold)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .cinemaCard(cornerRadius: 18)
     }
 
     @ViewBuilder
