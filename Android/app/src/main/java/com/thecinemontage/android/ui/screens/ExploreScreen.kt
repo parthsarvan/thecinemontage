@@ -1,0 +1,522 @@
+package com.thecinemontage.android.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.thecinemontage.android.data.ApiClient
+import com.thecinemontage.android.data.AppState
+import com.thecinemontage.android.models.*
+import com.thecinemontage.android.ui.components.PosterCard
+import com.thecinemontage.android.ui.theme.CinemaTheme
+import com.thecinemontage.android.ui.theme.cinemaGlassPill
+import kotlinx.coroutines.launch
+
+private enum class ExploreReleaseStatus { RELEASED, UPCOMING, ALL }
+private enum class ExploreSortOption(val label: String) {
+    NEWEST("Newest Release"),
+    FOUNDERS_CUT("Highest Founder's Cut"),
+    ROOM("Highest The Room"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExploreScreen(
+    appState: AppState,
+    onSelectTitle: (PublicTitleDTO) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var allTitles by remember { mutableStateOf<List<PublicTitleDTO>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    var searchText by remember { mutableStateOf("") }
+    var releaseStatus by remember { mutableStateOf(ExploreReleaseStatus.RELEASED) }
+    var selectedType by remember { mutableStateOf<MediaType?>(null) }
+    var selectedTier by remember { mutableStateOf<VerdictTier?>(null) }
+    var selectedGenre by remember { mutableStateOf("ALL") }
+    var selectedLanguage by remember { mutableStateOf("ALL") }
+    var selectedYear by remember { mutableStateOf("ALL") }
+    var sortOption by remember { mutableStateOf(ExploreSortOption.NEWEST) }
+
+    suspend fun loadTitles(fromRefresh: Boolean = false) {
+        if (fromRefresh) isRefreshing = true else isLoading = true
+        runCatching { ApiClient.fetchAllTitles(includeUpcoming = true) }
+            .onSuccess { allTitles = it }
+        isLoading = false
+        isRefreshing = false
+    }
+
+    LaunchedEffect(Unit) {
+        if (allTitles.isEmpty()) loadTitles()
+    }
+
+    // 0ms instant Room score sync
+    LaunchedEffect(appState.lastUpdatedTimestamp) {
+        val updated = appState.lastUpdatedTitle ?: return@LaunchedEffect
+        if (allTitles.any { it.id == updated.id }) {
+            allTitles = allTitles.map { if (it.id == updated.id) updated else it }
+        }
+    }
+
+    val availableGenres = remember(allTitles) { allTitles.flatMap { it.genres }.distinct().sorted() }
+    val availableLanguages = remember(allTitles) { allTitles.map { it.language }.distinct().sorted() }
+    val availableYears = remember(allTitles) { allTitles.map { it.releaseYear }.distinct().sortedDescending() }
+    val upcomingCount = remember(allTitles) { allTitles.count { it.isUpcomingRelease } }
+
+    val hasActiveFilters = releaseStatus != ExploreReleaseStatus.RELEASED ||
+        selectedType != null ||
+        selectedTier != null ||
+        selectedGenre != "ALL" ||
+        selectedLanguage != "ALL" ||
+        selectedYear != "ALL" ||
+        searchText.isNotBlank()
+
+    fun resetFilters() {
+        searchText = ""
+        releaseStatus = ExploreReleaseStatus.RELEASED
+        selectedType = null
+        selectedTier = null
+        selectedGenre = "ALL"
+        selectedLanguage = "ALL"
+        selectedYear = "ALL"
+    }
+
+    val filteredTitles = remember(
+        allTitles, searchText, releaseStatus, selectedType,
+        selectedTier, selectedGenre, selectedLanguage, selectedYear, sortOption
+    ) {
+        val q = searchText.trim().lowercase()
+        val list = allTitles.filter { item ->
+            if (releaseStatus == ExploreReleaseStatus.RELEASED && item.isUpcomingRelease) return@filter false
+            if (releaseStatus == ExploreReleaseStatus.UPCOMING && !item.isUpcomingRelease) return@filter false
+            if (selectedType != null && item.type != selectedType) return@filter false
+            if (releaseStatus != ExploreReleaseStatus.UPCOMING && selectedTier != null) {
+                if (item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier) return@filter false
+            }
+            if (selectedGenre != "ALL" && item.genres.none { it.equals(selectedGenre, ignoreCase = true) }) {
+                return@filter false
+            }
+            if (selectedLanguage != "ALL" && !item.language.equals(selectedLanguage, ignoreCase = true)) {
+                return@filter false
+            }
+            if (selectedYear != "ALL" && item.releaseYear.toString() != selectedYear) {
+                return@filter false
+            }
+            if (q.isNotEmpty()) {
+                val matches = item.title.lowercase().contains(q) ||
+                    item.language.lowercase().contains(q) ||
+                    item.releaseYear.toString().contains(q) ||
+                    item.genres.any { it.lowercase().contains(q) } ||
+                    item.castMembers.any { it.lowercase().contains(q) }
+                if (!matches) return@filter false
+            }
+            true
+        }
+
+        if (releaseStatus == ExploreReleaseStatus.UPCOMING) {
+            list.sortedWith(compareBy<PublicTitleDTO> { it.releaseTimestamp }.thenByDescending { it.waitingCount })
+        } else {
+            when (sortOption) {
+                ExploreSortOption.NEWEST -> list.sortedWith(
+                    compareByDescending<PublicTitleDTO> { it.releaseTimestamp }.thenByDescending { it.foundersCutScore }
+                )
+                ExploreSortOption.FOUNDERS_CUT -> list.sortedWith(
+                    compareByDescending<PublicTitleDTO> { it.foundersCutScore }.thenByDescending { it.releaseTimestamp }
+                )
+                ExploreSortOption.ROOM -> list.sortedWith(
+                    compareByDescending<PublicTitleDTO> { it.roomScore ?: -1.0 }.thenByDescending { it.foundersCutScore }
+                )
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CinemaTheme.Background)
+            .statusBarsPadding()
+    ) {
+        // Header + Bell
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Explore",
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black
+            )
+            if (appState.user != null) {
+                NotificationBellButton(appState = appState)
+            }
+        }
+
+        // Search Bar
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { searchText = it },
+            placeholder = {
+                Text(
+                    "Title, actor, genre, language…",
+                    color = Color.White.copy(alpha = 0.45f),
+                    fontSize = 14.sp
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.55f)
+                )
+            },
+            trailingIcon = {
+                if (searchText.isNotEmpty()) {
+                    IconButton(onClick = { searchText = "" }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear search",
+                            tint = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = CinemaTheme.Surface,
+                unfocusedContainerColor = CinemaTheme.Surface,
+                focusedBorderColor = CinemaTheme.Gold,
+                unfocusedBorderColor = CinemaTheme.SubtleBorder,
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = CinemaTheme.Gold,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        if (isLoading && allTitles.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = CinemaTheme.Gold)
+            }
+        } else {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = { scope.launch { loadTitles(fromRefresh = true) } },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 30.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // Filter Controls Header
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Row 1: Release Status + MediaType + 5-Tier Verdicts
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterPill(
+                                    label = "Reviewed",
+                                    active = releaseStatus == ExploreReleaseStatus.RELEASED,
+                                    accent = CinemaTheme.Indigo,
+                                    activeTextColor = Color.White,
+                                ) { releaseStatus = ExploreReleaseStatus.RELEASED }
+
+                                FilterPill(
+                                    label = if (upcomingCount > 0) "Coming Soon ($upcomingCount)" else "Coming Soon",
+                                    active = releaseStatus == ExploreReleaseStatus.UPCOMING,
+                                    accent = CinemaTheme.Gold,
+                                    activeTextColor = Color.Black,
+                                ) {
+                                    releaseStatus = ExploreReleaseStatus.UPCOMING
+                                    selectedTier = null
+                                }
+
+                                FilterPill(
+                                    label = "All Status",
+                                    active = releaseStatus == ExploreReleaseStatus.ALL,
+                                    accent = CinemaTheme.Indigo,
+                                    activeTextColor = Color.White,
+                                ) { releaseStatus = ExploreReleaseStatus.ALL }
+
+                                Box(
+                                    Modifier
+                                        .width(1.dp)
+                                        .height(18.dp)
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                )
+
+                                FilterPill("All", selectedType == null, CinemaTheme.Gold, Color.Black) { selectedType = null }
+                                FilterPill("Movies", selectedType == MediaType.MOVIE, CinemaTheme.Gold, Color.Black) { selectedType = MediaType.MOVIE }
+                                FilterPill("TV Series", selectedType == MediaType.TV_SERIES, CinemaTheme.Gold, Color.Black) { selectedType = MediaType.TV_SERIES }
+
+                                if (releaseStatus != ExploreReleaseStatus.UPCOMING) {
+                                    Box(
+                                        Modifier
+                                            .width(1.dp)
+                                            .height(18.dp)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                    )
+                                    VerdictTier.entries.forEach { tier ->
+                                        FilterPill(
+                                            label = tier.filterLabel,
+                                            active = selectedTier == tier,
+                                            accent = tier.scoreBadgeFill,
+                                            activeTextColor = tier.scoreBadgeText,
+                                        ) {
+                                            selectedTier = if (selectedTier == tier) null else tier
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Row 2: Genre, Language, Year, Sort Dropdowns
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DropdownFilterChip(
+                                    label = if (selectedGenre == "ALL") "Genre" else selectedGenre,
+                                    icon = Icons.Filled.TheaterComedy,
+                                    active = selectedGenre != "ALL",
+                                    options = listOf("ALL" to "All Genres") + availableGenres.map { it to it },
+                                    onSelect = { selectedGenre = it }
+                                )
+                                DropdownFilterChip(
+                                    label = if (selectedLanguage == "ALL") "Language" else selectedLanguage,
+                                    icon = Icons.Filled.Public,
+                                    active = selectedLanguage != "ALL",
+                                    options = listOf("ALL" to "All Languages") + availableLanguages.map { it to it },
+                                    onSelect = { selectedLanguage = it }
+                                )
+                                DropdownFilterChip(
+                                    label = if (selectedYear == "ALL") "Year" else selectedYear,
+                                    icon = Icons.Filled.CalendarToday,
+                                    active = selectedYear != "ALL",
+                                    options = listOf("ALL" to "All Years") + availableYears.map { it.toString() to it.toString() },
+                                    onSelect = { selectedYear = it }
+                                )
+                                DropdownFilterChip(
+                                    label = sortOption.label,
+                                    icon = Icons.Filled.SwapVert,
+                                    active = true,
+                                    options = ExploreSortOption.entries.map { it.name to it.label },
+                                    onSelect = { name -> sortOption = ExploreSortOption.valueOf(name) }
+                                )
+                            }
+
+                            // Match Count + Reset
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Showing ${filteredTitles.size} of ${allTitles.size} titles",
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (hasActiveFilters) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { resetFilters() }
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = null,
+                                            tint = CinemaTheme.Gold,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Reset",
+                                            color = CinemaTheme.Gold,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredTitles.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 56.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MovieFilter,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.3f),
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Text(
+                                    text = "No matching titles",
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Try clearing a filter or broadening your search.",
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    fontSize = 12.5.sp
+                                )
+                                Button(
+                                    onClick = { resetFilters() },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CinemaTheme.Gold,
+                                        contentColor = Color.Black
+                                    ),
+                                    shape = CircleShape
+                                ) {
+                                    Text("Reset All Filters", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    } else {
+                        items(filteredTitles, key = { it.id }) { item ->
+                            PosterCard(
+                                title = item,
+                                appState = appState,
+                                onSelect = onSelectTitle
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    active: Boolean,
+    accent: Color,
+    activeTextColor: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        color = if (active) activeTextColor else Color.White.copy(alpha = 0.85f),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .then(
+                if (active) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(accent, CircleShape)
+                } else {
+                    Modifier.cinemaGlassPill()
+                }
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 13.dp, vertical = 7.5.dp)
+    )
+}
+
+@Composable
+private fun DropdownFilterChip(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .cinemaGlassPill(borderTint = if (active) CinemaTheme.Gold else null)
+                .clickable { expanded = true }
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                color = if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = CinemaTheme.Elevated
+        ) {
+            options.forEach { (value, display) ->
+                DropdownMenuItem(
+                    text = { Text(display, color = Color.White, fontSize = 13.sp) },
+                    onClick = {
+                        expanded = false
+                        onSelect(value)
+                    }
+                )
+            }
+        }
+    }
+}
