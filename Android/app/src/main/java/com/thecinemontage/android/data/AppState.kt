@@ -31,6 +31,8 @@ class AppState {
 
     // Deep links (App Links & Notification Alerts)
     var pendingDeepLinkSlug by mutableStateOf<String?>(null)
+    // Contextual Android 13+ notification permission trigger (fires when tapping Notify Me)
+    var notificationPermissionRequestTick by mutableLongStateOf(0L)
 
     suspend fun bootstrap() {
         isAuthLoading = true
@@ -43,6 +45,7 @@ class AppState {
             if (me != null) {
                 user = me
                 refreshUserLibrary()
+                PushNotificationHelper.syncTokenIfSignedIn()
             } else {
                 TokenStore.deleteToken()
                 clearUserLibrary()
@@ -72,6 +75,7 @@ class AppState {
         user = res.user
         showAuthSheet = false
         refreshUserLibrary()
+        PushNotificationHelper.syncTokenIfSignedIn()
     }
 
     suspend fun register(name: String, email: String, password: String) {
@@ -80,9 +84,11 @@ class AppState {
         user = res.user
         showAuthSheet = false
         refreshUserLibrary()
+        PushNotificationHelper.syncTokenIfSignedIn()
     }
 
     fun signOut() {
+        PushNotificationHelper.unregisterOnSignOut()
         TokenStore.deleteToken()
         clearUserLibrary()
     }
@@ -171,6 +177,10 @@ class AppState {
 
         val wasNotifying = notifyingIds.contains(title.id)
         notifyingIds = if (wasNotifying) notifyingIds - title.id else notifyingIds + title.id
+        if (!wasNotifying) {
+            notificationPermissionRequestTick = System.currentTimeMillis()
+            PushNotificationHelper.syncTokenIfSignedIn()
+        }
 
         return runCatching { ApiClient.toggleNotify(title.id) }.fold(
             onSuccess = { res ->

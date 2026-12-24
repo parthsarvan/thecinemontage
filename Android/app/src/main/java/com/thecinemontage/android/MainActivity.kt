@@ -1,14 +1,21 @@
 package com.thecinemontage.android
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.thecinemontage.android.data.PushNotificationHelper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -35,6 +42,13 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val appState = AppState()
     private var incomingDeepLinkUri by mutableStateOf<Uri?>(null)
+    private var incomingPushSlug by mutableStateOf<String?>(null)
+
+    private fun extractPushSlug(intent: Intent?): String? {
+        val extras = intent?.extras ?: return null
+        return extras.getString(PushNotificationHelper.EXTRA_SLUG)?.takeIf { it.isNotBlank() }
+            ?: extras.getString("slug")?.takeIf { it.isNotBlank() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,13 +58,16 @@ class MainActivity : ComponentActivity() {
         )
 
         incomingDeepLinkUri = intent?.data
+        incomingPushSlug = extractPushSlug(intent)
 
         setContent {
             TheCineMontageTheme {
                 RootCineMontageApp(
                     appState = appState,
                     incomingUri = incomingDeepLinkUri,
-                    onConsumedUri = { incomingDeepLinkUri = null }
+                    onConsumedUri = { incomingDeepLinkUri = null },
+                    incomingPushSlug = incomingPushSlug,
+                    onConsumedPushSlug = { incomingPushSlug = null }
                 )
             }
         }
@@ -61,6 +78,9 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         intent.data?.let { uri ->
             incomingDeepLinkUri = uri
+        }
+        extractPushSlug(intent)?.let { slug ->
+            incomingPushSlug = slug
         }
     }
 }
@@ -84,10 +104,35 @@ private fun RootCineMontageApp(
     appState: AppState,
     incomingUri: Uri?,
     onConsumedUri: () -> Unit,
+    incomingPushSlug: String?,
+    onConsumedPushSlug: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
     val backStack = remember { mutableStateListOf<OverlayRoute>() }
+
+    // Contextual Android 13+ notification permission launcher (fires when user taps Notify Me)
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            PushNotificationHelper.syncTokenIfSignedIn()
+        }
+    }
+
+    LaunchedEffect(appState.notificationPermissionRequestTick) {
+        if (appState.notificationPermissionRequestTick == 0L) return@LaunchedEffect
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val status = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+            if (status != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     fun pushRoute(route: OverlayRoute) {
         backStack.add(route)
@@ -111,6 +156,15 @@ private fun RootCineMontageApp(
     // Bootstrap Auth + Watchlist + Alerts on startup
     LaunchedEffect(Unit) {
         appState.bootstrap()
+    }
+
+    // Handle tapped FCM Push Notification (cold launch OR warm launch)
+    LaunchedEffect(incomingPushSlug) {
+        val slug = incomingPushSlug ?: return@LaunchedEffect
+        onConsumedPushSlug()
+        appState.showNotificationsSheet = false
+        openBySlug(slug)
+        appState.refreshNotifications()
     }
 
     // Handle Android App Links (https://thecinemontage.com/title/...)

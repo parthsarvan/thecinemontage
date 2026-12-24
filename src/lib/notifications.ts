@@ -9,6 +9,157 @@ interface ApnsConfig {
   privateKeyPem: string;
 }
 
+interface FcmConfig {
+  projectId: string;
+  clientEmail: string;
+  privateKeyPem: string;
+}
+
+let cachedFcmAccessToken: { token: string; expiresAtMs: number } | null = null;
+
+function getFcmConfig(): FcmConfig | null {
+  const projectId = process.env.FCM_PROJECT_ID?.trim();
+  const clientEmail = process.env.FCM_CLIENT_EMAIL?.trim();
+  const rawKey = process.env.FCM_PRIVATE_KEY?.trim();
+
+  if (!projectId || !clientEmail || !rawKey) return null;
+
+  const privateKeyPem = rawKey.replace(/\\n/g, "\n");
+  return { projectId, clientEmail, privateKeyPem };
+}
+
+async function getFcmAccessToken(cfg: FcmConfig): Promise<string | null> {
+  if (
+    cachedFcmAccessToken &&
+    cachedFcmAccessToken.expiresAtMs > Date.now() + 60_000
+  ) {
+    return cachedFcmAccessToken.token;
+  }
+
+  try {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(
+      JSON.stringify({ alg: "RS256", typ: "JWT" })
+    ).toString("base64url");
+    const claims = Buffer.from(
+      JSON.stringify({
+        iss: cfg.clientEmail,
+        scope: "https://www.googleapis.com/auth/firebase.messaging",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: nowSec,
+        exp: nowSec + 3600,
+      })
+    ).toString("base64url");
+
+    const signer = crypto.createSign("RSA-SHA256");
+    signer.update(`${header}.${claims}`);
+    signer.end();
+    const signature = signer.sign(cfg.privateKeyPem).toString("base64url");
+    const assertion = `${header}.${claims}.${signature}`;
+
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    });
+
+    if (!res.ok) {
+      console.error("FCM OAuth token exchange failed:", res.status);
+      return null;
+    }
+
+    const data = (await res.json()) as {
+      access_token?: string;
+      expires_in?: number;
+    };
+    if (!data.access_token) return null;
+
+    cachedFcmAccessToken = {
+      token: data.access_token,
+      expiresAtMs: Date.now() + ((data.expires_in ?? 3600) - 300) * 1000,
+    };
+    return data.access_token;
+  } catch (err) {
+    console.error("FCM OAuth signing error:", err);
+    return null;
+  }
+}
+
+async function sendFcmBatch(params: {
+  tokens: Array<{ id: string; token: string }>;
+  title: string;
+  body: string;
+  slug: string;
+}): Promise<number> {
+  const cfg = getFcmConfig();
+  if (!cfg || params.tokens.length === 0) return 0;
+
+  const accessToken = await getFcmAccessToken(cfg);
+  if (!accessToken) return 0;
+
+  const endpoint = `https://fcm.googleapis.com/v1/projects/${cfg.projectId}/messages:send`;
+  let sentCount = 0;
+  const staleTokenIds: string[] = [];
+
+  await Promise.all(
+    params.tokens.map(async (device) => {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message: {
+              token: device.token,
+              notification: {
+                title: params.title,
+                body: params.body,
+              },
+              data: {
+                slug: params.slug,
+                title: params.title,
+                body: params.body,
+              },
+              android: {
+                priority: "HIGH",
+                notification: {
+                  channel_id: "review_alerts",
+                  color: "#F5C518",
+                  sound: "default",
+                },
+              },
+            },
+          }),
+        });
+
+        if (res.ok) {
+          sentCount += 1;
+        } else if (res.status === 404 || res.status === 400) {
+          const text = await res.text().catch(() => "");
+          if (text.includes("UNREGISTERED") || text.includes("INVALID_ARGUMENT")) {
+            staleTokenIds.push(device.id);
+          }
+        }
+      } catch {
+        // continue batch on transient error
+      }
+    })
+  );
+
+  if (staleTokenIds.length > 0) {
+    await prisma.deviceToken
+      .deleteMany({ where: { id: { in: staleTokenIds } } })
+      .catch(() => {});
+  }
+
+  return sentCount;
+}
+
 function getApnsConfig(): ApnsConfig | null {
   const keyId = process.env.APNS_KEY_ID?.trim();
   const teamId = process.env.APNS_TEAM_ID?.trim();
@@ -207,18 +358,32 @@ export async function dispatchReviewLiveNotifications(
     }),
   ]);
 
-  // Native iOS APNs push (runs silently if APNs keys are configured)
-  const devices = await prisma.deviceToken.findMany({
-    where: { userId: { in: userIds }, platform: "IOS" },
-    select: { id: true, token: true, sandbox: true },
-  });
+  // Native iOS APNs + Android FCM push (each runs silently if its credentials are configured)
+  const [iosDevices, androidDevices] = await Promise.all([
+    prisma.deviceToken.findMany({
+      where: { userId: { in: userIds }, platform: "IOS" },
+      select: { id: true, token: true, sandbox: true },
+    }),
+    prisma.deviceToken.findMany({
+      where: { userId: { in: userIds }, platform: "ANDROID" },
+      select: { id: true, token: true },
+    }),
+  ]);
 
-  const pushSent = await sendApnsBatch({
-    tokens: devices,
-    title: heading,
-    body: message,
-    slug: title.slug,
-  });
+  const [apnsSent, fcmSent] = await Promise.all([
+    sendApnsBatch({
+      tokens: iosDevices,
+      title: heading,
+      body: message,
+      slug: title.slug,
+    }),
+    sendFcmBatch({
+      tokens: androidDevices,
+      title: heading,
+      body: message,
+      slug: title.slug,
+    }),
+  ]);
 
-  return { notifiedUsers: userIds.length, pushSent };
+  return { notifiedUsers: userIds.length, pushSent: apnsSent + fcmSent };
 }

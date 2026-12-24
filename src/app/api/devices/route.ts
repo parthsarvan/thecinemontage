@@ -11,10 +11,11 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const token = String(body.token ?? "").trim();
-    const platform = String(body.platform ?? "IOS").toUpperCase();
+    const rawPlatform = String(body.platform ?? "IOS").toUpperCase();
+    const platform = rawPlatform === "ANDROID" ? "ANDROID" : "IOS";
     const sandbox = Boolean(body.sandbox);
 
-    if (!token || token.length < 32 || token.length > 256) {
+    if (!token || token.length < 32 || token.length > 512) {
       return NextResponse.json(
         { error: "Valid push device token is required." },
         { status: 400 }

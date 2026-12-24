@@ -3,6 +3,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".CineMontageApplication"
@@ -45,5 +46,21 @@
                 <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/founder" />
             </intent-filter>
         </activity>
+
+        <!-- Native Firebase Cloud Messaging Service (Review Alerts) -->
+        <service
+            android:name=".data.CineMontageMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="review_alerts" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/cinema_gold" />
     </application>
 </manifest>

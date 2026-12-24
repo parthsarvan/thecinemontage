@@ -10,12 +10,14 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.thecinemontage.android.data.ApiClient
+import com.thecinemontage.android.data.PushNotificationHelper
 import com.thecinemontage.android.data.TokenStore
 
 class CineMontageApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         TokenStore.init(this)
+        PushNotificationHelper.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

@@ -174,6 +174,29 @@ object ApiClient {
         requiresAuth = true
     ).unreadCount
 
+    // MARK: - Native Android FCM Push Device Registration
+    suspend fun registerPushDeviceToken(token: String) {
+        send<BasicOkResponse>(
+            path = "/api/devices",
+            method = "POST",
+            bodyFields = mapOf(
+                "token" to JsonPrimitive(token),
+                "platform" to JsonPrimitive("ANDROID"),
+                "sandbox" to JsonPrimitive(false)
+            ),
+            requiresAuth = true
+        )
+    }
+
+    suspend fun unregisterPushDeviceToken(token: String) {
+        send<BasicOkResponse>(
+            path = "/api/devices",
+            method = "DELETE",
+            bodyFields = mapOf("token" to JsonPrimitive(token)),
+            requiresAuth = true
+        )
+    }
+
     // MARK: - Account & Permanent Deletion
     suspend fun fetchAccount(): AccountDetailsDTO =
         send<AccountResponse>("/api/account", requiresAuth = true).account
