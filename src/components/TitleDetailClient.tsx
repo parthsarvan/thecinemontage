@@ -1152,7 +1152,7 @@ export function TitleDetailClient({
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     maxLength={1500}
-                    placeholder="What stood out? Worth IMAX, big TV, or skip? (Tip: lines like 'Story: 4/5' turn into rating chips!)"
+                    placeholder="What stood out? Worth IMAX, big TV, or skip?"
                     className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-y"
                   />
                 </div>

@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { formatScore, getVerdict, type MediaType, type VerdictInfo } from "@/lib/scoring";
 import {
-  parseRoomComment,
   tierStripeClass,
   formatRelativeDate,
 } from "./RoomReviewCard";
@@ -223,9 +222,7 @@ export function MemberProfileClient({
         </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((rev) => {
-            const parsed = rev.comment ? parseRoomComment(rev.comment) : null;
-            return (
+          {filtered.map((rev) => (
               <article
                 key={rev.id}
                 className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#121623] to-[#0d1019] pl-1 transition hover:border-white/20"
@@ -302,48 +299,15 @@ export function MemberProfileClient({
                     </div>
                   </div>
 
-                  {/* Category Chips */}
-                  {parsed && parsed.categories.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {parsed.categories.map((cat, idx) => {
-                        const normalized5 = (cat.score / cat.max) * 5;
-                        const catVerdict = getVerdict(
-                          normalized5,
-                          rev.title.type
-                        );
-                        return (
-                          <div
-                            key={`${cat.label}-${idx}`}
-                            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#080a10] px-3 py-1.5"
-                          >
-                            <span className="text-xs font-semibold text-zinc-300">
-                              {cat.label}
-                            </span>
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${catVerdict.scoreBgClass}`}
-                            >
-                              {cat.score}/{cat.max}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Written Prose */}
-                  {parsed && parsed.proseParagraphs.length > 0 && (
-                    <div className="space-y-2 text-sm text-zinc-200 leading-relaxed">
-                      {parsed.proseParagraphs.map((para, idx) => (
-                        <p key={idx} className="whitespace-pre-line">
-                          {para}
-                        </p>
-                      ))}
-                    </div>
+                  {/* Exact user comment preserving line breaks & spacing */}
+                  {rev.comment && rev.comment.trim() && (
+                    <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words">
+                      {rev.comment.trim()}
+                    </p>
                   )}
                 </div>
               </article>
-            );
-          })}
+            ))}
         </div>
       )}
     </div>

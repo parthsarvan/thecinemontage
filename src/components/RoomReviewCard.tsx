@@ -11,54 +11,6 @@ import {
   type VerdictTier,
 } from "@/lib/scoring";
 
-export interface CategoryRating {
-  label: string;
-  score: number;
-  max: number;
-}
-
-export interface ParsedRoomComment {
-  categories: CategoryRating[];
-  proseParagraphs: string[];
-}
-
-export function parseRoomComment(raw: string): ParsedRoomComment {
-  const categories: CategoryRating[] = [];
-  const proseLines: string[] = [];
-
-  for (const line of raw.replace(/\r\n/g, "\n").split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      proseLines.push("");
-      continue;
-    }
-    const match = trimmed.match(
-      /^([A-Za-z][A-Za-z0-9 &/'-]{1,24})\s*[:\-–]\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/
-    );
-    if (match) {
-      const score = Number(match[2]);
-      const max = Number(match[3]);
-      if (!Number.isNaN(score) && !Number.isNaN(max) && max > 0 && score <= max) {
-        categories.push({
-          label: match[1].trim(),
-          score,
-          max,
-        });
-        continue;
-      }
-    }
-    proseLines.push(trimmed);
-  }
-
-  const proseParagraphs = proseLines
-    .join("\n")
-    .split(/\n\s*\n+/)
-    .map((p) => p.replace(/\n+/g, "\n").trim())
-    .filter(Boolean);
-
-  return { categories, proseParagraphs };
-}
-
 export function tierStripeClass(tier: VerdictTier): string {
   switch (tier) {
     case "premium":
@@ -111,11 +63,10 @@ export function RoomReviewCard({
   onExpandReview,
 }: RoomReviewCardProps) {
   const verdict = getVerdict(review.score, mediaType);
-  const parsed = review.comment ? parseRoomComment(review.comment) : null;
-  const fullProse = parsed ? parsed.proseParagraphs.join(" ") : "";
+  const commentText = review.comment?.trim() ?? "";
+  const lineCount = commentText ? commentText.split("\n").length : 0;
   const isTruncated =
-    carouselMode &&
-    (fullProse.length > 180 || (parsed?.categories.length ?? 0) > 6);
+    carouselMode && (commentText.length > 200 || lineCount > 5);
 
   return (
     <article
@@ -134,7 +85,11 @@ export function RoomReviewCard({
         />
       )}
 
-      <div className={`flex-1 flex flex-col justify-between p-5 gap-3.5 ${carouselMode ? "" : "pl-6"}`}>
+      <div
+        className={`flex-1 flex flex-col justify-between p-5 gap-3.5 ${
+          carouselMode ? "" : "pl-6"
+        }`}
+      >
         <div className="space-y-3">
           {/* Reviewer header (clickable -> public member profile!) */}
           <div className="flex items-start justify-between gap-2.5">
@@ -186,65 +141,29 @@ export function RoomReviewCard({
             </div>
           </div>
 
-          {/* Verdict Tag */}
+          {/* Clean Verdict Tag (no duplicated prefix) */}
           <div className="inline-flex items-center gap-1.5 rounded-full border border-white/8 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold max-w-full">
             <span
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${tierStripeClass(verdict.tier)}`}
             />
             <span className={`${verdict.accentText} truncate`}>
-              {verdict.shortTag} · {verdict.message}
+              {verdict.message}
             </span>
           </div>
 
-          {/* Smart mini category chips */}
-          {parsed && parsed.categories.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {(carouselMode
-                ? parsed.categories.slice(0, 6)
-                : parsed.categories
-              ).map((cat, idx) => {
-                const normalized5 = (cat.score / cat.max) * 5;
-                const catVerdict = getVerdict(normalized5, mediaType);
-                return (
-                  <div
-                    key={`${cat.label}-${idx}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#080a10] px-2.5 py-1"
-                  >
-                    <span className="text-[11px] font-semibold text-zinc-300">
-                      {cat.label}
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-black tabular-nums ${catVerdict.scoreBgClass}`}
-                    >
-                      {cat.score}/{cat.max}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Review Prose */}
-          {parsed && parsed.proseParagraphs.length > 0 && (
-            <div
-              className={`text-sm text-zinc-200 leading-relaxed ${
-                carouselMode ? "line-clamp-4" : "space-y-2.5"
+          {/* Exact user comment preserving line breaks & spacing */}
+          {commentText && (
+            <p
+              className={`text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words ${
+                carouselMode ? "line-clamp-5" : ""
               }`}
             >
-              {carouselMode ? (
-                <p>{fullProse}</p>
-              ) : (
-                parsed.proseParagraphs.map((para, idx) => (
-                  <p key={idx} className="whitespace-pre-line">
-                    {para}
-                  </p>
-                ))
-              )}
-            </div>
+              {commentText}
+            </p>
           )}
         </div>
 
-        {/* Bottom subtle footer: Read more + View Profile link */}
+        {/* Bottom subtle footer: See more + View Profile link */}
         <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/8 text-[11px]">
           {isTruncated && onExpandReview ? (
             <button
