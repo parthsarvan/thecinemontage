@@ -31,6 +31,7 @@ import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.PosterCard
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.launch
 
 private enum class ExploreReleaseStatus { RELEASED, UPCOMING, ALL }
@@ -47,6 +48,8 @@ fun ExploreScreen(
     onSelectTitle: (PublicTitleDTO) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isWide = rememberIsExpandedScreen()
+    val hPad = if (isWide) 24.dp else 16.dp
     var allTitles by remember { mutableStateOf<List<PublicTitleDTO>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -235,9 +238,9 @@ fun ExploreScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 156.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 30.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    columns = GridCells.Adaptive(minSize = if (isWide) 178.dp else 156.dp),
+                    contentPadding = PaddingValues(start = hPad, end = hPad, top = 4.dp, bottom = 30.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isWide) 14.dp else 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {

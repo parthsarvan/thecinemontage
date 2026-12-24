@@ -36,6 +36,7 @@ import com.thecinemontage.android.models.VerdictTier
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.cinemaCard
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,7 @@ fun HeroSpotlight(
 ) {
     if (titles.isEmpty()) return
 
+    val isWide = rememberIsExpandedScreen()
     val pagerState = rememberPagerState(pageCount = { titles.size })
     val scope = rememberCoroutineScope()
 
@@ -64,7 +66,7 @@ fun HeroSpotlight(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(485.dp)
+            .height(if (isWide) 530.dp else 485.dp)
     ) {
         HorizontalPager(
             state = pagerState,
@@ -114,6 +116,7 @@ private fun HeroSlide(
     onSelect: (PublicTitleDTO) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isWide = rememberIsExpandedScreen()
     val inWatchlist = appState.watchlistIds.contains(item.id)
     val fcTier = item.foundersCutVerdict.tier
 
@@ -160,8 +163,8 @@ private fun HeroSlide(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = if (isWide) 28.dp else 18.dp, end = if (isWide) 28.dp else 18.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -203,8 +206,8 @@ private fun HeroSlide(
             Text(
                 text = item.title,
                 color = Color.White,
-                fontSize = 28.sp,
-                lineHeight = 32.sp,
+                fontSize = if (isWide) 36.sp else 28.sp,
+                lineHeight = if (isWide) 40.sp else 32.sp,
                 fontWeight = FontWeight.Black,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -215,67 +218,137 @@ private fun HeroSlide(
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 13.5.sp,
                 lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = if (isWide) 3 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (isWide) Modifier.widthIn(max = 580.dp) else Modifier.fillMaxWidth()
             )
 
-            // Founder's Cut Score Card (5-Tier Color Scale)
+            // Dual Score Cards side-by-side on Foldables/Tablets, Founder's Cut card on Phones
             Row(
-                modifier = Modifier
-                    .cinemaCard(cornerRadius = 15.dp, accentBorder = CinemaTheme.Gold)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val boxShape = RoundedCornerShape(10.dp)
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(boxShape)
-                        .background(fcTier.scoreBadgeFill, boxShape)
-                        .then(
-                            if (fcTier == VerdictTier.PREMIUM) {
-                                Modifier.border(1.dp, fcTier.badgeBorder, boxShape)
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
+                        .cinemaCard(cornerRadius = 15.dp, accentBorder = CinemaTheme.Gold)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = CineScoring.format(item.foundersCutScore),
-                        color = fcTier.scoreBadgeText,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    val boxShape = RoundedCornerShape(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(boxShape)
+                            .background(fcTier.scoreBadgeFill, boxShape)
+                            .then(
+                                if (fcTier == VerdictTier.PREMIUM) {
+                                    Modifier.border(1.dp, fcTier.badgeBorder, boxShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.WorkspacePremium,
-                            contentDescription = null,
-                            tint = CinemaTheme.Gold,
-                            modifier = Modifier.size(12.dp)
-                        )
                         Text(
-                            text = "THE FOUNDER'S CUT",
-                            color = CinemaTheme.Gold,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            text = CineScoring.format(item.foundersCutScore),
+                            color = fcTier.scoreBadgeText,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Black
                         )
                     }
-                    Text(
-                        text = item.foundersCutVerdict.message,
-                        color = fcTier.accentColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.WorkspacePremium,
+                                contentDescription = null,
+                                tint = CinemaTheme.Gold,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "THE FOUNDER'S CUT",
+                                color = CinemaTheme.Gold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Text(
+                            text = item.foundersCutVerdict.message,
+                            color = fcTier.accentColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (isWide) {
+                    val roomTier = item.roomVerdict?.tier
+                    val roomBoxShape = RoundedCornerShape(10.dp)
+                    Row(
+                        modifier = Modifier
+                            .cinemaCard(cornerRadius = 15.dp, accentBorder = CinemaTheme.Indigo)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(roomBoxShape)
+                                .background(
+                                    roomTier?.scoreBadgeFill ?: CinemaTheme.Indigo.copy(alpha = 0.25f),
+                                    roomBoxShape
+                                )
+                                .border(
+                                    1.dp,
+                                    roomTier?.badgeBorder ?: CinemaTheme.Indigo.copy(alpha = 0.45f),
+                                    roomBoxShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = item.roomScore?.let(CineScoring::format) ?: "—",
+                                color = roomTier?.scoreBadgeText ?: Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Groups,
+                                    contentDescription = null,
+                                    tint = CinemaTheme.Indigo,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "THE ROOM",
+                                    color = CinemaTheme.Indigo,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Text(
+                                text = if (item.roomReviewCount > 0) {
+                                    "${item.roomReviewCount} audience ${if (item.roomReviewCount == 1) "review" else "reviews"}"
+                                } else {
+                                    "Be first to rate"
+                                },
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
             }
 
@@ -331,7 +404,7 @@ private fun HeroSlide(
 
                 val roomScore = item.roomScore
                 val roomVerdict = item.roomVerdict
-                if (roomScore != null && roomVerdict != null) {
+                if (!isWide && roomScore != null && roomVerdict != null) {
                     Row(
                         modifier = Modifier
                             .cinemaGlassPill(borderTint = roomVerdict.tier.badgeBorder)

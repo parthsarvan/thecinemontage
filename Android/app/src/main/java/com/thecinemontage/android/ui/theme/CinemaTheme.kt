@@ -13,8 +13,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+@Composable
+fun rememberIsExpandedScreen(): Boolean {
+    return LocalConfiguration.current.screenWidthDp >= 600
+}
 
 object CinemaTheme {
     val Background = Color(0xFF08090D)

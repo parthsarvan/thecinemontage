@@ -34,6 +34,7 @@ import com.thecinemontage.android.models.CineScoring
 import com.thecinemontage.android.models.PublicTitleDTO
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.cinemaCard
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,15 +130,24 @@ fun AccountScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(CinemaTheme.Background)
-            .statusBarsPadding()
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "Account",
-            color = Color.White,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-        )
+        val isWide = rememberIsExpandedScreen()
+        val columnModifier = if (isWide) {
+            Modifier.widthIn(max = 720.dp).fillMaxSize()
+        } else {
+            Modifier.fillMaxSize()
+        }
+
+        Column(modifier = columnModifier) {
+            Text(
+                text = "Account",
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            )
 
         if (appState.user == null) {
             LazyColumn(
@@ -618,6 +628,7 @@ fun AccountScreen(
                     }
                 }
             }
+        }
         }
     }
 }

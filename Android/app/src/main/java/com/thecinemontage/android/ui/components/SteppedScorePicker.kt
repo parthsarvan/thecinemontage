@@ -24,6 +24,7 @@ import com.thecinemontage.android.models.CineScoring
 import com.thecinemontage.android.models.MediaType
 import com.thecinemontage.android.models.VerdictTier
 import com.thecinemontage.android.ui.theme.CinemaTheme
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -96,8 +97,10 @@ fun SteppedScorePicker(
             )
         )
 
-        // 21 Exact Stepped Scale Pills in 5-column rows (matches iOS)
-        val rows = scale.chunked(5)
+        // 21 Exact Stepped Scale Pills: 7 columns (3 full rows!) on Foldables/Tablets, 5 on Phones
+        val isWide = rememberIsExpandedScreen()
+        val columnCount = if (isWide) 7 else 5
+        val rows = scale.chunked(columnCount)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEach { rowItems ->
                 Row(
@@ -140,7 +143,7 @@ fun SteppedScorePicker(
                         }
                     }
                     // Pad final row cleanly so pills stay aligned
-                    repeat(5 - rowItems.size) {
+                    repeat(columnCount - rowItems.size) {
                         Spacer(Modifier.weight(1f))
                     }
                 }

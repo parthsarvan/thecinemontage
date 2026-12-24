@@ -44,6 +44,7 @@ import com.thecinemontage.android.ui.components.TrailerPlayer
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.cinemaCard
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
@@ -57,6 +58,8 @@ fun TitleDetailScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isWide = rememberIsExpandedScreen()
+    val hPad = if (isWide) 28.dp else 16.dp
 
     var title by remember(initialTitle.slug) { mutableStateOf(initialTitle) }
     var reviews by remember(initialTitle.slug) { mutableStateOf<List<RoomReviewDTO>>(emptyList()) }
@@ -267,20 +270,20 @@ fun TitleDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(start = 16.dp, end = 16.dp, top = 58.dp, bottom = 8.dp),
+                            .padding(start = hPad, end = hPad, top = 58.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(15.dp)
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             AsyncImage(
                                 model = title.posterUrl,
                                 contentDescription = title.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .width(114.dp)
-                                    .height(170.dp)
+                                    .width(if (isWide) 148.dp else 114.dp)
+                                    .height(if (isWide) 222.dp else 170.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(CinemaTheme.Elevated)
                                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
@@ -326,8 +329,8 @@ fun TitleDetailScreen(
                                 Text(
                                     text = title.title,
                                     color = Color.White,
-                                    fontSize = 23.sp,
-                                    lineHeight = 27.sp,
+                                    fontSize = if (isWide) 32.sp else 23.sp,
+                                    lineHeight = if (isWide) 36.sp else 27.sp,
                                     fontWeight = FontWeight.Black
                                 )
 
@@ -649,15 +652,11 @@ fun TitleDetailScreen(
                         )
                     }
                 } else {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // The Founder's Cut Card
+                    // Side-by-side Dual Verdict Cards on Foldables/Tablets, Stacked on Phones
+                    val foundersCutCard: @Composable (Modifier) -> Unit = { cardModifier ->
                         val fcTier = title.foundersCutVerdict.tier
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
+                            modifier = cardModifier
                                 .cinemaCard(cornerRadius = 20.dp, accentBorder = CinemaTheme.Gold)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -726,12 +725,12 @@ fun TitleDetailScreen(
                                     .padding(10.dp)
                             )
                         }
+                    }
 
-                        // The Room Card
+                    val theRoomCard: @Composable (Modifier) -> Unit = { cardModifier ->
                         val roomTier = title.roomVerdict?.tier
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
+                            modifier = cardModifier
                                 .cinemaCard(cornerRadius = 20.dp, accentBorder = CinemaTheme.Indigo)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -807,6 +806,27 @@ fun TitleDetailScreen(
                             )
                         }
                     }
+
+                    if (isWide) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = hPad),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            foundersCutCard(Modifier.weight(1f))
+                            theRoomCard(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(horizontal = hPad),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            foundersCutCard(Modifier.fillMaxWidth())
+                            theRoomCard(Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
 
@@ -848,7 +868,7 @@ fun TitleDetailScreen(
                 }
             }
 
-            // 4. Official Trailer (Directly Above Top Billed Cast)
+            // 4. Official Trailer (Directly Above Top Billed Cast — Capped cleanly on wide screens)
             val trailerKey = title.cleanTrailerKey
             if (trailerKey != null) {
                 item(key = "trailer") {
@@ -856,7 +876,9 @@ fun TitleDetailScreen(
                         trailerKey = trailerKey,
                         title = title.title,
                         backdropUrl = title.backdropUrl,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier
+                            .padding(horizontal = hPad)
+                            .widthIn(max = 760.dp)
                     )
                 }
             }

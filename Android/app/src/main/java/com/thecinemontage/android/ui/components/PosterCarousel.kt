@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.models.PublicTitleDTO
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 
 @Composable
 fun PosterCarousel(
@@ -23,13 +24,16 @@ fun PosterCarousel(
     modifier: Modifier = Modifier,
 ) {
     if (titles.isEmpty()) return
+    val isWide = rememberIsExpandedScreen()
+    val horizontalPad = if (isWide) 24.dp else 16.dp
+    val cardWidth = if (isWide) 184.dp else 162.dp
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = horizontalPad),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -48,15 +52,15 @@ fun PosterCarousel(
         }
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(13.dp)
+            contentPadding = PaddingValues(horizontal = horizontalPad),
+            horizontalArrangement = Arrangement.spacedBy(if (isWide) 15.dp else 13.dp)
         ) {
             items(titles, key = { it.id }) { item ->
                 PosterCard(
                     title = item,
                     appState = appState,
                     onSelect = onSelect,
-                    fixedWidth = 162.dp
+                    fixedWidth = cardWidth
                 )
             }
         }

@@ -29,6 +29,7 @@ import com.thecinemontage.android.ui.components.NotificationsSheet
 import com.thecinemontage.android.ui.screens.*
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.TheCineMontageTheme
+import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -148,12 +149,13 @@ private fun RootCineMontageApp(
     }
 
     val activeOverlay = backStack.lastOrNull()
+    val isWide = rememberIsExpandedScreen()
 
     Scaffold(
         containerColor = CinemaTheme.Background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (activeOverlay == null) {
+            if (activeOverlay == null && !isWide) {
                 NavigationBar(
                     containerColor = CinemaTheme.NavBarSurface,
                     tonalElevation = 0.dp,
@@ -190,54 +192,103 @@ private fun RootCineMontageApp(
             }
         }
     ) { innerPadding ->
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .background(CinemaTheme.Background)
-                .padding(bottom = if (activeOverlay == null) innerPadding.calculateBottomPadding() else 0.dp)
+                .padding(bottom = if (activeOverlay == null && !isWide) innerPadding.calculateBottomPadding() else 0.dp)
         ) {
-            when (activeOverlay) {
-                is OverlayRoute.TitleDetail -> {
-                    TitleDetailScreen(
-                        initialTitle = activeOverlay.title,
-                        appState = appState,
-                        onBack = { popRoute() },
-                        onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
-                    )
+            // Left NavigationRail when unfolded on Galaxy Z Fold / Fold 8 Ultra / Tablets (matches iOS sidebarAdaptable!)
+            if (activeOverlay == null && isWide) {
+                NavigationRail(
+                    containerColor = CinemaTheme.NavBarSurface,
+                    modifier = Modifier.fillMaxHeight()
+                ) {
+                    Spacer(Modifier.height(16.dp))
+                    AppTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = CinemaTheme.Gold,
+                                selectedTextColor = CinemaTheme.Gold,
+                                indicatorColor = CinemaTheme.Gold.copy(alpha = 0.16f),
+                                unselectedIconColor = Color.White.copy(alpha = 0.52f),
+                                unselectedTextColor = Color.White.copy(alpha = 0.52f),
+                            )
+                        )
+                    }
                 }
-                OverlayRoute.Founders -> {
-                    FounderScreen(onBack = { popRoute() })
-                }
-                OverlayRoute.Privacy -> {
-                    PrivacyPolicyScreen(onBack = { popRoute() })
-                }
-                null -> {
-                    when (selectedTab) {
-                        AppTab.HOME -> ShowcaseFeedScreen(
-                            mode = ShowcaseMode.ALL,
+                HorizontalDivider(
+                    modifier = Modifier.fillMaxHeight().width(1.dp),
+                    color = Color.White.copy(alpha = 0.08f)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(CinemaTheme.Background)
+            ) {
+                when (activeOverlay) {
+                    is OverlayRoute.TitleDetail -> {
+                        TitleDetailScreen(
+                            initialTitle = activeOverlay.title,
                             appState = appState,
+                            onBack = { popRoute() },
                             onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
                         )
-                        AppTab.MOVIES -> ShowcaseFeedScreen(
-                            mode = ShowcaseMode.MOVIES,
-                            appState = appState,
-                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
-                        )
-                        AppTab.SERIES -> ShowcaseFeedScreen(
-                            mode = ShowcaseMode.SERIES,
-                            appState = appState,
-                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
-                        )
-                        AppTab.EXPLORE -> ExploreScreen(
-                            appState = appState,
-                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
-                        )
-                        AppTab.ACCOUNT -> AccountScreen(
-                            appState = appState,
-                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
-                            onOpenFounders = { pushRoute(OverlayRoute.Founders) },
-                            onOpenPrivacy = { pushRoute(OverlayRoute.Privacy) }
-                        )
+                    }
+                    OverlayRoute.Founders -> {
+                        FounderScreen(onBack = { popRoute() })
+                    }
+                    OverlayRoute.Privacy -> {
+                        PrivacyPolicyScreen(onBack = { popRoute() })
+                    }
+                    null -> {
+                        when (selectedTab) {
+                            AppTab.HOME -> ShowcaseFeedScreen(
+                                mode = ShowcaseMode.ALL,
+                                appState = appState,
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                            )
+                            AppTab.MOVIES -> ShowcaseFeedScreen(
+                                mode = ShowcaseMode.MOVIES,
+                                appState = appState,
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                            )
+                            AppTab.SERIES -> ShowcaseFeedScreen(
+                                mode = ShowcaseMode.SERIES,
+                                appState = appState,
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                            )
+                            AppTab.EXPLORE -> ExploreScreen(
+                                appState = appState,
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                            )
+                            AppTab.ACCOUNT -> AccountScreen(
+                                appState = appState,
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenFounders = { pushRoute(OverlayRoute.Founders) },
+                                onOpenPrivacy = { pushRoute(OverlayRoute.Privacy) }
+                            )
+                        }
                     }
                 }
             }
