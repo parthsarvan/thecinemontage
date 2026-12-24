@@ -16,12 +16,20 @@ export async function GET(req: NextRequest) {
 
   let expectedState = "";
   let nextPath = "/";
+  let platform: "web" | "ios" = "web";
   try {
     if (rawCookie) {
-      const parsed = JSON.parse(rawCookie) as { state?: string; next?: string };
+      const parsed = JSON.parse(rawCookie) as {
+        state?: string;
+        next?: string;
+        platform?: string;
+      };
       expectedState = parsed.state || "";
       if (parsed.next && parsed.next.startsWith("/") && !parsed.next.startsWith("//")) {
         nextPath = parsed.next;
+      }
+      if (parsed.platform === "ios") {
+        platform = "ios";
       }
     }
   } catch {
@@ -29,9 +37,11 @@ export async function GET(req: NextRequest) {
   }
 
   const fail = (reason: string) => {
-    const res = NextResponse.redirect(
-      `${origin}${nextPath}${nextPath.includes("?") ? "&" : "?"}oauth_error=${encodeURIComponent(reason)}`
-    );
+    const target =
+      platform === "ios"
+        ? `thecinemontage://oauth?error=${encodeURIComponent(reason)}`
+        : `${origin}${nextPath}${nextPath.includes("?") ? "&" : "?"}oauth_error=${encodeURIComponent(reason)}`;
+    const res = NextResponse.redirect(target);
     res.cookies.delete(OAUTH_STATE_COOKIE);
     return res;
   };
@@ -64,14 +74,19 @@ export async function GET(req: NextRequest) {
     }
 
     const identity = await verifyGoogleIdToken(tokens.id_token);
-    await completeOAuthLogin({
+    const { token } = await completeOAuthLogin({
       provider: "google",
       sub: identity.sub,
       email: identity.email,
       name: identity.name,
+      setCookie: platform !== "ios",
     });
 
-    const res = NextResponse.redirect(`${origin}${nextPath}`);
+    const redirectTarget =
+      platform === "ios"
+        ? `thecinemontage://oauth?token=${encodeURIComponent(token)}`
+        : `${origin}${nextPath}`;
+    const res = NextResponse.redirect(redirectTarget);
     res.cookies.delete(OAUTH_STATE_COOKIE);
     return res;
   } catch (err) {

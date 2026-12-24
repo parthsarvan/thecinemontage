@@ -5,9 +5,16 @@ struct RootTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let pushManager = PushNotificationManager.shared
 
+    struct DeepLinkMember: Identifiable {
+        let id: String
+    }
+
     @State private var selectedTab: AppTab = .home
     @State private var deepLinkedTitle: PublicTitleDTO?
+    @State private var deepLinkedMember: DeepLinkMember?
     @State private var showFounderSheet = false
+    @State private var showWhySheet = false
+    @State private var showWrappedSheet = false
     @State private var isOpeningDeepLink = false
     @State private var activeDeepLinkSlug: String?
 
@@ -44,6 +51,54 @@ struct RootTabView: View {
                                     .toolbar {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button("Done") { showFounderSheet = false }
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .preferredColorScheme(.dark)
+                        }
+                }
+                .background {
+                    Color.clear
+                        .sheet(isPresented: $showWhySheet) {
+                            NavigationStack {
+                                WhyCineMontageView()
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button("Done") { showWhySheet = false }
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .preferredColorScheme(.dark)
+                        }
+                }
+                .background {
+                    Color.clear
+                        .sheet(isPresented: $showWrappedSheet) {
+                            NavigationStack {
+                                WrappedView()
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button("Done") { showWrappedSheet = false }
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .preferredColorScheme(.dark)
+                        }
+                }
+                .background {
+                    Color.clear
+                        .sheet(item: $deepLinkedMember) { member in
+                            NavigationStack {
+                                MemberProfileView(memberId: member.id)
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button("Done") { deepLinkedMember = nil }
                                                 .font(.subheadline.weight(.bold))
                                                 .foregroundStyle(.white)
                                         }
@@ -172,6 +227,14 @@ struct RootTabView: View {
             selectedTab = .explore
         case "founder":
             showFounderSheet = true
+        case "why-cinemontage":
+            showWhySheet = true
+        case "wrapped":
+            showWrappedSheet = true
+        case "member":
+            if parts.count >= 2 {
+                deepLinkedMember = DeepLinkMember(id: parts[1])
+            }
         default:
             selectedTab = .home
         }

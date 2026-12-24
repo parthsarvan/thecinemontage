@@ -31,6 +31,7 @@ struct ShowcaseFeedView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var selectedTitle: PublicTitleDTO?
+    @State private var showWrapped = false
 
     var body: some View {
         NavigationStack {
@@ -103,6 +104,12 @@ struct ShowcaseFeedView: View {
                                     onSelect: { selectedTitle = $0 }
                                 )
                             }
+
+                            // Tonight's Pick — 10-Second Platform + Cinema + Mood Finder
+                            TonightsPickView(defaultType: mode.mediaType) { picked in
+                                selectedTitle = picked
+                            }
+                            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
 
                             // Member Watchlist (filtered automatically by mode)
                             let saved = appState.watchlist(for: mode.mediaType)
@@ -214,7 +221,31 @@ struct ShowcaseFeedView: View {
             .navigationDestination(item: $selectedTitle) { title in
                 TitleDetailView(initialTitle: title)
             }
+            .navigationDestination(isPresented: $showWrapped) {
+                WrappedView()
+            }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if appState.user != nil {
+                        Button {
+                            Haptics.light()
+                            showWrapped = true
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "sparkles")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.gold)
+                                Text("Wrapped")
+                                    .font(.caption.weight(.black))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .liquidGlassPill(borderTint: CinemaTheme.indigo, interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NotificationBellToolbarButton()
                 }

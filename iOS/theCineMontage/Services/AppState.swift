@@ -20,6 +20,14 @@ final class AppState {
     var lastUpdatedTitle: PublicTitleDTO? = nil
     var lastUpdatedTimestamp: Date = .distantPast
 
+    // v1.3 Social, Diary & OAuth state
+    var followingIDs: Set<String> = []
+    var blockedIDs: Set<String> = []
+    var blockedUsers: [BlockedUserDTO] = []
+    var diaryByTitleID: [String: DiaryEntrySummaryDTO] = [:]
+    var oauthGoogleEnabled = true
+    var oauthAppleEnabled = true
+
     enum AuthSheetMode {
         case login
         case register
@@ -56,6 +64,10 @@ final class AppState {
         notifyingIDs = []
         notifications = []
         unreadNotificationCount = 0
+        followingIDs = []
+        blockedIDs = []
+        blockedUsers = []
+        diaryByTitleID = [:]
     }
 
     func presentAuth(_ mode: AuthSheetMode = .login) {
@@ -85,6 +97,32 @@ final class AppState {
         await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
     }
 
+    func signInWithApple(identityToken: String, name: String?) async throws {
+        let res = try await APIClient.shared.signInWithAppleNative(
+            identityToken: identityToken,
+            name: name
+        )
+        if let token = res.token {
+            KeychainHelper.saveToken(token)
+        }
+        self.user = res.user
+        self.showAuthSheet = false
+        await refreshUserLibrary()
+        await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
+    }
+
+    func completeOAuthTokenLogin(_ token: String) async throws {
+        KeychainHelper.saveToken(token)
+        guard let me = try await APIClient.shared.fetchMe() else {
+            KeychainHelper.deleteToken()
+            throw APIError.serverError("Could not complete sign-in. Please try again.")
+        }
+        self.user = me
+        self.showAuthSheet = false
+        await refreshUserLibrary()
+        await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
+    }
+
     func signOut() {
         Task {
             await PushNotificationManager.shared.unregisterOnSignOut()
@@ -98,6 +136,138 @@ final class AppState {
             group.addTask { await self.refreshWatchlist() }
             group.addTask { await self.refreshNotifying() }
             group.addTask { await self.refreshNotifications() }
+            group.addTask { await self.refreshFollowing() }
+            group.addTask { await self.refreshBlocked() }
+            group.addTask { await self.refreshDiary() }
+        }
+    }
+
+    func refreshFollowing() async {
+        guard user != nil else {
+            followingIDs = []
+            return
+        }
+        if let ids = try? await APIClient.shared.fetchFollowingIds() {
+            followingIDs = Set(ids)
+        }
+    }
+
+    func refreshBlocked() async {
+        guard user != nil else {
+            blockedIDs = []
+            blockedUsers = []
+            return
+        }
+        if let res = try? await APIClient.shared.fetchBlockedUsers() {
+            blockedIDs = Set(res.blockedIds)
+            blockedUsers = res.blocked
+        }
+    }
+
+    func refreshDiary() async {
+        guard user != nil else {
+            diaryByTitleID = [:]
+            return
+        }
+        if let map = try? await APIClient.shared.fetchDiary() {
+            diaryByTitleID = map
+        }
+    }
+
+    func toggleFollow(memberId: String) async -> (following: Bool, followerCount: Int)? {
+        guard user != nil else {
+            presentAuth(.register)
+            return nil
+        }
+        let wasFollowing = followingIDs.contains(memberId)
+        if wasFollowing {
+            followingIDs.remove(memberId)
+        } else {
+            followingIDs.insert(memberId)
+        }
+        do {
+            let res = try await APIClient.shared.toggleFollow(memberId: memberId)
+            if res.following {
+                followingIDs.insert(memberId)
+            } else {
+                followingIDs.remove(memberId)
+            }
+            return (res.following, res.followerCount)
+        } catch {
+            await refreshFollowing()
+            return nil
+        }
+    }
+
+    func blockUser(memberId: String) async -> Bool {
+        guard user != nil else {
+            presentAuth(.login)
+            return false
+        }
+        do {
+            let ok = try await APIClient.shared.blockUser(memberId: memberId)
+            if ok {
+                blockedIDs.insert(memberId)
+                followingIDs.remove(memberId)
+                await refreshBlocked()
+            }
+            return ok
+        } catch {
+            return false
+        }
+    }
+
+    func unblockUser(memberId: String) async -> Bool {
+        guard user != nil else { return false }
+        do {
+            _ = try await APIClient.shared.unblockUser(memberId: memberId)
+            blockedIDs.remove(memberId)
+            blockedUsers.removeAll { $0.id == memberId }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func removeFollower(followerId: String) async -> Int? {
+        guard user != nil else { return nil }
+        let res = try? await APIClient.shared.removeFollower(followerId: followerId)
+        return res?.followerCount
+    }
+
+    func logDiary(titleId: String, venue: WatchVenue) async -> Bool {
+        guard user != nil else {
+            presentAuth(.register)
+            return false
+        }
+        let previous = diaryByTitleID[titleId]
+        diaryByTitleID[titleId] = DiaryEntrySummaryDTO(
+            venue: venue,
+            watchedOn: ISO8601DateFormatter().string(from: Date())
+        )
+        do {
+            let saved = try await APIClient.shared.logDiary(titleId: titleId, venue: venue)
+            diaryByTitleID[titleId] = saved
+            return true
+        } catch {
+            if let previous {
+                diaryByTitleID[titleId] = previous
+            } else {
+                diaryByTitleID.removeValue(forKey: titleId)
+            }
+            return false
+        }
+    }
+
+    func removeDiary(titleId: String) async {
+        guard user != nil else { return }
+        let previous = diaryByTitleID.removeValue(forKey: titleId)
+        do {
+            try await APIClient.shared.removeDiary(titleId: titleId)
+        } catch {
+            if let previous {
+                diaryByTitleID[titleId] = previous
+            }
         }
     }
 

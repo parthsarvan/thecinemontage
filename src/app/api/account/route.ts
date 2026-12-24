@@ -24,6 +24,8 @@ export async function GET() {
         email: true,
         name: true,
         role: true,
+        googleSub: true,
+        appleSub: true,
         createdAt: true,
         reviews: {
           orderBy: { updatedAt: "desc" },
@@ -53,6 +55,7 @@ export async function GET() {
         email: user.email,
         name: user.name,
         role: user.role,
+        hasOAuthProvider: Boolean(user.googleSub || user.appleSub),
         createdAt: user.createdAt.toISOString(),
         reviewCount: user.reviews.length,
         reviews: user.reviews.map((r) => ({
@@ -155,13 +158,6 @@ export async function DELETE(request: Request) {
       );
     }
 
-    if (!password) {
-      return NextResponse.json(
-        { error: "Please enter your password to delete your account." },
-        { status: 400 }
-      );
-    }
-
     const dbUser = await prisma.user.findUnique({
       where: { id: session.userId },
       include: {
@@ -174,12 +170,30 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
 
-    const passwordValid = await verifyPassword(password, dbUser.passwordHash);
-    if (!passwordValid) {
-      return NextResponse.json(
-        { error: "Incorrect password. Account was not deleted." },
-        { status: 401 }
-      );
+    const isOAuthAccount = Boolean(dbUser.googleSub || dbUser.appleSub);
+    if (!isOAuthAccount) {
+      if (!password) {
+        return NextResponse.json(
+          { error: "Please enter your password to delete your account." },
+          { status: 400 }
+        );
+      }
+      const passwordValid = await verifyPassword(password, dbUser.passwordHash);
+      if (!passwordValid) {
+        return NextResponse.json(
+          { error: "Incorrect password. Account was not deleted." },
+          { status: 401 }
+        );
+      }
+    } else if (password) {
+      // If an OAuth user happens to enter a password, still validate it
+      const passwordValid = await verifyPassword(password, dbUser.passwordHash);
+      if (!passwordValid) {
+        return NextResponse.json(
+          { error: "Incorrect password. Account was not deleted." },
+          { status: 401 }
+        );
+      }
     }
 
     // Prevent locking out the platform by deleting the sole Admin account

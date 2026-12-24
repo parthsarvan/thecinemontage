@@ -12,8 +12,13 @@ export async function GET(req: NextRequest) {
   const origin = getAppOrigin(req);
   const nextPath = req.nextUrl.searchParams.get("next") || "/";
   const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
+  const platform =
+    req.nextUrl.searchParams.get("platform") === "ios" ? "ios" : "web";
 
   if (!isGoogleOAuthConfigured()) {
+    if (platform === "ios") {
+      return NextResponse.redirect("thecinemontage://oauth?error=google_not_configured");
+    }
     return NextResponse.redirect(
       `${origin}${safeNext}${safeNext.includes("?") ? "&" : "?"}oauth_error=google_not_configured`
     );
@@ -36,7 +41,7 @@ export async function GET(req: NextRequest) {
   );
   res.cookies.set(
     OAUTH_STATE_COOKIE,
-    JSON.stringify({ state, next: safeNext }),
+    JSON.stringify({ state, next: safeNext, platform }),
     {
       httpOnly: true,
       sameSite: "lax",

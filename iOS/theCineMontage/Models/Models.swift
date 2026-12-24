@@ -145,6 +145,25 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     let comment: String?
     let createdAt: String
     let updatedAt: String
+
+    var relativeTime: String {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = iso.date(from: updatedAt)
+            ?? ISO8601DateFormatter().date(from: updatedAt)
+            ?? iso.date(from: createdAt)
+            ?? ISO8601DateFormatter().date(from: createdAt)
+        guard let date else { return "" }
+        let mins = max(1, Int(Date().timeIntervalSince(date) / 60))
+        if mins < 60 { return "\(mins)m ago" }
+        let hrs = mins / 60
+        if hrs < 24 { return "\(hrs)h ago" }
+        let days = hrs / 24
+        if days < 30 { return "\(days)d ago" }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "MMM d, yyyy"
+        return fmt.string(from: date)
+    }
 }
 
 struct HomeFeedDTO: Codable {
@@ -242,9 +261,233 @@ struct AccountDetailsDTO: Codable {
     let email: String
     let name: String
     let role: String
+    let hasOAuthProvider: Bool?
     let createdAt: String
     let reviewCount: Int
     let reviews: [AccountReviewDTO]
+
+    var isOAuthUser: Bool { hasOAuthProvider ?? false }
+}
+
+// MARK: - Watch Diary, Wrapped, Picks, Member Profiles, Follow & Block (v1.3)
+enum WatchVenue: String, Codable, CaseIterable, Identifiable, Hashable {
+    case imax = "IMAX"
+    case theater = "THEATER"
+    case couch = "COUCH"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .imax: return "IMAX / Dolby"
+        case .theater: return "Theater"
+        case .couch: return "Couch / Home"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .imax: return "IMAX"
+        case .theater: return "Theater"
+        case .couch: return "Couch"
+        }
+    }
+
+    var sfSymbol: String {
+        switch self {
+        case .imax: return "sparkles.tv.fill"
+        case .theater: return "ticket.fill"
+        case .couch: return "sofa.fill"
+        }
+    }
+}
+
+struct DiaryEntrySummaryDTO: Codable, Hashable {
+    let venue: WatchVenue
+    let watchedOn: String
+}
+
+struct DiaryEntryRecordDTO: Codable, Hashable {
+    let id: String
+    let titleId: String
+    let venue: WatchVenue
+    let watchedOn: String
+}
+
+struct DiaryListResponse: Codable {
+    let byTitleId: [String: DiaryEntrySummaryDTO]
+}
+
+struct DiarySaveResponse: Codable {
+    let entry: DiaryEntryRecordDTO
+}
+
+struct PicksResponse: Codable {
+    let totalMatches: Int
+    let picks: [PublicTitleDTO]
+}
+
+struct TasteMatchDTO: Codable, Hashable {
+    let percentage: Int
+    let sharedCount: Int
+}
+
+struct MemberReviewTitleDTO: Codable, Hashable {
+    let id: String
+    let slug: String
+    let title: String
+    let type: MediaType
+    let releaseYear: Int
+    let posterUrl: String
+    let language: String
+    let foundersCutScore: Double
+    let foundersCutVerdict: VerdictInfo
+}
+
+struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let score: Double
+    let verdict: VerdictInfo
+    let comment: String?
+    let createdAt: String
+    let updatedAt: String
+    let title: MemberReviewTitleDTO
+}
+
+struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let memberSince: String
+    let reviewCount: Int
+    let movieCount: Int
+    let seriesCount: Int
+    let averageScore: Double?
+    let followerCount: Int
+    let followingCount: Int
+    let isFollowing: Bool
+    let isSelf: Bool
+    let isBlockedByViewer: Bool
+    let viewerIsBlocked: Bool
+    let tasteMatch: TasteMatchDTO?
+    let reviews: [MemberPublicReviewDTO]
+}
+
+struct MemberProfileResponse: Codable {
+    let member: MemberPublicProfileDTO
+}
+
+struct MemberConnectionDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let reviewCount: Int
+    let since: String
+    let isFollowing: Bool
+    let isSelf: Bool
+}
+
+struct MemberConnectionsResponse: Codable {
+    let tab: String
+    let users: [MemberConnectionDTO]
+}
+
+struct FollowToggleResponse: Codable {
+    let following: Bool
+    let followerCount: Int
+}
+
+struct FollowingIdsResponse: Codable {
+    let followingIds: [String]
+}
+
+struct BlockedUserDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let blockedAt: String
+}
+
+struct BlockedUsersResponse: Codable {
+    let blocked: [BlockedUserDTO]
+    let blockedIds: [String]
+}
+
+struct BlockToggleResponse: Codable {
+    let blocked: Bool
+}
+
+struct RemoveFollowerResponse: Codable {
+    let removed: Bool
+    let followerCount: Int
+}
+
+struct WrappedCountItemDTO: Codable, Hashable, Identifiable {
+    var id: String { name }
+    let name: String
+    let count: Int
+}
+
+struct WrappedVenueCountsDTO: Codable, Hashable {
+    let IMAX: Int
+    let THEATER: Int
+    let COUCH: Int
+}
+
+struct WrappedTopTitleDTO: Codable, Hashable {
+    let id: String
+    let slug: String
+    let title: String
+    let type: MediaType
+    let releaseYear: Int
+    let posterUrl: String
+    let score: Double
+    let verdict: VerdictInfo
+}
+
+struct WrappedTimelineTitleDTO: Codable, Hashable {
+    let id: String
+    let slug: String
+    let title: String
+    let type: MediaType
+    let releaseYear: Int
+    let language: String
+    let posterUrl: String
+    let foundersCutScore: Double
+}
+
+struct WrappedTimelineEntryDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let titleId: String
+    let venue: WatchVenue
+    let watchedOn: String
+    let myScore: Double?
+    let myVerdict: VerdictInfo?
+    let title: WrappedTimelineTitleDTO
+}
+
+struct WrappedDTO: Codable, Hashable {
+    let year: Int
+    let memberName: String
+    let memberId: String
+    let persona: String
+    let totalTitles: Int
+    let movieCount: Int
+    let seriesCount: Int
+    let totalHours: Int
+    let reviewCount: Int
+    let averageScore: Double?
+    let venueCounts: WrappedVenueCountsDTO
+    let topGenres: [WrappedCountItemDTO]
+    let topLanguages: [WrappedCountItemDTO]
+    let highestRatedTitle: WrappedTopTitleDTO?
+    let diaryTimeline: [WrappedTimelineEntryDTO]
+}
+
+struct WrappedResponse: Codable {
+    let wrapped: WrappedDTO
+}
+
+struct OAuthStatusResponse: Codable {
+    let google: Bool
+    let apple: Bool
 }
 
 // MARK: - API Response Envelopes

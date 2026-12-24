@@ -307,4 +307,147 @@ actor APIClient {
         )
         let _: BasicOkResponse = try await send(req)
     }
+
+    // MARK: - 1-Tap Native OAuth (Apple & Google)
+    func fetchOAuthStatus() async throws -> OAuthStatusResponse {
+        let req = try makeRequest(path: "/api/auth/oauth/status")
+        return try await send(req)
+    }
+
+    func signInWithAppleNative(identityToken: String, name: String?) async throws -> AuthResponse {
+        var payload: [String: Any] = ["identityToken": identityToken]
+        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["name"] = name
+        }
+        let req = try makeRequest(
+            path: "/api/auth/apple/native",
+            method: "POST",
+            body: payload
+        )
+        return try await send(req)
+    }
+
+    // MARK: - Tonight's Pick (10-Second Finder)
+    func fetchPicks(
+        platform: String,
+        type: String,
+        lang: String,
+        genre: String,
+        minScore: String
+    ) async throws -> PicksResponse {
+        var comps = URLComponents()
+        comps.path = "/api/picks"
+        comps.queryItems = [
+            URLQueryItem(name: "platform", value: platform),
+            URLQueryItem(name: "type", value: type),
+            URLQueryItem(name: "lang", value: lang),
+            URLQueryItem(name: "genre", value: genre),
+            URLQueryItem(name: "minScore", value: minScore),
+        ]
+        let path = comps.string ?? "/api/picks"
+        let req = try makeRequest(path: path)
+        return try await send(req)
+    }
+
+    // MARK: - Member Profiles, Follow, Remove Follower & Block
+    func fetchMemberProfile(id: String) async throws -> MemberPublicProfileDTO {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        let req = try makeRequest(path: "/api/members/\(encoded)")
+        let res: MemberProfileResponse = try await send(req)
+        return res.member
+    }
+
+    func fetchMemberConnections(id: String, tab: String) async throws -> [MemberConnectionDTO] {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        let req = try makeRequest(path: "/api/members/\(encoded)/connections?tab=\(tab)")
+        let res: MemberConnectionsResponse = try await send(req)
+        return res.users
+    }
+
+    func toggleFollow(memberId: String) async throws -> FollowToggleResponse {
+        let encoded = memberId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? memberId
+        let req = try makeRequest(
+            path: "/api/members/\(encoded)/follow",
+            method: "POST",
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func fetchFollowingIds() async throws -> [String] {
+        let req = try makeRequest(path: "/api/members/following")
+        let res: FollowingIdsResponse = try await send(req)
+        return res.followingIds
+    }
+
+    func removeFollower(followerId: String) async throws -> RemoveFollowerResponse {
+        let encoded = followerId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? followerId
+        let req = try makeRequest(
+            path: "/api/members/followers/\(encoded)",
+            method: "DELETE",
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func fetchBlockedUsers() async throws -> BlockedUsersResponse {
+        let req = try makeRequest(path: "/api/members/blocked")
+        return try await send(req)
+    }
+
+    func blockUser(memberId: String) async throws -> Bool {
+        let encoded = memberId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? memberId
+        let req = try makeRequest(
+            path: "/api/members/\(encoded)/block",
+            method: "POST",
+            requiresAuth: true
+        )
+        let res: BlockToggleResponse = try await send(req)
+        return res.blocked
+    }
+
+    func unblockUser(memberId: String) async throws -> Bool {
+        let encoded = memberId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? memberId
+        let req = try makeRequest(
+            path: "/api/members/\(encoded)/block",
+            method: "DELETE",
+            requiresAuth: true
+        )
+        let res: BlockToggleResponse = try await send(req)
+        return res.blocked
+    }
+
+    // MARK: - Watch Diary & CineMontage Wrapped
+    func fetchDiary() async throws -> [String: DiaryEntrySummaryDTO] {
+        let req = try makeRequest(path: "/api/diary")
+        let res: DiaryListResponse = try await send(req)
+        return res.byTitleId
+    }
+
+    func logDiary(titleId: String, venue: WatchVenue) async throws -> DiaryEntrySummaryDTO {
+        let req = try makeRequest(
+            path: "/api/diary",
+            method: "POST",
+            body: ["titleId": titleId, "venue": venue.rawValue],
+            requiresAuth: true
+        )
+        let res: DiarySaveResponse = try await send(req)
+        return DiaryEntrySummaryDTO(venue: res.entry.venue, watchedOn: res.entry.watchedOn)
+    }
+
+    func removeDiary(titleId: String) async throws {
+        let encoded = titleId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? titleId
+        let req = try makeRequest(
+            path: "/api/diary?titleId=\(encoded)",
+            method: "DELETE",
+            requiresAuth: true
+        )
+        let _: BasicOkResponse = try await send(req)
+    }
+
+    func fetchWrapped(year: Int) async throws -> WrappedDTO {
+        let req = try makeRequest(path: "/api/wrapped?year=\(year)", requiresAuth: true)
+        let res: WrappedResponse = try await send(req)
+        return res.wrapped
+    }
 }

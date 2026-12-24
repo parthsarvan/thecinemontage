@@ -172,6 +172,53 @@ struct AccountView: View {
                     if let nameError {
                         Text(nameError).font(.caption).foregroundStyle(.red)
                     }
+
+                    // Quick Links: My Public Profile + Watch Diary & Wrapped
+                    HStack(spacing: 10) {
+                        if let uid = appState.user?.userId {
+                            NavigationLink {
+                                MemberProfileView(memberId: uid)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "person.2.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.gold)
+                                    Text("Profile & Followers")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(CinemaTheme.gold.opacity(0.3), lineWidth: 0.8)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        NavigationLink {
+                            WrappedView()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "sparkles")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.gold)
+                                Text("Diary & Wrapped")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(CinemaTheme.indigo.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(CinemaTheme.indigo.opacity(0.4), lineWidth: 0.8)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(18)
                 .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -285,6 +332,55 @@ struct AccountView: View {
                         .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                 )
 
+                // Blocked Users Management
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Blocked Users (\(appState.blockedUsers.count))", systemImage: "hand.raised.slash.fill")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+
+                    if appState.blockedUsers.isEmpty {
+                        Text("You haven't blocked anyone. You can block a user from their profile or any Room review.")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.55))
+                    } else {
+                        ForEach(appState.blockedUsers) { blocked in
+                            HStack(spacing: 12) {
+                                Text(String(blocked.name.prefix(2)).uppercased())
+                                    .font(.caption.weight(.black))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 34, height: 34)
+                                    .background(Color.red.opacity(0.28), in: Circle())
+
+                                Text(blocked.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+
+                                Spacer()
+
+                                Button("Unblock") {
+                                    Haptics.light()
+                                    Task { _ = await appState.unblockUser(memberId: blocked.id) }
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                                .buttonStyle(.plain)
+                            }
+                            .padding(10)
+                            .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+                )
+
                 // About Founder & Privacy Links
                 infoLinksCard
 
@@ -294,14 +390,20 @@ struct AccountView: View {
                         .font(.headline.weight(.bold))
                         .foregroundStyle(.red)
 
-                    Text("Permanently deletes your profile, credentials, Watchlist, and all \(account?.reviewCount ?? 0) of your reviews in The Room. This cannot be undone.")
+                    Text("Permanently deletes your profile, credentials, Watchlist, Watch Diary, and all \(account?.reviewCount ?? 0) of your reviews in The Room. This cannot be undone.")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
 
-                    SecureField("Enter your password", text: $deletePassword)
-                        .foregroundStyle(.white)
-                        .padding(11)
-                        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    if !(account?.isOAuthUser ?? false) {
+                        SecureField("Enter your password", text: $deletePassword)
+                            .foregroundStyle(.white)
+                            .padding(11)
+                            .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    } else {
+                        Text("Signed in via Apple or Google — just type DELETE below to confirm.")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CinemaTheme.gold)
+                    }
 
                     TextField("Type DELETE to confirm", text: $deleteConfirm)
                         .textInputAutocapitalization(.characters)
@@ -344,12 +446,29 @@ struct AccountView: View {
         }
         .refreshable {
             await loadAccount()
-            await appState.refreshWatchlist()
+            await appState.refreshUserLibrary()
         }
     }
 
     private var infoLinksCard: some View {
         VStack(spacing: 0) {
+            NavigationLink {
+                WhyCineMontageView()
+            } label: {
+                HStack {
+                    Label("Why CineMontage — Compare Platforms", systemImage: "sparkles")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CinemaTheme.gold)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CinemaTheme.gold.opacity(0.65))
+                }
+                .padding(16)
+            }
+
+            Divider().overlay(Color.white.opacity(0.08))
+
             NavigationLink {
                 FounderView()
             } label: {

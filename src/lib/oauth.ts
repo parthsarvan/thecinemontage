@@ -59,13 +59,24 @@ export async function verifyGoogleIdToken(idToken: string) {
   return { sub, email, name };
 }
 
-export async function verifyAppleIdToken(idToken: string) {
-  const clientId = process.env.APPLE_CLIENT_ID?.trim();
-  if (!clientId) throw new Error("Apple Sign In not configured");
+export async function verifyAppleIdToken(
+  idToken: string,
+  extraAudiences: string[] = []
+) {
+  const audiences = Array.from(
+    new Set(
+      [
+        process.env.APPLE_CLIENT_ID?.trim(),
+        "com.thecinemontage.ios",
+        ...extraAudiences,
+      ].filter((v): v is string => Boolean(v && v.length > 0))
+    )
+  );
+  if (audiences.length === 0) throw new Error("Apple Sign In not configured");
 
   const { payload } = await jwtVerify(idToken, APPLE_JWKS, {
     issuer: "https://appleid.apple.com",
-    audience: clientId,
+    audience: audiences,
   });
 
   const sub = typeof payload.sub === "string" ? payload.sub : null;
@@ -84,6 +95,7 @@ export async function completeOAuthLogin(params: {
   sub: string;
   email: string | null;
   name?: string | null;
+  setCookie?: boolean;
 }) {
   // 1. Lookup by provider subject ID first
   let user =
@@ -136,7 +148,9 @@ export async function completeOAuthLogin(params: {
     name: user.name,
     role: user.role,
   });
-  await setSessionCookie(token);
+  if (params.setCookie !== false) {
+    await setSessionCookie(token);
+  }
 
-  return user;
+  return { user, token };
 }

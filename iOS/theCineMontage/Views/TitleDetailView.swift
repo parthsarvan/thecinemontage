@@ -12,17 +12,30 @@ struct TitleDetailView: View {
     @State private var myReview: RoomReviewDTO?
     @State private var isLoadingDetails = true
 
+    // Composer & Sheets
     @State private var draftScore: Double = 3.5
     @State private var draftComment = ""
     @State private var isSavingReview = false
     @State private var reviewMessage: String?
     @State private var reviewError: String?
     @State private var showConfirmReviewAlert = false
+    @State private var showRateSheet = false
+    @State private var showAllReviewsSheet = false
+    @State private var showFoundersReaderSheet = false
+    @State private var shareCardPayload: ShareCardSheetState?
+
+    // Moderation & Navigation
     @State private var reportedReviewIDs: Set<String> = []
     @State private var showReportConfirmation = false
-
     @State private var nextSelectedTitle: PublicTitleDTO?
+    @State private var selectedMemberId: String?
     @State private var liveNotifyCount: Int
+
+    struct ShareCardSheetState: Identifiable {
+        let id = UUID()
+        let primary: VerdictCardPayload
+        let alternate: VerdictCardPayload?
+    }
 
     init(initialTitle: PublicTitleDTO) {
         self.initialTitle = initialTitle
@@ -38,90 +51,153 @@ struct TitleDetailView: View {
         appState.notifyingIDs.contains(title.id)
     }
 
+    private var diaryEntry: DiaryEntrySummaryDTO? {
+        appState.diaryByTitleID[title.id]
+    }
+
+    /// Filter blocked users & bubble followed reviewers to the front
+    private var visibleReviews: [RoomReviewDTO] {
+        let filtered = reviews.filter { !appState.blockedIDs.contains($0.userId) }
+        return filtered.sorted { a, b in
+            let aOwn = a.userId == appState.user?.userId
+            let bOwn = b.userId == appState.user?.userId
+            if aOwn != bOwn { return aOwn }
+            let aFollow = appState.followingIDs.contains(a.userId)
+            let bFollow = appState.followingIDs.contains(b.userId)
+            if aFollow != bFollow { return aFollow }
+            return a.updatedAt > b.updatedAt
+        }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                heroHeaderSection
-                if title.isUpcomingRelease {
-                    upcomingCountdownSection
-                        .padding(.horizontal, horizontalPadding)
-                } else {
-                    dualScoreCardsSection
-                        .padding(.horizontal, horizontalPadding)
-                }
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    // 1. Hero + Quick Actions + Compact 1-line Score Strip + Where to Watch
+                    heroHeaderSection(scrollProxy: scrollProxy)
 
-                if let note = title.foundersCutReview, !note.isEmpty {
-                    foundersNoteSection(note)
-                        .padding(.horizontal, horizontalPadding)
-                }
-
-                // Official Trailer (Above Top Billed Cast)
-                if let trailerKey = title.cleanTrailerKey {
-                    TrailerPlayerView(
-                        trailerKey: trailerKey,
-                        title: title.title,
-                        backdropUrl: title.backdropUrl
-                    )
-                    .padding(.horizontal, horizontalPadding)
-                }
-
-                // Top Billed Cast + Facts (side-by-side on iPad/wide, stacked on iPhone)
-                if sizeClass == .regular {
-                    HStack(alignment: .top, spacing: 22) {
-                        topBilledCastSection
-                            .frame(maxWidth: .infinity)
-                        factsSidebarSection
-                            .frame(width: 280)
-                    }
-                    .padding(.horizontal, horizontalPadding)
-                } else {
-                    VStack(alignment: .leading, spacing: 22) {
-                        topBilledCastSection
-                        factsSidebarSection
+                    if title.isUpcomingRelease {
+                        upcomingCountdownSection
                             .padding(.horizontal, horizontalPadding)
                     }
-                }
 
-                // The Room Section
-                theRoomSection
-                    .padding(.horizontal, horizontalPadding)
+                    // 2. Official Trailer (Above Top Billed Cast — Option A Flow)
+                    if let trailerKey = title.cleanTrailerKey {
+                        TrailerPlayerView(
+                            trailerKey: trailerKey,
+                            title: title.title,
+                            backdropUrl: title.backdropUrl
+                        )
+                        .padding(.horizontal, horizontalPadding)
+                    }
 
-                // More Like This
-                if !similarTitles.isEmpty {
-                    PosterCarouselView(
-                        heading: "More Like This",
-                        subtitle: title.genres.isEmpty
-                            ? "Similar picks on theCineMontage"
-                            : "Similar \(title.type.pluralName.lowercased()) in \(title.genres.prefix(3).joined(separator: ", "))",
-                        titles: similarTitles,
-                        onSelect: { nextSelectedTitle = $0 }
-                    )
+                    // 3. Top Billed Cast + Facts
+                    if sizeClass == .regular {
+                        HStack(alignment: .top, spacing: 22) {
+                            topBilledCastSection
+                                .frame(maxWidth: .infinity)
+                            factsSidebarSection
+                                .frame(width: 280)
+                        }
+                        .padding(.horizontal, horizontalPadding)
+                    } else {
+                        VStack(alignment: .leading, spacing: 22) {
+                            topBilledCastSection
+                            factsSidebarSection
+                                .padding(.horizontal, horizontalPadding)
+                        }
+                    }
+
+                    // 4. Unified Verdicts Hub (Dual Scores + Row 1 Founder's Cut + Row 2 Room Carousel)
+                    VStack(alignment: .leading, spacing: 20) {
+                        if !title.isUpcomingRelease {
+                            dualScoreCardsSection
+                                .padding(.horizontal, horizontalPadding)
+
+                            // Row 1: Founder's Cut Editorial Card -> Dark Reader Sheet
+                            if let note = title.foundersCutReview?.trimmingCharacters(in: .whitespacesAndNewlines),
+                               !note.isEmpty {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack(spacing: 8) {
+                                        Capsule()
+                                            .fill(CinemaTheme.gold)
+                                            .frame(width: 4, height: 20)
+                                        Text("The Founder's Cut Review")
+                                            .font(.title3.weight(.black))
+                                            .foregroundStyle(.white)
+                                    }
+
+                                    FoundersCutPreviewCard(
+                                        title: title,
+                                        reviewText: note,
+                                        onReadFull: { showFoundersReaderSheet = true }
+                                    )
+                                }
+                                .padding(.horizontal, horizontalPadding)
+                            }
+                        }
+
+                        // Row 2: The Room Horizontal Carousel
+                        theRoomSection
+                    }
+                    .id("verdicts-hub")
+
+                    // 5. More Like This
+                    if !similarTitles.isEmpty {
+                        PosterCarouselView(
+                            heading: "More Like This",
+                            subtitle: title.genres.isEmpty
+                                ? "Similar picks on theCineMontage"
+                                : "Similar \(title.type.pluralName.lowercased()) in \(title.genres.prefix(3).joined(separator: ", "))",
+                            titles: similarTitles,
+                            onSelect: { nextSelectedTitle = $0 }
+                        )
+                    }
                 }
+                .padding(.bottom, 42)
             }
-            .padding(.bottom, 42)
+            .background(CinemaTheme.background.ignoresSafeArea())
+            .ignoresSafeArea(edges: .top)
         }
-        .background(CinemaTheme.background.ignoresSafeArea())
-        .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $nextSelectedTitle) { next in
             TitleDetailView(initialTitle: next)
+        }
+        .navigationDestination(item: $selectedMemberId) { memberId in
+            MemberProfileView(memberId: memberId)
+        }
+        // Isolated sheet layers so SwiftUI never drops a modal presentation
+        .sheet(isPresented: $showFoundersReaderSheet) {
+            if let note = title.foundersCutReview {
+                FoundersCutReaderSheet(
+                    title: title,
+                    reviewText: note,
+                    onShareCard: { openHeroShareCard() }
+                )
+            }
+        }
+        .background {
+            Color.clear.sheet(item: $shareCardPayload) { state in
+                ShareVerdictCardSheet(
+                    primary: state.primary,
+                    alternate: state.alternate
+                )
+            }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $showRateSheet) {
+                rateInTheRoomSheet
+            }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $showAllReviewsSheet) {
+                allRoomReviewsSheet
+            }
         }
         .alert("Review Reported", isPresented: $showReportConfirmation) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Thanks for keeping The Room respectful. Our moderation team has been notified and will review this post.")
-        }
-        .alert(
-            myReview != nil ? "Update Your Room Score?" : "Post Your Room Score?",
-            isPresented: $showConfirmReviewAlert
-        ) {
-            Button("Cancel", role: .cancel) {}
-            Button(myReview != nil ? "Confirm & Update" : "Confirm & Post") {
-                Task { await submitReview() }
-            }
-        } message: {
-            let chosen = CineScoring.verdict(for: draftScore, type: title.type)
-            Text("Are you sure you want to rate \"\(title.title)\" \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
         }
         .task(id: initialTitle.slug) {
             await loadFullDetails()
@@ -129,14 +205,19 @@ struct TitleDetailView: View {
         .onChange(of: appState.user?.userId) { _, _ in
             Task { await loadFullDetails() }
         }
+        .onChange(of: selectedMemberId) { _, newVal in
+            if newVal != nil {
+                showAllReviewsSheet = false
+            }
+        }
     }
 
     private var horizontalPadding: CGFloat {
         sizeClass == .regular ? 28 : 16
     }
 
-    // MARK: - Hero Header (Backdrop constrained inside .background so text NEVER clips off left edge)
-    private var heroHeaderSection: some View {
+    // MARK: - Hero Header
+    private func heroHeaderSection(scrollProxy: ScrollViewProxy) -> some View {
         let isWide = sizeClass == .regular
 
         return VStack(alignment: .leading, spacing: 16) {
@@ -199,13 +280,72 @@ struct TitleDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            // Compact 1-Line Clickable Verdict Strip (Option A — jumps smoothly to Verdicts Hub)
+            if !title.isUpcomingRelease {
+                Button {
+                    Haptics.light()
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        scrollProxy.scrollTo("verdicts-hub", anchor: .top)
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            Text(CineScoring.format(title.foundersCutScore))
+                                .font(.caption.weight(.black).monospacedDigit())
+                                .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(
+                                    title.foundersCutVerdict.tier.scoreBadgeFill,
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                )
+                            Text("Founder's Cut")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                        }
+
+                        Text("•")
+                            .foregroundStyle(.white.opacity(0.3))
+
+                        HStack(spacing: 6) {
+                            Text(title.roomScore.map(CineScoring.format) ?? "—")
+                                .font(.caption.weight(.black).monospacedDigit())
+                                .foregroundStyle(title.roomVerdict?.tier.scoreBadgeText ?? .white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(
+                                    title.roomVerdict?.tier.scoreBadgeFill ?? CinemaTheme.indigo.opacity(0.35),
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                )
+                            Text("The Room (\(title.roomReviewCount))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.84))
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(CinemaTheme.gold)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(CinemaTheme.gold.opacity(0.28), lineWidth: 0.9)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
             Text(title.intro)
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.86))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Quick Actions: Notify Me (if upcoming) + Watchlist (Heart) + No-Spoiler ShareLink
+            // Quick Actions: Notify Me / Watchlist / Log Watched Venue / Share Verdict Card / Share Link
             ScrollView(.horizontal, showsIndicators: false) {
                 LiquidGlassGroup(spacing: 10) {
                     HStack(spacing: 10) {
@@ -252,11 +392,11 @@ struct TitleDetailView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "heart.fill")
                                         .foregroundStyle(Color.red)
-                                    Text("In My Watchlist")
+                                    Text("In Watchlist")
                                         .font(.subheadline.weight(.bold))
                                         .foregroundStyle(.white)
                                 }
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, 15)
                                 .padding(.vertical, 10)
                                 .background(Color.red.opacity(0.18), in: Capsule())
                                 .overlay(Capsule().strokeBorder(Color.red.opacity(0.55), lineWidth: 1))
@@ -264,18 +404,78 @@ struct TitleDetailView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "heart")
                                         .foregroundStyle(Color.red.opacity(0.85))
-                                    Text("Add to Watchlist")
+                                    Text("Watchlist")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.white)
                                 }
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, 15)
                                 .padding(.vertical, 10)
                                 .liquidGlassPill(borderTint: Color.red.opacity(0.45), interactive: true)
                             }
                         }
                         .buttonStyle(.plain)
 
-                        // No-Spoiler Native iOS Share Sheet
+                        // Watch Diary Venue Picker (IMAX / Theater / Couch)
+                        if !title.isUpcomingRelease {
+                            Menu {
+                                ForEach(WatchVenue.allCases) { venue in
+                                    Button {
+                                        Haptics.success()
+                                        Task { _ = await appState.logDiary(titleId: title.id, venue: venue) }
+                                    } label: {
+                                        Label(
+                                            diaryEntry?.venue == venue ? "\(venue.label) ✓" : venue.label,
+                                            systemImage: venue.sfSymbol
+                                        )
+                                    }
+                                }
+                                if diaryEntry != nil {
+                                    Divider()
+                                    Button("Remove from Diary", role: .destructive) {
+                                        Haptics.light()
+                                        Task { await appState.removeDiary(titleId: title.id) }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: diaryEntry?.venue.sfSymbol ?? "eye.fill")
+                                        .foregroundStyle(diaryEntry != nil ? Color.green : CinemaTheme.indigo)
+                                    Text(diaryEntry.map { "Watched (\($0.venue.shortLabel))" } ?? "Log Watched")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 10)
+                                .background(
+                                    diaryEntry != nil ? Color.green.opacity(0.16) : Color.clear,
+                                    in: Capsule()
+                                )
+                                .liquidGlassPill(
+                                    borderTint: diaryEntry != nil ? Color.green.opacity(0.6) : CinemaTheme.indigo.opacity(0.5),
+                                    interactive: true
+                                )
+                            }
+
+                            // 1-Tap HD Share Verdict Card PNG Generator
+                            Button {
+                                Haptics.light()
+                                openHeroShareCard()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                        .foregroundStyle(CinemaTheme.gold)
+                                    Text("Share Card")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 10)
+                                .liquidGlassPill(borderTint: CinemaTheme.gold.opacity(0.55), interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // No-Spoiler Native iOS Share Link
                         ShareLink(
                             item: title.webShareURL,
                             subject: Text("\(title.title) — theCineMontage"),
@@ -283,11 +483,11 @@ struct TitleDetailView: View {
                         ) {
                             HStack(spacing: 6) {
                                 Image(systemName: "square.and.arrow.up")
-                                Text(title.isUpcomingRelease ? "Share Upcoming" : "Share Review")
+                                Text("Share Link")
                                     .font(.subheadline.weight(.semibold))
                             }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 15)
                             .padding(.vertical, 10)
                             .liquidGlassPill(interactive: true)
                         }
@@ -561,21 +761,6 @@ struct TitleDetailView: View {
         }
     }
 
-    private func foundersNoteSection(_ note: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("THE FOUNDER'S CUT — WRITTEN NOTE", systemImage: "quote.opening")
-                .font(.caption2.weight(.heavy))
-                .foregroundStyle(CinemaTheme.gold)
-            Text(note)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.9))
-                .lineSpacing(4)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.gold)
-    }
-
     // MARK: - Top Billed Cast
     private var topBilledCastSection: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -687,7 +872,7 @@ struct TitleDetailView: View {
         }
     }
 
-    // MARK: - The Room Composer & Feed
+    // MARK: - Row 2: Horizontal Room Reviews Carousel
     private var theRoomSection: some View {
         Group {
             if title.isUpcomingRelease {
@@ -706,82 +891,308 @@ struct TitleDetailView: View {
                 .padding(22)
                 .frame(maxWidth: .infinity)
                 .cinemaCard(cornerRadius: 20)
+                .padding(.horizontal, horizontalPadding)
             } else {
-                theRoomActiveContent
+                VStack(alignment: .leading, spacing: 14) {
+                    // Header + Rate CTA + View All
+                    HStack(spacing: 8) {
+                        Capsule()
+                            .fill(CinemaTheme.indigo)
+                            .frame(width: 4, height: 20)
+                        Text("The Room Reviews")
+                            .font(.title3.weight(.black))
+                            .foregroundStyle(.white)
+                        Text("\(visibleReviews.count)")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.65))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+
+                        Spacer()
+
+                        if !visibleReviews.isEmpty {
+                            Button("View All") {
+                                Haptics.light()
+                                showAllReviewsSheet = true
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, horizontalPadding)
+
+                    // Primary Rate / Edit CTA
+                    HStack(spacing: 10) {
+                        Button {
+                            Haptics.light()
+                            if appState.user == nil {
+                                appState.presentAuth(.register)
+                            } else {
+                                reviewError = nil
+                                reviewMessage = nil
+                                showRateSheet = true
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: myReview != nil ? "pencil" : "plus")
+                                    .font(.caption.weight(.black))
+                                Text(myReview != nil ? "Edit My Room Rating" : "Rate in The Room")
+                                    .font(.subheadline.weight(.black))
+                            }
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(CinemaTheme.gold, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        if let myReview {
+                            Button {
+                                Haptics.light()
+                                openPersonalReviewCard(myReview)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                        .font(.caption.weight(.bold))
+                                    Text("Share My Card")
+                                        .font(.caption.weight(.bold))
+                                }
+                                .foregroundStyle(CinemaTheme.gold)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 10)
+                                .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
+                                .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.9))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, horizontalPadding)
+
+                    // Horizontal Carousel of Room Cards
+                    if isLoadingDetails && visibleReviews.isEmpty {
+                        ProgressView()
+                            .tint(CinemaTheme.gold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                    } else if visibleReviews.isEmpty {
+                        Text("The Room is quiet so far — be the first member to rate \(title.title).")
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.55))
+                            .frame(maxWidth: .infinity)
+                            .padding(22)
+                            .background(CinemaTheme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .padding(.horizontal, horizontalPadding)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: 14) {
+                                ForEach(visibleReviews) { rev in
+                                    roomReviewCard(rev, fixedWidth: 296)
+                                }
+                            }
+                            .padding(.horizontal, horizontalPadding)
+                        }
+                    }
+                }
             }
         }
     }
 
-    private var theRoomActiveContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Label("The Room", systemImage: "person.2.fill")
-                    .font(.title3.weight(.heavy))
-                    .foregroundStyle(.white)
+    private func roomReviewCard(_ rev: RoomReviewDTO, fixedWidth: CGFloat?) -> some View {
+        let v = CineScoring.verdict(for: rev.score, type: title.type)
+        let isOwn = rev.userId == appState.user?.userId
+        let isFollowing = appState.followingIDs.contains(rev.userId)
+
+        return VStack(alignment: .leading, spacing: 11) {
+            // Top colored bar
+            Capsule()
+                .fill(v.tier.barFill)
+                .frame(height: 3)
+
+            // Reviewer Header (Tap to open Member Profile)
+            HStack(spacing: 10) {
+                Button {
+                    Haptics.light()
+                    selectedMemberId = rev.userId
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(String(rev.userName.prefix(2)).uppercased())
+                            .font(.caption2.weight(.black))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                LinearGradient(
+                                    colors: [CinemaTheme.indigo, .purple],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                in: Circle()
+                            )
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 5) {
+                                Text(rev.userName)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                if isFollowing {
+                                    Text("Following")
+                                        .font(.system(size: 9, weight: .black))
+                                        .foregroundStyle(CinemaTheme.gold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                                }
+                            }
+                            if !rev.relativeTime.isEmpty {
+                                Text(rev.relativeTime)
+                                    .font(.caption2)
+                                    .foregroundStyle(.white.opacity(0.5))
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+
                 Spacer()
-                Text("\(reviews.count) \(reviews.count == 1 ? "review" : "reviews")")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.5))
+
+                Text("\(CineScoring.format(rev.score)) / 5")
+                    .font(.caption.weight(.black).monospacedDigit())
+                    .foregroundStyle(v.tier.badgeForeground)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(v.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
+                    )
+
+                if !isOwn {
+                    Menu {
+                        Button {
+                            selectedMemberId = rev.userId
+                        } label: {
+                            Label("View Profile", systemImage: "person.crop.circle")
+                        }
+                        Button(role: .destructive) {
+                            reportedReviewIDs.insert(rev.id)
+                            showReportConfirmation = true
+                        } label: {
+                            Label(
+                                reportedReviewIDs.contains(rev.id) ? "Reported" : "Report Review",
+                                systemImage: "flag"
+                            )
+                        }
+                        if appState.user != nil {
+                            Button(role: .destructive) {
+                                Task { _ = await appState.blockUser(memberId: rev.userId) }
+                            } label: {
+                                Label("Block \(rev.userName)", systemImage: "hand.raised.slash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.45))
+                            .padding(6)
+                    }
+                }
             }
 
-            // Review composer or guest CTA
-            if appState.user == nil {
-                VStack(spacing: 12) {
-                    Image(systemName: "lock.fill")
-                        .font(.title2)
-                        .foregroundStyle(CinemaTheme.indigo)
-                    Text("Account required to rate in The Room")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                    Text("Guests can browse and read every review freely. Create a free account to post your stepped score.")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.62))
-                        .multilineTextAlignment(.center)
-                    HStack(spacing: 10) {
-                        Button("Create Account") {
-                            appState.presentAuth(.register)
-                        }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(CinemaTheme.gold, in: Capsule())
+            // Single clean verdict pill (no duplicate shortTag prefix)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(v.tier.barFill)
+                    .frame(width: 7, height: 7)
+                Text(v.message)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(v.tier.accentColor)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.05), in: Capsule())
 
-                        Button("Sign In") {
-                            appState.presentAuth(.login)
-                        }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .liquidGlassPill(interactive: true)
+            // Exact plain-text user comment preserving user line breaks
+            if let comment = rev.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
+                Text(comment)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 4)
+
+            // Footer: Share My Card ONLY on own review + View profile link
+            HStack {
+                Text("The Room")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+
+                if isOwn {
+                    Button {
+                        Haptics.light()
+                        openPersonalReviewCard(rev)
+                    } label: {
+                        Label("Share My Card", systemImage: "photo.on.rectangle.angled")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(CinemaTheme.gold)
                     }
                     .buttonStyle(.plain)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(20)
-                .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
-                )
-            } else {
-                VStack(alignment: .leading, spacing: 14) {
+
+                Spacer()
+
+                Button {
+                    Haptics.light()
+                    selectedMemberId = rev.userId
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("View profile")
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(width: fixedWidth, alignment: .topLeading)
+        .frame(maxWidth: fixedWidth == nil ? .infinity : nil, alignment: .topLeading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(isFollowing ? CinemaTheme.gold.opacity(0.32) : CinemaTheme.subtleBorder, lineWidth: 0.9)
+        )
+    }
+
+    // MARK: - Rate in The Room Modal Sheet
+    private var rateInTheRoomSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
                     SteppedScorePickerView(selectedScore: $draftScore, mediaType: title.type)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Your Review (optional)")
+                        Text("Your Review (optional — line breaks preserved)")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(.white.opacity(0.72))
                         TextField(
                             "Worth IMAX, big TV, or skip?",
                             text: $draftComment,
                             axis: .vertical
                         )
-                        .lineLimit(3...6)
+                        .lineLimit(4...8)
                         .foregroundStyle(.white)
                         .padding(12)
-                        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
@@ -794,9 +1205,34 @@ struct TitleDetailView: View {
                             .foregroundStyle(.red)
                     }
                     if let reviewMessage {
-                        Label(reviewMessage, systemImage: "checkmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(reviewMessage, systemImage: "checkmark.circle.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.green)
+
+                            if let saved = myReview {
+                                Button {
+                                    showRateSheet = false
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                        openPersonalReviewCard(saved)
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "photo.on.rectangle.angled")
+                                        Text("Share My Verdict Card")
+                                            .font(.caption.weight(.black))
+                                    }
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(CinemaTheme.gold, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     HStack(spacing: 10) {
@@ -805,16 +1241,14 @@ struct TitleDetailView: View {
                             showConfirmReviewAlert = true
                         } label: {
                             HStack(spacing: 6) {
-                                if isSavingReview {
-                                    ProgressView().tint(.black)
-                                }
+                                if isSavingReview { ProgressView().tint(.black) }
                                 Text(myReview != nil ? "Update My Review" : "Post to The Room")
-                                    .font(.subheadline.weight(.bold))
+                                    .font(.headline.weight(.black))
                             }
                             .foregroundStyle(.black)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .padding(.vertical, 14)
+                            .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .disabled(isSavingReview)
                         .buttonStyle(.plain)
@@ -825,108 +1259,117 @@ struct TitleDetailView: View {
                             } label: {
                                 Image(systemName: "trash")
                                     .foregroundStyle(.red)
-                                    .padding(12)
-                                    .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .padding(14)
+                                    .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(16)
-                .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
-                )
+                .padding(20)
             }
+            .background(CinemaTheme.background.ignoresSafeArea())
+            .navigationTitle("Rate \(title.title)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { showRateSheet = false }
+                        .foregroundStyle(.white)
+                }
+            }
+            .alert(
+                myReview != nil ? "Update Your Room Score?" : "Post Your Room Score?",
+                isPresented: $showConfirmReviewAlert
+            ) {
+                Button("Cancel", role: .cancel) {}
+                Button(myReview != nil ? "Confirm & Update" : "Confirm & Post") {
+                    Task { await submitReview() }
+                }
+            } message: {
+                let chosen = CineScoring.verdict(for: draftScore, type: title.type)
+                Text("Rate \"\(title.title)\" \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
 
-            // Reviews list
-            if isLoadingDetails && reviews.isEmpty {
-                ProgressView()
-                    .tint(CinemaTheme.gold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 20)
-            } else if reviews.isEmpty {
-                Text("The Room is quiet so far — be the first member to rate \(title.title).")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .frame(maxWidth: .infinity)
-                    .padding(24)
-                    .background(CinemaTheme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            } else {
+    // MARK: - View All Room Reviews Sheet
+    private var allRoomReviewsSheet: some View {
+        NavigationStack {
+            ScrollView {
                 LazyVStack(spacing: 12) {
-                    ForEach(reviews) { rev in
-                        let v = CineScoring.verdict(for: rev.score, type: title.type)
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(String(rev.userName.prefix(2)).uppercased())
-                                    .font(.caption2.weight(.black))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 34, height: 34)
-                                    .background(
-                                        LinearGradient(colors: [CinemaTheme.indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        in: Circle()
-                                    )
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(rev.userName)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(.white)
-                                    Text(v.shortTag)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(v.tier.accentColor)
-                                }
-                                Spacer()
-                                Text("\(CineScoring.format(rev.score)) / 5")
-                                    .font(.caption.weight(.black).monospacedDigit())
-                                    .foregroundStyle(v.tier.badgeForeground)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .background(v.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
-                                    )
-
-                                if rev.userId != appState.user?.userId {
-                                    Menu {
-                                        Button(role: .destructive) {
-                                            reportedReviewIDs.insert(rev.id)
-                                            showReportConfirmation = true
-                                        } label: {
-                                            Label(
-                                                reportedReviewIDs.contains(rev.id) ? "Reported" : "Report Review",
-                                                systemImage: "flag"
-                                            )
-                                        }
-                                    } label: {
-                                        Image(systemName: "ellipsis")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(.white.opacity(0.45))
-                                            .padding(6)
-                                    }
-                                }
-                            }
-
-                            if let comment = rev.comment, !comment.isEmpty {
-                                Text(comment)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.86))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(14)
-                        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
-                        )
+                    ForEach(visibleReviews) { rev in
+                        roomReviewCard(rev, fixedWidth: nil)
                     }
+                }
+                .padding(16)
+            }
+            .background(CinemaTheme.background.ignoresSafeArea())
+            .navigationTitle("The Room (\(visibleReviews.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { showAllReviewsSheet = false }
+                        .foregroundStyle(.white)
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 
-    // MARK: - Actions
+    // MARK: - Helpers & Actions
+    private func openHeroShareCard() {
+        let founderCard = VerdictCardPayload(
+            title: title.title,
+            slug: title.slug,
+            releaseYear: title.releaseYear,
+            mediaType: title.type,
+            language: title.language,
+            posterUrl: title.posterUrl,
+            score: title.foundersCutScore,
+            verdict: title.foundersCutVerdict,
+            sourceLabel: "The Founder's Cut",
+            reviewerName: "The Sarvan Brothers",
+            quote: title.foundersCutReview.map { ParsedEditorialReview.parse($0).finalCall ?? "" }
+        )
+
+        var myCard: VerdictCardPayload?
+        if let mine = myReview {
+            myCard = VerdictCardPayload(
+                title: title.title,
+                slug: title.slug,
+                releaseYear: title.releaseYear,
+                mediaType: title.type,
+                language: title.language,
+                posterUrl: title.posterUrl,
+                score: mine.score,
+                verdict: CineScoring.verdict(for: mine.score, type: title.type),
+                sourceLabel: "My Verdict",
+                reviewerName: mine.userName,
+                quote: mine.comment
+            )
+        }
+
+        shareCardPayload = ShareCardSheetState(primary: founderCard, alternate: myCard)
+    }
+
+    private func openPersonalReviewCard(_ rev: RoomReviewDTO) {
+        let card = VerdictCardPayload(
+            title: title.title,
+            slug: title.slug,
+            releaseYear: title.releaseYear,
+            mediaType: title.type,
+            language: title.language,
+            posterUrl: title.posterUrl,
+            score: rev.score,
+            verdict: CineScoring.verdict(for: rev.score, type: title.type),
+            sourceLabel: "My Verdict",
+            reviewerName: rev.userName,
+            quote: rev.comment
+        )
+        shareCardPayload = ShareCardSheetState(primary: card, alternate: nil)
+    }
+
     private func loadFullDetails() async {
         isLoadingDetails = true
         defer { isLoadingDetails = false }
@@ -964,7 +1407,7 @@ struct TitleDetailView: View {
             self.myReview = res.review
             self.reviews.removeAll { $0.userId == res.review.userId }
             self.reviews.insert(res.review, at: 0)
-            self.reviewMessage = "Your score is now live in The Room."
+            self.reviewMessage = "Your score is now live in The Room!"
             Haptics.success()
         } catch {
             self.reviewError = error.localizedDescription

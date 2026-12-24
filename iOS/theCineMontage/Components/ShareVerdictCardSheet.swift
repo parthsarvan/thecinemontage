@@ -1,0 +1,368 @@
+import SwiftUI
+
+struct VerdictCardPayload: Identifiable, Hashable {
+    var id: String { "\(slug)-\(sourceLabel)-\(score)" }
+    let title: String
+    let slug: String
+    let releaseYear: Int
+    let mediaType: MediaType
+    let language: String
+    let posterUrl: String
+    let score: Double
+    let verdict: VerdictInfo
+    let sourceLabel: String
+    let reviewerName: String?
+    let quote: String?
+}
+
+enum VerdictCardAspect: String, CaseIterable, Identifiable {
+    case story = "9:16 Story"
+    case square = "1:1 Square"
+
+    var id: String { rawValue }
+
+    var renderSize: CGSize {
+        switch self {
+        case .story: return CGSize(width: 540, height: 960)
+        case .square: return CGSize(width: 540, height: 540)
+        }
+    }
+}
+
+struct ShareVerdictCardSheet: View {
+    let primary: VerdictCardPayload
+    let alternate: VerdictCardPayload?
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var useAlternate = false
+    @State private var aspect: VerdictCardAspect = .story
+    @State private var posterUIImage: UIImage?
+    @State private var renderedUIImage: UIImage?
+    @State private var isRendering = false
+
+    private var activeCard: VerdictCardPayload {
+        if useAlternate, let alternate {
+            return alternate
+        }
+        return primary
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    // Optional toggle between Founder's Cut and My Verdict
+                    if let alternate {
+                        Picker("Source", selection: $useAlternate) {
+                            Text(primary.sourceLabel).tag(false)
+                            Text(alternate.sourceLabel).tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    // Format toggle: 9:16 Story vs 1:1 Square
+                    Picker("Aspect Ratio", selection: $aspect) {
+                        ForEach(VerdictCardAspect.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    // Live Card Preview
+                    ZStack {
+                        if let renderedUIImage {
+                            Image(uiImage: renderedUIImage)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: aspect == .story ? 430 : 340)
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                                )
+                                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+                        } else {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(CinemaTheme.surface)
+                                .frame(height: 360)
+                                .overlay {
+                                    VStack(spacing: 10) {
+                                        ProgressView().tint(CinemaTheme.gold)
+                                        Text("Rendering HD Verdict Card…")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.white.opacity(0.65))
+                                    }
+                                }
+                        }
+                    }
+
+                    // Native iOS ShareLink (Instagram Stories, WhatsApp, iMessage, Save Image)
+                    if let renderedUIImage {
+                        let transferableImage = Image(uiImage: renderedUIImage)
+                        ShareLink(
+                            item: transferableImage,
+                            preview: SharePreview(
+                                "\(activeCard.title) — \(CineScoring.format(activeCard.score))/5 on theCineMontage",
+                                image: transferableImage
+                            )
+                        ) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.headline.weight(.bold))
+                                Text("Share or Save HD Card")
+                                    .font(.headline.weight(.black))
+                            }
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Text("Tap above to post to Instagram Stories, WhatsApp, Messages, or choose Save Image.")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.55))
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(20)
+            }
+            .background(CinemaTheme.background.ignoresSafeArea())
+            .navigationTitle("Share Verdict Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .task(id: activeCard.posterUrl) {
+            await loadPosterImage()
+            renderCard()
+        }
+        .onChange(of: aspect) { _, _ in
+            renderCard()
+        }
+        .onChange(of: useAlternate) { _, _ in
+            renderCard()
+        }
+    }
+
+    private func loadPosterImage() async {
+        guard let url = URL(string: activeCard.posterUrl) else { return }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let img = UIImage(data: data) {
+            self.posterUIImage = img
+        }
+    }
+
+    @MainActor
+    private func renderCard() {
+        isRendering = true
+        defer { isRendering = false }
+        let canvas = VerdictCardCanvasView(
+            card: activeCard,
+            aspect: aspect,
+            poster: posterUIImage
+        )
+        let renderer = ImageRenderer(content: canvas)
+        renderer.scale = 2.0 // 1080x1920 or 1080x1080 crisp retina PNG
+        self.renderedUIImage = renderer.uiImage
+    }
+}
+
+private struct VerdictCardCanvasView: View {
+    let card: VerdictCardPayload
+    let aspect: VerdictCardAspect
+    let poster: UIImage?
+
+    var body: some View {
+        let size = aspect.renderSize
+        let isStory = aspect == .story
+        let tier = card.verdict.tier
+
+        ZStack {
+            // Deep obsidian gradient background
+            LinearGradient(
+                colors: [
+                    Color(red: 0.05, green: 0.06, blue: 0.11),
+                    Color(red: 0.03, green: 0.035, blue: 0.055),
+                    Color(red: 0.07, green: 0.08, blue: 0.13),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // Subtle colored ambient aura matching verdict tier
+            RadialGradient(
+                colors: [tier.scoreBadgeFill.opacity(0.32), Color.clear],
+                center: .top,
+                startRadius: 20,
+                endRadius: 360
+            )
+
+            VStack(spacing: isStory ? 26 : 16) {
+                // Brand Header
+                HStack {
+                    HStack(spacing: 8) {
+                        Image("BrandLogo")
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 30, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        HStack(spacing: 0) {
+                            Text("the").foregroundStyle(.white)
+                            Text("Cine").foregroundStyle(CinemaTheme.gold)
+                            Text("Montage").foregroundStyle(.white)
+                        }
+                        .font(.system(size: 18, weight: .black))
+                    }
+                    Spacer()
+                    Text("100% AD-FREE")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundStyle(CinemaTheme.gold)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.4), lineWidth: 1))
+                }
+
+                if isStory {
+                    // Portrait Story Layout
+                    if let poster {
+                        Image(uiImage: poster)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 245, height: 366)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1.5)
+                            )
+                            .shadow(color: .black.opacity(0.65), radius: 22, y: 12)
+                    }
+
+                    VStack(spacing: 8) {
+                        Text("\(card.mediaType.displayName.uppercased()) • \(card.releaseYear) • \(card.language.uppercased())")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundStyle(.white.opacity(0.62))
+
+                        Text(card.title)
+                            .font(.system(size: 30, weight: .black))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
+
+                    scoreBanner(tier: tier, compact: false)
+
+                    if let quote = card.quote?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty {
+                        Text("“\(quote)”")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.84))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                            .padding(.horizontal, 14)
+                    }
+
+                    Spacer(minLength: 0)
+                } else {
+                    // 1:1 Square Layout
+                    HStack(alignment: .center, spacing: 20) {
+                        if let poster {
+                            Image(uiImage: poster)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 175, height: 262)
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 1.5)
+                                )
+                                .shadow(color: .black.opacity(0.6), radius: 16, y: 8)
+                        }
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("\(card.mediaType.displayName.uppercased()) • \(card.releaseYear)")
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(.white.opacity(0.62))
+
+                            Text(card.title)
+                                .font(.system(size: 24, weight: .black))
+                                .foregroundStyle(.white)
+                                .lineLimit(3)
+
+                            scoreBanner(tier: tier, compact: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if let quote = card.quote?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty {
+                        Text("“\(quote)”")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+
+                // Footer
+                HStack {
+                    Text(card.reviewerName.map { "Rated by \($0)" } ?? card.sourceLabel)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.7))
+                    Spacer()
+                    Text("thecinemontage.com")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundStyle(CinemaTheme.gold)
+                }
+                .padding(.top, 8)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                }
+            }
+            .padding(isStory ? 34 : 28)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func scoreBanner(tier: VerdictTier, compact: Bool) -> some View {
+        VStack(alignment: compact ? .leading : .center, spacing: 10) {
+            Text(card.sourceLabel.uppercased())
+                .font(.system(size: 11, weight: .black))
+                .foregroundStyle(CinemaTheme.gold)
+
+            HStack(spacing: 12) {
+                Text("\(CineScoring.format(card.score))")
+                    .font(.system(size: compact ? 34 : 44, weight: .black).monospacedDigit())
+                    .foregroundStyle(tier.scoreBadgeText)
+                    .padding(.horizontal, compact ? 14 : 18)
+                    .padding(.vertical, compact ? 8 : 10)
+                    .background(tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("OUT OF 5")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(.white.opacity(0.55))
+                    Text(card.verdict.message)
+                        .font(.system(size: compact ? 13 : 15, weight: .bold))
+                        .foregroundStyle(tier.badgeForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(compact ? 14 : 18)
+        .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(tier.badgeBorder, lineWidth: 1.2)
+        )
+    }
+}

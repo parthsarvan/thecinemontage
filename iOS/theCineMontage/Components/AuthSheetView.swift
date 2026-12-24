@@ -1,8 +1,10 @@
 import SwiftUI
+import AuthenticationServices
 
 struct AuthSheetView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     @State private var mode: AppState.AuthSheetMode = .login
     @State private var name = ""
@@ -15,7 +17,7 @@ struct AuthSheetView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
+                VStack(spacing: 20) {
                     // Header badge
                     VStack(spacing: 10) {
                         Image("BrandLogo")
@@ -35,14 +37,58 @@ struct AuthSheetView: View {
 
                         Text(
                             mode == .login
-                                ? "Access your Watchlist and rate titles on our stepped scale."
+                                ? "Access your Watchlist, Diary, Wrapped, and rate titles on our stepped scale."
                                 : "Create a free account to rate movies & TV shows in The Room."
                         )
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.65))
                         .multilineTextAlignment(.center)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 6)
+
+                    // 1-Tap Native Sign in with Apple & Google
+                    VStack(spacing: 10) {
+                        SignInWithAppleButton(.continue) { request in
+                            request.requestedScopes = [.fullName, .email]
+                        } onCompletion: { result in
+                            Task { await handleAppleResult(result) }
+                        }
+                        .signInWithAppleButtonStyle(.white)
+                        .frame(height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .disabled(isSubmitting)
+
+                        Button {
+                            Task { await signInWithGoogle() }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "g.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(.white)
+                                Text("Continue with Google")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                            )
+                        }
+                        .disabled(isSubmitting)
+                        .buttonStyle(.plain)
+                    }
+
+                    // Divider
+                    HStack(spacing: 10) {
+                        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                        Text("OR WITH EMAIL")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(.white.opacity(0.45))
+                        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                    }
 
                     // Segmented Switch
                     Picker("Mode", selection: $mode) {
@@ -101,18 +147,16 @@ struct AuthSheetView: View {
                     .disabled(isSubmitting)
                     .buttonStyle(.plain)
 
-                    if mode == .register {
-                        VStack(spacing: 6) {
-                            Text("Zero ads. You can permanently delete your account anytime in Account Settings.")
-                                .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.5))
-                                .multilineTextAlignment(.center)
-                            Button("Read Privacy Policy") {
-                                showPrivacy = true
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(CinemaTheme.gold)
+                    VStack(spacing: 6) {
+                        Text("100% ad-free. You can permanently delete your account anytime in Account Settings.")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.5))
+                            .multilineTextAlignment(.center)
+                        Button("Read Privacy Policy") {
+                            showPrivacy = true
                         }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.gold)
                     }
                 }
                 .padding(22)
@@ -164,6 +208,72 @@ struct AuthSheetView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
             )
+        }
+    }
+
+    private func handleAppleResult(_ result: Result<ASAuthorization, Error>) async {
+        errorMessage = nil
+        switch result {
+        case .failure(let error):
+            if let authErr = error as? ASAuthorizationError, authErr.code == .canceled {
+                return
+            }
+            errorMessage = error.localizedDescription
+        case .success(let auth):
+            guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken,
+                  let identityToken = String(data: tokenData, encoding: .utf8) else {
+                errorMessage = "Could not read Apple Sign-In credential."
+                return
+            }
+            var fullName: String?
+            if let components = credential.fullName {
+                let formatted = PersonNameComponentsFormatter().string(from: components).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !formatted.isEmpty { fullName = formatted }
+            }
+            isSubmitting = true
+            defer { isSubmitting = false }
+            do {
+                try await appState.signInWithApple(identityToken: identityToken, name: fullName)
+                Haptics.success()
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func signInWithGoogle() async {
+        errorMessage = nil
+        guard let url = URL(string: "https://thecinemontage.com/api/auth/google?platform=ios") else {
+            return
+        }
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            let callbackURL = try await webAuthenticationSession.authenticate(
+                using: url,
+                callbackURLScheme: "thecinemontage"
+            )
+            let comps = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)
+            if let err = comps?.queryItems?.first(where: { $0.name == "error" })?.value {
+                errorMessage = "Google sign-in failed (\(err))."
+                return
+            }
+            guard let token = comps?.queryItems?.first(where: { $0.name == "token" })?.value,
+                  !token.isEmpty else {
+                errorMessage = "Missing sign-in token from Google."
+                return
+            }
+            try await appState.completeOAuthTokenLogin(token)
+            Haptics.success()
+            dismiss()
+        } catch {
+            if let authErr = error as? ASWebAuthenticationSessionError,
+               authErr.code == .canceledLogin {
+                return
+            }
+            errorMessage = error.localizedDescription
         }
     }
 
