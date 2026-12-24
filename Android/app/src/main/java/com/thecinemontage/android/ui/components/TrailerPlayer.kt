@@ -1,10 +1,16 @@
 package com.thecinemontage.android.ui.components
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,115 +121,194 @@ fun TrailerPlayer(
             }
         }
 
-        val playerShape = RoundedCornerShape(18.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(playerShape)
-                .background(Color.Black, playerShape)
-                .border(1.dp, Color.White.copy(alpha = 0.14f), playerShape)
-        ) {
-            if (isPlaying) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            setBackgroundColor(android.graphics.Color.BLACK)
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            webChromeClient = WebChromeClient()
-                            val embedUrl =
-                                "https://www.youtube-nocookie.com/embed/$trailerKey?autoplay=1&controls=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&origin=https://thecinemontage.com"
-                            val html = """
-                                <!DOCTYPE html>
-                                <html>
-                                <head>
-                                  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-                                  <style>
-                                    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
-                                    iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
-                                  </style>
-                                </head>
-                                <body>
-                                  <iframe
-                                    src="$embedUrl"
-                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                    allowfullscreen
-                                    referrerpolicy="strict-origin-when-cross-origin">
-                                  </iframe>
-                                </body>
-                                </html>
-                            """.trimIndent()
-                            loadDataWithBaseURL(
-                                "https://thecinemontage.com",
-                                html,
-                                "text/html",
-                                "UTF-8",
-                                null
-                            )
-                        }
-                    }
+        if (isPlaying) {
+            // IMPORTANT: Do NOT wrap hardware-accelerated video WebView in Compose .clip(RoundedCornerShape)
+            // because Compose offscreen clip masks blank out the video Surface on Android (black video + audio).
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(Color.Black)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f))
+            ) {
+                InlineYouTubeWebView(
+                    trailerKey = trailerKey,
+                    modifier = Modifier.fillMaxSize()
                 )
-            } else {
+            }
+        } else {
+            val previewShape = RoundedCornerShape(18.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(previewShape)
+                    .background(Color.Black, previewShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), previewShape)
+                    .clickable { isPlaying = true },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = "$title Official Trailer",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable { isPlaying = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    AsyncImage(
-                        model = thumbnailUrl,
-                        contentDescription = "$title Official Trailer",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.25f),
-                                        Color.Black.copy(alpha = 0.42f),
-                                        Color.Black.copy(alpha = 0.78f)
-                                    )
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.25f),
+                                    Color.Black.copy(alpha = 0.42f),
+                                    Color.Black.copy(alpha = 0.78f)
                                 )
                             )
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        )
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .background(CinemaTheme.Gold),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(66.dp)
-                                .clip(CircleShape)
-                                .background(CinemaTheme.Gold),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Play Official Trailer",
-                                tint = Color.Black,
-                                modifier = Modifier.size(36.dp)
-                            )
-                        }
-                        Text(
-                            text = "Play Official Trailer",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Play Official Trailer",
+                            tint = Color.Black,
+                            modifier = Modifier.size(36.dp)
                         )
                     }
+                    Text(
+                        text = "Play Official Trailer",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
                 }
             }
         }
     }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun InlineYouTubeWebView(
+    trailerKey: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(trailerKey) {
+        onDispose {
+            webViewRef?.apply {
+                stopLoading()
+                onPause()
+                loadUrl("about:blank")
+                destroy()
+            }
+            webViewRef = null
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(android.graphics.Color.BLACK)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    loadWithOverviewMode = true
+                    useWideViewPort = true
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                }
+
+                webViewClient = WebViewClient()
+
+                // Fullscreen video support when user taps YouTube's fullscreen button
+                webChromeClient = object : WebChromeClient() {
+                    private var customView: View? = null
+                    private var customCallback: CustomViewCallback? = null
+
+                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                        val decor = activity?.window?.decorView as? FrameLayout ?: return
+                        if (customView != null) {
+                            callback?.onCustomViewHidden()
+                            return
+                        }
+                        customView = view
+                        customCallback = callback
+                        decor.addView(
+                            view,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        )
+                    }
+
+                    override fun onHideCustomView() {
+                        val decor = activity?.window?.decorView as? FrameLayout
+                        customView?.let { decor?.removeView(it) }
+                        customView = null
+                        customCallback?.onCustomViewHidden()
+                        customCallback = null
+                    }
+                }
+
+                val embedUrl =
+                    "https://www.youtube-nocookie.com/embed/$trailerKey?autoplay=1&controls=1&rel=0&iv_load_policy=3&playsinline=1&fs=1"
+                val html = """
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+                      <style>
+                        * { box-sizing: border-box; }
+                        html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+                        iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+                      </style>
+                    </head>
+                    <body>
+                      <iframe
+                        src="$embedUrl"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                        allowfullscreen
+                        referrerpolicy="strict-origin-when-cross-origin">
+                      </iframe>
+                    </body>
+                    </html>
+                """.trimIndent()
+                loadDataWithBaseURL(
+                    "https://thecinemontage.com",
+                    html,
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
+                webViewRef = this
+            }
+        }
+    )
 }
