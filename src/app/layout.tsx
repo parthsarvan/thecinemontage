@@ -125,6 +125,12 @@ export default function RootLayout({
 
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-xs text-zinc-400">
                 <AppStoreBadge variant="default" />
+                <Link
+                  href="/why-cinemontage"
+                  className="text-yellow-300 font-semibold hover:text-yellow-200 transition"
+                >
+                  Why CineMontage
+                </Link>
                 <Link href="/founder" className="hover:text-white transition">
                   The Founders
                 </Link>

@@ -49,7 +49,7 @@ export function Navbar() {
   };
 
   const navLinkClass = (active: boolean) =>
-    `text-sm transition ${
+    `text-[13px] xl:text-sm whitespace-nowrap transition ${
       active
         ? "font-extrabold text-white"
         : "font-medium text-zinc-400 hover:text-white"
@@ -67,19 +67,19 @@ export function Navbar() {
       }`}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6 lg:gap-7 min-w-0">
-          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+        <div className="flex items-center gap-4 lg:gap-5 min-w-0">
+          <Link href="/" className="flex items-center gap-2 group shrink-0">
             <img
               src="/logo.png"
               alt="theCineMontage"
-              className="h-9 w-9 rounded-lg object-cover border border-yellow-400/35 shadow-md shadow-black/50 group-hover:scale-105 transition"
+              className="h-8 w-8 rounded-lg object-cover border border-yellow-400/35 shadow-md shadow-black/50 group-hover:scale-105 transition"
             />
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-white">
+            <span className="text-base font-extrabold tracking-tight text-white whitespace-nowrap">
               the<span className="text-yellow-400">Cine</span>Montage
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-5 lg:gap-6">
+          <nav className="hidden md:flex items-center gap-3.5 lg:gap-5 shrink-0">
             <Link href="/" className={navLinkClass(pathname === "/")}>
               Home
             </Link>
@@ -101,19 +101,25 @@ export function Navbar() {
             >
               Explore
             </Link>
+            <Link
+              href="/why-cinemontage"
+              className={navLinkClass(pathname === "/why-cinemontage")}
+            >
+              Why CineMontage
+            </Link>
           </nav>
         </div>
 
         {/* Desktop Right Controls */}
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2 shrink-0">
           <form onSubmit={handleSearch} className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search titles, cast..."
-              className="w-44 lg:w-60 rounded-full border border-white/10 bg-white/5 pl-9 pr-4 py-1.5 text-sm text-white placeholder-zinc-400 focus:w-64 lg:focus:w-72 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
+              placeholder="Search..."
+              className="w-28 lg:w-36 xl:w-44 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs sm:text-sm text-white placeholder-zinc-400 focus:w-40 lg:focus:w-48 xl:focus:w-56 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
             />
           </form>
 
@@ -241,6 +247,7 @@ export function Navbar() {
               { href: "/movies", label: "Movies" },
               { href: "/series", label: "TV Series" },
               { href: "/explore", label: "Explore All" },
+              { href: "/why-cinemontage", label: "Why CineMontage" },
               { href: "/wrapped", label: "Diary & Wrapped" },
               { href: "/privacy", label: "Privacy Policy" },
             ].map((item) => {
