@@ -370,11 +370,11 @@ export function WhyCineMontageClient() {
   const activeRows = tableTab === "global" ? GLOBAL_ROWS : INDIAN_ROWS;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-24 pb-20 space-y-16">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-16 sm:pb-20 space-y-12 sm:space-y-16">
       {/* 1. Cinematic Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#161a2c] via-[#101320] to-[#08090d] p-7 sm:p-12 shadow-2xl text-center space-y-6">
-        <div className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-yellow-300">
-          <EyeOff className="h-3.5 w-3.5" />
+      <section className="relative overflow-hidden rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#161a2c] via-[#101320] to-[#08090d] p-6 sm:p-12 shadow-2xl text-center space-y-5 sm:space-y-6">
+        <div className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-3.5 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.12em] text-yellow-300">
+          <EyeOff className="h-3.5 w-3.5 shrink-0" />
           100% Ad-Free · Zero Trackers · Zero Paywalls
         </div>
 
@@ -414,7 +414,7 @@ export function WhyCineMontageClient() {
       </section>
 
       {/* 2. Interactive 2-Tab Comparison Table */}
-      <section className="space-y-6">
+      <section className="space-y-5 sm:space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-yellow-400">
@@ -430,12 +430,12 @@ export function WhyCineMontageClient() {
             </p>
           </div>
 
-          {/* 2-Tab Switcher */}
-          <div className="inline-flex self-start md:self-auto rounded-2xl border border-white/15 bg-[#10131d] p-1.5">
+          {/* 2-Tab Switcher — full width on phones for easy thumb tapping */}
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-2xl border border-white/15 bg-[#10131d] p-1.5 gap-1">
             <button
               type="button"
               onClick={() => setTableTab("global")}
-              className={`rounded-xl px-4 py-2 text-xs font-extrabold transition cursor-pointer ${
+              className={`rounded-xl px-3 sm:px-4 py-2 text-xs font-extrabold transition cursor-pointer whitespace-nowrap ${
                 tableTab === "global"
                   ? "bg-yellow-400 text-black shadow-md"
                   : "text-zinc-400 hover:text-white"
@@ -446,7 +446,7 @@ export function WhyCineMontageClient() {
             <button
               type="button"
               onClick={() => setTableTab("indian")}
-              className={`rounded-xl px-4 py-2 text-xs font-extrabold transition cursor-pointer ${
+              className={`rounded-xl px-3 sm:px-4 py-2 text-xs font-extrabold transition cursor-pointer whitespace-nowrap ${
                 tableTab === "indian"
                   ? "bg-yellow-400 text-black shadow-md"
                   : "text-zinc-400 hover:text-white"
@@ -457,19 +457,25 @@ export function WhyCineMontageClient() {
           </div>
         </div>
 
+        <div className="flex items-center justify-end md:hidden">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-semibold text-zinc-400">
+            Swipe table to compare platforms →
+          </span>
+        </div>
+
         <div className="overflow-x-auto rounded-3xl border border-white/12 bg-[#0d1019] shadow-2xl">
-          <table className="w-full min-w-[760px] border-collapse text-left">
+          <table className="w-full min-w-[740px] border-collapse text-left">
             <thead>
               <tr className="border-b border-white/10 bg-[#121624]">
-                <th className="py-5 px-5 text-xs font-extrabold uppercase tracking-wider text-zinc-400 w-[30%]">
+                <th className="sticky left-0 z-10 bg-[#121624] py-4 sm:py-5 px-4 sm:px-5 text-xs font-extrabold uppercase tracking-wider text-zinc-400 w-[185px] sm:w-[30%] border-r border-white/10 md:border-r-0">
                   Feature
                 </th>
-                <th className="py-5 px-4 text-center bg-yellow-400/[0.09] border-x border-yellow-400/25">
+                <th className="py-4 sm:py-5 px-3 sm:px-4 text-center bg-yellow-400/[0.09] border-x border-yellow-400/25">
                   <div className="flex flex-col items-center gap-1">
-                    <span className="text-sm font-black text-white">
+                    <span className="text-xs sm:text-sm font-black text-white whitespace-nowrap">
                       the<span className="text-yellow-400">Cine</span>Montage
                     </span>
-                    <span className="rounded-full bg-yellow-400 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-black">
+                    <span className="rounded-full bg-yellow-400 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-black whitespace-nowrap">
                       Free &amp; Ad-Free
                     </span>
                   </div>
@@ -477,7 +483,7 @@ export function WhyCineMontageClient() {
                 {activePlatforms.map((name) => (
                   <th
                     key={name}
-                    className="py-5 px-3 text-center text-xs font-extrabold text-zinc-300"
+                    className="py-4 sm:py-5 px-3 text-center text-xs font-extrabold text-zinc-300"
                   >
                     {name}
                   </th>
@@ -490,19 +496,19 @@ export function WhyCineMontageClient() {
                   key={row.feature}
                   className="hover:bg-white/[0.02] transition"
                 >
-                  <td className="py-4 px-5">
-                    <p className="text-sm font-extrabold text-white">
+                  <td className="sticky left-0 z-10 bg-[#0d1019] py-3.5 sm:py-4 px-4 sm:px-5 border-r border-white/10 md:border-r-0">
+                    <p className="text-xs sm:text-sm font-extrabold text-white leading-snug">
                       {row.feature}
                     </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                    <p className="hidden sm:block text-[11px] text-zinc-400 mt-0.5 leading-snug">
                       {row.subtitle}
                     </p>
                   </td>
-                  <td className="py-4 px-4 bg-yellow-400/[0.05] border-x border-yellow-400/20">
+                  <td className="py-3.5 sm:py-4 px-3 sm:px-4 bg-yellow-400/[0.05] border-x border-yellow-400/20">
                     <RenderCell cell={row.cinemontage} highlight />
                   </td>
                   {row.others.map((cell, i) => (
-                    <td key={i} className="py-4 px-3">
+                    <td key={i} className="py-3.5 sm:py-4 px-3">
                       <RenderCell cell={cell} />
                     </td>
                   ))}
