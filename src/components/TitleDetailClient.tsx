@@ -31,15 +31,21 @@ import {
   ChevronRight,
   Plus,
   Pencil,
+  Eye,
+  Image as ImageIcon,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
-import { useAuth } from "./AuthProvider";
+import { useAuth, type WatchVenue } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import { PosterCard } from "./PosterCard";
 import { CinemaTrailerPlayer } from "./CinemaTrailerPlayer";
 import { FoundersCutReviewCard } from "./FoundersCutReviewCard";
 import { RoomReviewCard } from "./RoomReviewCard";
+import {
+  ShareVerdictCardModal,
+  type VerdictCardData,
+} from "./ShareVerdictCardModal";
 
 interface TitleDetailClientProps {
   initialTitle: PublicTitleDTO;
@@ -91,8 +97,13 @@ export function TitleDetailClient({
     libraryLoaded,
     watchlistIds,
     notifyingIds,
+    followingIds,
+    blockedIds,
+    diaryByTitleId,
     toggleWatchlist,
     toggleNotify,
+    logDiaryEntry,
+    removeDiaryEntry,
   } = useAuth();
   const [title, setTitle] = useState<PublicTitleDTO>(initialTitle);
   const [reviews, setReviews] = useState<RoomReviewDTO[]>(initialReviews);
@@ -101,6 +112,12 @@ export function TitleDetailClient({
   const [showAllReviewsModal, setShowAllReviewsModal] = useState(false);
   const [expandedRoomReview, setExpandedRoomReview] =
     useState<RoomReviewDTO | null>(null);
+  const [showDiaryPicker, setShowDiaryPicker] = useState(false);
+  const [savingDiary, setSavingDiary] = useState(false);
+  const [verdictCardState, setVerdictCardState] = useState<{
+    primary: VerdictCardData;
+    alternate?: VerdictCardData | null;
+  } | null>(null);
   const [localInWatchlist, setLocalInWatchlist] =
     useState<boolean>(initialInWatchlist);
   const [togglingWatchlist, setTogglingWatchlist] = useState(false);
@@ -314,6 +331,83 @@ export function TitleDetailClient({
     return () => window.removeEventListener("keydown", onKey);
   }, [showRateModal, showAllReviewsModal, expandedRoomReview, showConfirmModal]);
 
+  const diaryEntry = user ? diaryByTitleId[title.id] : undefined;
+
+  // Filter out reviews from blocked users & bubble followed reviewers to the front
+  const sortedReviews = [...reviews]
+    .filter((r) => !blockedIds.has(r.userId))
+    .sort((a, b) => {
+    const aMine = user?.userId === a.userId ? 2 : followingIds.has(a.userId) ? 1 : 0;
+    const bMine = user?.userId === b.userId ? 2 : followingIds.has(b.userId) ? 1 : 0;
+    if (aMine !== bMine) return bMine - aMine;
+    return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+  });
+
+  const handleLogDiary = async (venue: WatchVenue) => {
+    setSavingDiary(true);
+    try {
+      await logDiaryEntry(title.id, venue);
+      setShowDiaryPicker(false);
+    } finally {
+      setSavingDiary(false);
+    }
+  };
+
+  const handleRemoveDiary = async () => {
+    setSavingDiary(true);
+    try {
+      await removeDiaryEntry(title.id);
+      setShowDiaryPicker(false);
+    } finally {
+      setSavingDiary(false);
+    }
+  };
+
+  const openTitleVerdictCard = () => {
+    const foundersCard: VerdictCardData = {
+      title: title.title,
+      slug: title.slug,
+      releaseYear: title.releaseYear,
+      language: title.language,
+      mediaType: title.type,
+      posterUrl: title.posterUrl,
+      score: title.foundersCutScore,
+      reviewerLabel: "THE FOUNDER'S CUT",
+      quote: null,
+    };
+    const myCard: VerdictCardData | null = existingUserReview
+      ? {
+          title: title.title,
+          slug: title.slug,
+          releaseYear: title.releaseYear,
+          language: title.language,
+          mediaType: title.type,
+          posterUrl: title.posterUrl,
+          score: existingUserReview.score,
+          reviewerLabel: `${existingUserReview.userName} • THE ROOM`,
+          quote: existingUserReview.comment?.trim() || null,
+        }
+      : null;
+    setVerdictCardState({ primary: foundersCard, alternate: myCard });
+  };
+
+  const openRoomReviewCard = (rev: RoomReviewDTO) => {
+    setVerdictCardState({
+      primary: {
+        title: title.title,
+        slug: title.slug,
+        releaseYear: title.releaseYear,
+        language: title.language,
+        mediaType: title.type,
+        posterUrl: title.posterUrl,
+        score: rev.score,
+        reviewerLabel: `${rev.userName} • THE ROOM`,
+        quote: rev.comment?.trim() || null,
+      },
+      alternate: null,
+    });
+  };
+
   const backdrop = title.backdropUrl || title.posterUrl;
 
   return (
@@ -440,6 +534,90 @@ export function TitleDetailClient({
                   />
                   {inWatchlist ? "In My Watchlist" : "Add to Watchlist"}
                 </button>
+
+                {/* Log Watched Venue (Watch Diary -> CineMontage Wrapped) */}
+                {!title.isUpcoming && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={savingDiary}
+                      onClick={() => {
+                        if (!user) {
+                          openAuthModal("register");
+                          return;
+                        }
+                        setShowDiaryPicker((prev) => !prev);
+                      }}
+                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                        diaryEntry
+                          ? "border border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                          : "border border-white/15 bg-white/5 text-zinc-200 hover:border-emerald-400/50 hover:text-white"
+                      }`}
+                    >
+                      <Eye className="h-4 w-4" />
+                      {diaryEntry
+                        ? `Watched · ${
+                            diaryEntry.venue === "IMAX"
+                              ? "IMAX"
+                              : diaryEntry.venue === "THEATER"
+                                ? "Theater"
+                                : "Couch"
+                          }`
+                        : "Log Watched"}
+                    </button>
+
+                    {showDiaryPicker && (
+                      <div className="absolute left-0 top-full mt-2 z-30 w-56 rounded-2xl border border-white/15 bg-[#121624] p-3 shadow-2xl space-y-2">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 px-1">
+                          Where did you watch it?
+                        </p>
+                        {(
+                          [
+                            { id: "IMAX", label: "IMAX / Dolby / 4DX" },
+                            { id: "THEATER", label: "Regular Theater" },
+                            { id: "COUCH", label: "Couch / OTT" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleLogDiary(opt.id)}
+                            className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                              diaryEntry?.venue === opt.id
+                                ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
+                                : "bg-white/5 text-zinc-200 hover:bg-white/10"
+                            }`}
+                          >
+                            <span>{opt.label}</span>
+                            {diaryEntry?.venue === opt.id && (
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            )}
+                          </button>
+                        ))}
+                        {diaryEntry && (
+                          <button
+                            type="button"
+                            onClick={handleRemoveDiary}
+                            className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                          >
+                            Remove from Diary
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!title.isUpcoming && (
+                  <button
+                    type="button"
+                    onClick={openTitleVerdictCard}
+                    className="inline-flex items-center gap-2 rounded-full border border-yellow-400/40 bg-yellow-400/10 px-4 py-2 text-xs sm:text-sm font-bold text-yellow-200 hover:bg-yellow-400/20 transition cursor-pointer"
+                  >
+                    <ImageIcon className="h-4 w-4 text-yellow-400" />
+                    Verdict Card
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -972,18 +1150,30 @@ export function TitleDetailClient({
             </div>
 
             {feedback && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-300">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-300">
                 <span className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   {feedback}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setFeedback(null)}
-                  className="text-emerald-200/70 hover:text-white cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-2.5">
+                  {existingUserReview && (
+                    <button
+                      type="button"
+                      onClick={() => openRoomReviewCard(existingUserReview)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3 py-1 text-[11px] font-black text-black hover:bg-yellow-300 transition cursor-pointer"
+                    >
+                      <ImageIcon className="h-3 w-3" />
+                      Share My Verdict Card
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFeedback(null)}
+                    className="text-emerald-200/70 hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1014,16 +1204,18 @@ export function TitleDetailClient({
                 ref={roomCarouselRef}
                 className="flex gap-4 overflow-x-auto pb-3 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
-                {reviews.map((rev) => (
+                {sortedReviews.map((rev) => (
                   <RoomReviewCard
                     key={rev.id}
                     review={rev}
                     mediaType={title.type}
                     isCurrentUser={user?.userId === rev.userId}
+                    isFollowedReviewer={followingIds.has(rev.userId)}
                     canAdminDelete={user?.role === "ADMIN"}
                     onDelete={handleDeleteReview}
                     carouselMode
                     onExpandReview={(r) => setExpandedRoomReview(r)}
+                    onShareCard={openRoomReviewCard}
                   />
                 ))}
               </div>
@@ -1221,14 +1413,16 @@ export function TitleDetailClient({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3.5">
-              {reviews.map((rev) => (
+              {sortedReviews.map((rev) => (
                 <RoomReviewCard
                   key={rev.id}
                   review={rev}
                   mediaType={title.type}
                   isCurrentUser={user?.userId === rev.userId}
+                  isFollowedReviewer={followingIds.has(rev.userId)}
                   canAdminDelete={user?.role === "ADMIN"}
                   onDelete={handleDeleteReview}
+                  onShareCard={openRoomReviewCard}
                 />
               ))}
             </div>
@@ -1272,6 +1466,15 @@ export function TitleDetailClient({
             />
           </div>
         </div>
+      )}
+
+      {/* Shareable Verdict Card (9:16 Story & 1:1 Post PNG) Modal */}
+      {verdictCardState && (
+        <ShareVerdictCardModal
+          data={verdictCardState.primary}
+          alternateData={verdictCardState.alternate}
+          onClose={() => setVerdictCardState(null)}
+        />
       )}
 
       {/* Confirmation Modal before posting/updating Room Score */}

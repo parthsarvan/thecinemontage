@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Trash2, ArrowUpRight } from "lucide-react";
+import { Trash2, ArrowUpRight, Image as ImageIcon } from "lucide-react";
 import type { RoomReviewDTO } from "@/lib/serializers";
 import {
   formatScore,
@@ -46,21 +46,25 @@ interface RoomReviewCardProps {
   review: RoomReviewDTO;
   mediaType: MediaType;
   isCurrentUser: boolean;
+  isFollowedReviewer?: boolean;
   canAdminDelete: boolean;
   onDelete: (reviewId: string) => void;
   /** Compact fixed-width card mode for the horizontal RT-style carousel */
   carouselMode?: boolean;
   onExpandReview?: (review: RoomReviewDTO) => void;
+  onShareCard?: (review: RoomReviewDTO) => void;
 }
 
 export function RoomReviewCard({
   review,
   mediaType,
   isCurrentUser,
+  isFollowedReviewer = false,
   canAdminDelete,
   onDelete,
   carouselMode = false,
   onExpandReview,
+  onShareCard,
 }: RoomReviewCardProps) {
   const verdict = getVerdict(review.score, mediaType);
   const commentText = review.comment?.trim() ?? "";
@@ -109,6 +113,11 @@ export function RoomReviewCard({
                   {isCurrentUser && (
                     <span className="rounded bg-yellow-400/15 border border-yellow-400/30 px-1.5 py-0.5 text-[9px] font-bold text-yellow-300 shrink-0">
                       You
+                    </span>
+                  )}
+                  {!isCurrentUser && isFollowedReviewer && (
+                    <span className="rounded bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 shrink-0">
+                      Following
                     </span>
                   )}
                 </div>
@@ -163,19 +172,32 @@ export function RoomReviewCard({
           )}
         </div>
 
-        {/* Bottom subtle footer: See more + View Profile link */}
+        {/* Bottom subtle footer: See more + Share Card + View Profile link */}
         <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/8 text-[11px]">
-          {isTruncated && onExpandReview ? (
-            <button
-              type="button"
-              onClick={() => onExpandReview(review)}
-              className="font-bold text-yellow-300 hover:text-yellow-200 transition cursor-pointer"
-            >
-              See more
-            </button>
-          ) : (
-            <span className="text-zinc-600">The Room</span>
-          )}
+          <div className="flex items-center gap-3">
+            {isTruncated && onExpandReview ? (
+              <button
+                type="button"
+                onClick={() => onExpandReview(review)}
+                className="font-bold text-yellow-300 hover:text-yellow-200 transition cursor-pointer"
+              >
+                See more
+              </button>
+            ) : (
+              <span className="text-zinc-600">The Room</span>
+            )}
+            {isCurrentUser && onShareCard && (
+              <button
+                type="button"
+                onClick={() => onShareCard(review)}
+                className="inline-flex items-center gap-1 font-semibold text-yellow-300/90 hover:text-yellow-200 transition cursor-pointer"
+                title="Share your verdict as an Instagram Story card"
+              >
+                <ImageIcon className="h-3 w-3" />
+                Share My Card
+              </button>
+            )}
+          </div>
 
           <Link
             href={`/member/${review.userId}`}

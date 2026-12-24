@@ -8,6 +8,7 @@ import { buildHomeFeed } from "@/lib/feed";
 import { HeroBanner } from "./HeroBanner";
 import { PosterRow } from "./PosterRow";
 import { HomeWatchlistRow } from "./HomeWatchlistRow";
+import { TonightsPickWidget } from "./TonightsPickWidget";
 
 interface CatalogShowcaseProps {
   mode: "ALL" | MediaType;
@@ -107,6 +108,9 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
             seeAllHref={`/explore?${exploreTypeQuery}status=upcoming`}
           />
         )}
+
+        {/* Tonight's Pick — 10-Second Platform + Mood + Verdict Finder */}
+        <TonightsPickWidget defaultType={mode} />
 
         {/* Member Watchlist (filtered to Movies / Series / All automatically) */}
         <HomeWatchlistRow mediaType={mode === "ALL" ? undefined : mode} />

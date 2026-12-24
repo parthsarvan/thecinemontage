@@ -17,6 +17,8 @@ import {
   Bookmark,
   KeyRound,
   X,
+  ShieldBan,
+  Sparkles,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
@@ -49,9 +51,13 @@ interface AccountDetails {
 
 export function AccountClient() {
   const router = useRouter();
-  const { user, loading: authLoading, refreshUser, openAuthModal } = useAuth();
+  const { user, loading: authLoading, refreshUser, openAuthModal, unblockUser } =
+    useAuth();
   const [account, setAccount] = useState<AccountDetails | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(true);
+  const [blockedUsers, setBlockedUsers] = useState<
+    Array<{ id: string; name: string; blockedAt: string }>
+  >([]);
 
   const [displayName, setDisplayName] = useState("");
   const [savingName, setSavingName] = useState(false);
@@ -75,9 +81,10 @@ export function AccountClient() {
   const loadAccount = useCallback(async () => {
     setLoadingAccount(true);
     try {
-      const [accRes, wlRes] = await Promise.all([
+      const [accRes, wlRes, blockRes] = await Promise.all([
         fetch("/api/account", { cache: "no-store" }),
         fetch("/api/watchlist", { cache: "no-store" }),
+        fetch("/api/members/blocked", { cache: "no-store" }),
       ]);
       if (!accRes.ok) {
         setAccount(null);
@@ -90,6 +97,10 @@ export function AccountClient() {
       if (wlRes.ok) {
         const wlData = await wlRes.json();
         setWatchlist(wlData.titles ?? []);
+      }
+      if (blockRes.ok) {
+        const bData = await blockRes.json();
+        setBlockedUsers(bData.blocked ?? []);
       }
     } finally {
       setLoadingAccount(false);
@@ -276,13 +287,29 @@ export function AccountClient() {
             Manage your profile, Room reviews, and data preferences.
           </p>
         </div>
-        <Link
-          href="/privacy"
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition"
-        >
-          <Shield className="h-3.5 w-3.5 text-yellow-400" />
-          Privacy Policy
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            href={`/member/${account.userId}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3.5 py-2 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition"
+          >
+            <UserIcon className="h-3.5 w-3.5" />
+            My Public Profile &amp; Followers
+          </Link>
+          <Link
+            href="/wrapped"
+            className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/35 bg-yellow-400/15 px-3.5 py-2 text-xs font-bold text-yellow-200 hover:bg-yellow-400/25 transition"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Diary &amp; Wrapped
+          </Link>
+          <Link
+            href="/privacy"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition"
+          >
+            <Shield className="h-3.5 w-3.5 text-yellow-400" />
+            Privacy Policy
+          </Link>
+        </div>
       </div>
 
       {/* Profile Summary + Edit Name */}
@@ -544,6 +571,65 @@ export function AccountClient() {
                 </Link>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      {/* Blocked Users Management */}
+      <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+              <ShieldBan className="h-4 w-4 text-rose-400" />
+              Blocked Users ({blockedUsers.length})
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Blocked members cannot follow you and their reviews in The Room
+              are hidden from your view.
+            </p>
+          </div>
+        </div>
+
+        {blockedUsers.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            You haven&apos;t blocked anyone.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {blockedUsers.map((b) => (
+              <div
+                key={b.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#08090d] px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">
+                    {b.name}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    Blocked{" "}
+                    {new Date(b.blockedAt).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await unblockUser(b.id);
+                    if (ok) {
+                      setBlockedUsers((prev) =>
+                        prev.filter((item) => item.id !== b.id)
+                      );
+                    }
+                  }}
+                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                >
+                  Unblock
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </section>

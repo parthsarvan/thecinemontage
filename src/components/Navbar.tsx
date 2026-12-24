@@ -11,6 +11,7 @@ import {
   Menu,
   X,
   Shield,
+  Sparkles,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { AppStoreBadge } from "./AppStoreBadge";
@@ -127,6 +128,14 @@ export function Navbar() {
                   Admin Studio
                 </Link>
               )}
+              <Link
+                href="/wrapped"
+                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition whitespace-nowrap"
+                title="Watch Diary & CineMontage Wrapped"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-yellow-300" />
+                Wrapped
+              </Link>
               <NotificationBell />
               <Link
                 href="/account"
@@ -179,6 +188,14 @@ export function Navbar() {
           )}
           {!loading && user && (
             <>
+              <Link
+                href="/wrapped"
+                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition whitespace-nowrap"
+                title="Watch Diary & CineMontage Wrapped"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-yellow-300" />
+                Wrapped
+              </Link>
               <NotificationBell />
               <Link
                 href="/account"
@@ -224,7 +241,7 @@ export function Navbar() {
               { href: "/movies", label: "Movies" },
               { href: "/series", label: "TV Series" },
               { href: "/explore", label: "Explore All" },
-              { href: "/explore?tier=premium", label: "IMAX & 4K Picks" },
+              { href: "/wrapped", label: "Diary & Wrapped" },
               { href: "/privacy", label: "Privacy Policy" },
             ].map((item) => {
               const active = pathname === item.href;

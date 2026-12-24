@@ -18,6 +18,13 @@ export interface AuthUser {
   role: "MEMBER" | "ADMIN";
 }
 
+export type WatchVenue = "IMAX" | "THEATER" | "COUCH";
+
+export interface DiaryBadgeInfo {
+  venue: WatchVenue;
+  watchedOn: string;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
@@ -25,10 +32,20 @@ interface AuthContextValue {
   watchlistIds: Set<string>;
   watchlistTitles: PublicTitleDTO[];
   notifyingIds: Set<string>;
+  followingIds: Set<string>;
+  blockedIds: Set<string>;
+  diaryByTitleId: Record<string, DiaryBadgeInfo>;
   toggleWatchlist: (titleId: string) => Promise<boolean | null>;
   toggleNotify: (
     titleId: string
   ) => Promise<{ interested: boolean; notifyCount: number } | null>;
+  toggleFollow: (
+    memberId: string
+  ) => Promise<{ following: boolean; followerCount: number } | null>;
+  blockUser: (memberId: string) => Promise<boolean>;
+  unblockUser: (memberId: string) => Promise<boolean>;
+  logDiaryEntry: (titleId: string, venue: WatchVenue) => Promise<boolean>;
+  removeDiaryEntry: (titleId: string) => Promise<boolean>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
   openAuthModal: (mode?: "login" | "register") => void;
@@ -41,8 +58,16 @@ const AuthContext = createContext<AuthContextValue>({
   watchlistIds: new Set(),
   watchlistTitles: [],
   notifyingIds: new Set(),
+  followingIds: new Set(),
+  blockedIds: new Set(),
+  diaryByTitleId: {},
   toggleWatchlist: async () => null,
   toggleNotify: async () => null,
+  toggleFollow: async () => null,
+  blockUser: async () => false,
+  unblockUser: async () => false,
+  logDiaryEntry: async () => false,
+  removeDiaryEntry: async () => false,
   refreshUser: async () => {},
   logout: async () => {},
   openAuthModal: () => {},
@@ -59,8 +84,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
   const [watchlistTitles, setWatchlistTitles] = useState<PublicTitleDTO[]>([]);
   const [notifyingIds, setNotifyingIds] = useState<Set<string>>(new Set());
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [diaryByTitleId, setDiaryByTitleId] = useState<
+    Record<string, DiaryBadgeInfo>
+  >({});
+
   const [modalOpen, setModalOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [oauthStatus, setOauthStatus] = useState<{
+    google: boolean;
+    apple: boolean;
+  }>({ google: false, apple: false });
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -70,9 +105,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadUserLibrary = useCallback(async () => {
     try {
-      const [wlRes, notifyRes] = await Promise.all([
+      const [wlRes, notifyRes, followRes, blockRes, diaryRes] = await Promise.all([
         fetch("/api/watchlist", { cache: "no-store" }),
         fetch("/api/upcoming/notify", { cache: "no-store" }),
+        fetch("/api/members/following", { cache: "no-store" }),
+        fetch("/api/members/blocked", { cache: "no-store" }),
+        fetch("/api/diary", { cache: "no-store" }),
       ]);
       if (wlRes.ok) {
         const wlData = await wlRes.json();
@@ -82,6 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (notifyRes.ok) {
         const nData = await notifyRes.json();
         setNotifyingIds(new Set<string>(nData.titleIds ?? []));
+      }
+      if (followRes.ok) {
+        const fData = await followRes.json();
+        setFollowingIds(new Set<string>(fData.followingIds ?? []));
+      }
+      if (blockRes.ok) {
+        const bData = await blockRes.json();
+        setBlockedIds(new Set<string>(bData.blockedIds ?? []));
+      }
+      if (diaryRes.ok) {
+        const dData = await diaryRes.json();
+        setDiaryByTitleId(dData.byTitleId ?? {});
       }
     } catch {
       // ignore
@@ -104,6 +154,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshUser();
+    fetch("/api/auth/oauth/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setOauthStatus({ google: Boolean(d.google), apple: Boolean(d.apple) });
+      })
+      .catch(() => {});
+
+    // Surface OAuth callback errors if redirected back with ?oauth_error=
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const oauthErr = sp.get("oauth_error");
+      if (oauthErr) {
+        setModalOpen(true);
+        if (oauthErr === "google_not_configured") {
+          setError(
+            "Sign in with Google is wired and ready — add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET to .env to activate."
+          );
+        } else if (oauthErr === "apple_not_configured") {
+          setError(
+            "Sign in with Apple is wired and ready — add APPLE_CLIENT_ID to .env to activate."
+          );
+        } else {
+          setError("Could not complete social sign-in. Please try again.");
+        }
+        sp.delete("oauth_error");
+        const cleanUrl = `${window.location.pathname}${
+          sp.toString() ? `?${sp.toString()}` : ""
+        }${window.location.hash}`;
+        window.history.replaceState({}, "", cleanUrl);
+      }
+    }
   }, [refreshUser]);
 
   useEffect(() => {
@@ -114,14 +195,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setWatchlistIds(new Set());
       setWatchlistTitles([]);
       setNotifyingIds(new Set());
+      setFollowingIds(new Set());
+      setBlockedIds(new Set());
+      setDiaryByTitleId({});
     }
   }, [user, loadUserLibrary]);
 
-  const openAuthModal = useCallback((initialMode: "login" | "register" = "login") => {
-    setMode(initialMode);
-    setError(null);
-    setModalOpen(true);
-  }, []);
+  const openAuthModal = useCallback(
+    (initialMode: "login" | "register" = "login") => {
+      setMode(initialMode);
+      setError(null);
+      setModalOpen(true);
+    },
+    []
+  );
 
   const toggleWatchlist = useCallback(
     async (titleId: string): Promise<boolean | null> => {
@@ -130,7 +217,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
 
-      // Optimistic toggle
       const wasIn = watchlistIds.has(titleId);
       setWatchlistIds((prev) => {
         const next = new Set(prev);
@@ -149,12 +235,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ titleId }),
         });
         if (!res.ok) {
-          // Revert on error
           await loadUserLibrary();
           return null;
         }
         const data = await res.json();
-        // Refresh full watchlist titles cleanly so HomeWatchlistRow updates immediately
         const wlRes = await fetch("/api/watchlist", { cache: "no-store" });
         if (wlRes.ok) {
           const wlData = await wlRes.json();
@@ -217,10 +301,183 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user, notifyingIds, openAuthModal, loadUserLibrary]
   );
 
+  const toggleFollow = useCallback(
+    async (
+      memberId: string
+    ): Promise<{ following: boolean; followerCount: number } | null> => {
+      if (!user) {
+        openAuthModal("register");
+        return null;
+      }
+      const wasFollowing = followingIds.has(memberId);
+      setFollowingIds((prev) => {
+        const next = new Set(prev);
+        if (wasFollowing) next.delete(memberId);
+        else next.add(memberId);
+        return next;
+      });
+
+      try {
+        const res = await fetch(`/api/members/${memberId}/follow`, {
+          method: "POST",
+        });
+        if (!res.ok) {
+          await loadUserLibrary();
+          return null;
+        }
+        const data = await res.json();
+        const following = Boolean(data.following);
+        setFollowingIds((prev) => {
+          const next = new Set(prev);
+          if (following) next.add(memberId);
+          else next.delete(memberId);
+          return next;
+        });
+        return { following, followerCount: Number(data.followerCount ?? 0) };
+      } catch {
+        await loadUserLibrary();
+        return null;
+      }
+    },
+    [user, followingIds, openAuthModal, loadUserLibrary]
+  );
+
+  const blockUser = useCallback(
+    async (memberId: string): Promise<boolean> => {
+      if (!user) {
+        openAuthModal("login");
+        return false;
+      }
+      setBlockedIds((prev) => new Set(prev).add(memberId));
+      setFollowingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(memberId);
+        return next;
+      });
+      try {
+        const res = await fetch(`/api/members/${memberId}/block`, {
+          method: "POST",
+        });
+        if (!res.ok) {
+          await loadUserLibrary();
+          return false;
+        }
+        return true;
+      } catch {
+        await loadUserLibrary();
+        return false;
+      }
+    },
+    [user, openAuthModal, loadUserLibrary]
+  );
+
+  const unblockUser = useCallback(
+    async (memberId: string): Promise<boolean> => {
+      if (!user) return false;
+      setBlockedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(memberId);
+        return next;
+      });
+      try {
+        const res = await fetch(`/api/members/${memberId}/block`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          await loadUserLibrary();
+          return false;
+        }
+        return true;
+      } catch {
+        await loadUserLibrary();
+        return false;
+      }
+    },
+    [user, loadUserLibrary]
+  );
+
+  const logDiaryEntry = useCallback(
+    async (titleId: string, venue: WatchVenue): Promise<boolean> => {
+      if (!user) {
+        openAuthModal("register");
+        return false;
+      }
+      const nowIso = new Date().toISOString();
+      setDiaryByTitleId((prev) => ({
+        ...prev,
+        [titleId]: { venue, watchedOn: nowIso },
+      }));
+      try {
+        const res = await fetch("/api/diary", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ titleId, venue }),
+        });
+        if (!res.ok) {
+          await loadUserLibrary();
+          return false;
+        }
+        return true;
+      } catch {
+        await loadUserLibrary();
+        return false;
+      }
+    },
+    [user, openAuthModal, loadUserLibrary]
+  );
+
+  const removeDiaryEntry = useCallback(
+    async (titleId: string): Promise<boolean> => {
+      if (!user) return false;
+      setDiaryByTitleId((prev) => {
+        const next = { ...prev };
+        delete next[titleId];
+        return next;
+      });
+      try {
+        const res = await fetch(
+          `/api/diary?titleId=${encodeURIComponent(titleId)}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          await loadUserLibrary();
+          return false;
+        }
+        return true;
+      } catch {
+        await loadUserLibrary();
+        return false;
+      }
+    },
+    [user, loadUserLibrary]
+  );
+
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
   }, []);
+
+  const handleOAuthClick = (provider: "google" | "apple") => {
+    const nextPath =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search}`
+        : "/";
+    if (provider === "google" && !oauthStatus.google) {
+      setError(
+        "Sign in with Google is ready to activate — add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env."
+      );
+      return;
+    }
+    if (provider === "apple" && !oauthStatus.apple) {
+      setError(
+        "Sign in with Apple is ready to activate — add APPLE_CLIENT_ID in .env (Apple Developer Services ID)."
+      );
+      return;
+    }
+    window.location.href = `/api/auth/${provider}?next=${encodeURIComponent(
+      nextPath
+    )}`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,8 +520,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         watchlistIds,
         watchlistTitles,
         notifyingIds,
+        followingIds,
+        blockedIds,
+        diaryByTitleId,
         toggleWatchlist,
         toggleNotify,
+        toggleFollow,
+        blockUser,
+        unblockUser,
+        logDiaryEntry,
+        removeDiaryEntry,
         refreshUser,
         logout,
         openAuthModal,
@@ -303,13 +568,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 </h2>
                 <p className="text-xs text-zinc-400">
                   {mode === "login"
-                    ? "Rate movies & TV shows or access Founder Studio."
-                    : "Create a free account to post your score in The Room."}
+                    ? "Rate movies, follow critics & track your Watch Diary."
+                    : "Create a free account in 1 tap — zero ads forever."}
                 </p>
               </div>
             </div>
 
-            <div className="mt-5 flex rounded-lg bg-white/5 p-1 text-sm">
+            {/* 1-Tap Social Sign-In (Google & Apple) */}
+            <div className="mt-5 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => handleOAuthClick("google")}
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-white py-2.5 px-4 text-sm font-bold text-zinc-900 hover:bg-zinc-100 transition cursor-pointer shadow-sm"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+                Continue with Google
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOAuthClick("apple")}
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/20 bg-black py-2.5 px-4 text-sm font-bold text-white hover:bg-zinc-900 transition cursor-pointer"
+              >
+                <svg
+                  className="h-4 w-4 fill-current"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+                </svg>
+                Continue with Apple
+              </button>
+            </div>
+
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-px flex-1 bg-white/10" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                or with email
+              </span>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <div className="flex rounded-lg bg-white/5 p-1 text-sm">
               <button
                 type="button"
                 onClick={() => {
@@ -340,7 +657,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               {mode === "register" && (
                 <div>
                   <label className="block text-xs font-medium text-zinc-300 mb-1.5">
