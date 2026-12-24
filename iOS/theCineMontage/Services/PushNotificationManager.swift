@@ -1,3 +1,4 @@
+import Observation
 import UIKit
 import UserNotifications
 
@@ -7,13 +8,14 @@ extension Notification.Name {
 }
 
 @MainActor
+@Observable
 final class PushNotificationManager {
     static let shared = PushNotificationManager()
 
     private let tokenDefaultsKey = "com.thecinemontage.apnsDeviceToken"
     private(set) var cachedDeviceToken: String?
-    /// Persists deep-link slugs received during cold-launch before SwiftUI subscribes to NotificationCenter.
-    private(set) var pendingSlug: String?
+    /// Persists deep-link slugs received during cold-launch or background tap until RootTabView consumes them.
+    var pendingSlug: String?
 
     private init() {
         self.cachedDeviceToken = UserDefaults.standard.string(forKey: tokenDefaultsKey)
@@ -85,19 +87,22 @@ final class PushNotificationManager {
 }
 
 final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    override init() {
+        super.init()
+        // Register delegate as early as possible so iOS never drops cold-launch notification taps
+        UNUserNotificationCenter.current().delegate = self
+    }
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
 
-        // Handle cold-launch directly from an APNs notification payload
+        // Handle cold-launch directly from an APNs notification payload synchronously before SwiftUI mounts
         if let remotePayload = launchOptions?[.remoteNotification] as? [AnyHashable: Any],
-           let slug = remotePayload["slug"] as? String,
-           !slug.isEmpty {
-            Task { @MainActor in
-                PushNotificationManager.shared.queueDeepLink(slug: slug)
-            }
+           let slug = Self.extractSlug(from: remotePayload) {
+            PushNotificationManager.shared.queueDeepLink(slug: slug)
         }
         return true
     }
@@ -106,8 +111,10 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
-        Task { @MainActor in
-            PushNotificationManager.shared.handleRegisteredTokenData(deviceToken)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                PushNotificationManager.shared.handleRegisteredTokenData(deviceToken)
+            }
         }
     }
 
@@ -118,30 +125,51 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         // Simulator or denied push — in-app Notification Bell continues working seamlessly
     }
 
-    // Show notification banner & sound even while app is open in foreground
+    /// IMPORTANT: Use completion-handler UNUserNotificationCenterDelegate methods (not Swift `async`
+    /// overloads) under Swift 6 to avoid the iOS 18+ `_dispatch_assert_queue_fail` / SIGTRAP crash
+    /// when tapping a notification on lock screen or banner.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        await MainActor.run {
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        DispatchQueue.main.async {
             NotificationCenter.default.post(name: .cineMontageRefreshAlerts, object: nil)
         }
-        return [.banner, .sound, .badge]
+        completionHandler([.banner, .sound, .badge])
     }
 
-    // Deep-link straight to the movie/series review when user taps a push notification
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        let userInfo = response.notification.request.content.userInfo
-        let slug = (userInfo["slug"] as? String)
-            ?? ((userInfo["data"] as? [AnyHashable: Any])?["slug"] as? String)
-        await MainActor.run {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let slug = Self.extractSlug(from: response.notification.request.content.userInfo)
+
+        DispatchQueue.main.async {
             NotificationCenter.default.post(name: .cineMontageRefreshAlerts, object: nil)
             if let slug, !slug.isEmpty {
-                PushNotificationManager.shared.queueDeepLink(slug: slug)
+                MainActor.assumeIsolated {
+                    PushNotificationManager.shared.queueDeepLink(slug: slug)
+                }
             }
         }
+        completionHandler()
+    }
+
+    nonisolated private static func extractSlug(from userInfo: [AnyHashable: Any]) -> String? {
+        if let direct = userInfo["slug"] as? String {
+            let trimmed = direct.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        if let nested = (userInfo["data"] as? [AnyHashable: Any])?["slug"] as? String {
+            let trimmed = nested.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        if let apsCustom = (userInfo["aps"] as? [AnyHashable: Any])?["slug"] as? String {
+            let trimmed = apsCustom.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
     }
 }

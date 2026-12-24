@@ -2,9 +2,14 @@ import SwiftUI
 
 struct RootTabView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
+    private let pushManager = PushNotificationManager.shared
+
     @State private var selectedTab: AppTab = .home
     @State private var deepLinkedTitle: PublicTitleDTO?
     @State private var showFounderSheet = false
+    @State private var isOpeningDeepLink = false
+    @State private var activeDeepLinkSlug: String?
 
     enum AppTab: Hashable {
         case home
@@ -17,79 +22,128 @@ struct RootTabView: View {
     var body: some View {
         @Bindable var state = appState
 
-        baseTabView
-            .tint(CinemaTheme.gold)
-            .preferredColorScheme(.dark)
-            .sheet(isPresented: $state.showAuthSheet) {
-                AuthSheetView()
-            }
-            .sheet(isPresented: $state.showNotificationsSheet) {
-                NotificationsSheetView()
-            }
-            .sheet(isPresented: $showFounderSheet) {
-                NavigationStack {
-                    FounderView()
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Done") { showFounderSheet = false }
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(.white)
-                            }
+        ZStack {
+            // Keep each .sheet on its own view layer so SwiftUI never drops a deep-link
+            // presentation due to stacked .sheet modifiers on TabView.
+            baseTabView
+                .tint(CinemaTheme.gold)
+                .sheet(isPresented: $state.showAuthSheet) {
+                    AuthSheetView()
+                }
+                .background {
+                    Color.clear
+                        .sheet(isPresented: $state.showNotificationsSheet) {
+                            NotificationsSheetView()
                         }
                 }
-                .preferredColorScheme(.dark)
-            }
-            .sheet(item: $deepLinkedTitle) { title in
-                NavigationStack {
-                    TitleDetailView(initialTitle: title)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Done") {
-                                    deepLinkedTitle = nil
-                                }
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.white)
+                .background {
+                    Color.clear
+                        .sheet(isPresented: $showFounderSheet) {
+                            NavigationStack {
+                                FounderView()
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button("Done") { showFounderSheet = false }
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
                             }
+                            .preferredColorScheme(.dark)
                         }
                 }
-                .preferredColorScheme(.dark)
-            }
-            .task {
-                await appState.bootstrap()
-                // Drain any push notification slug that arrived during cold launch
-                if let coldSlug = PushNotificationManager.shared.consumePendingSlug() {
-                    await openTitleBySlug(coldSlug)
+                .background {
+                    Color.clear
+                        .sheet(item: $deepLinkedTitle) { title in
+                            NavigationStack {
+                                TitleDetailView(initialTitle: title)
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button("Done") {
+                                                deepLinkedTitle = nil
+                                            }
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .preferredColorScheme(.dark)
+                        }
                 }
-            }
-            .onAppear {
-                if let coldSlug = PushNotificationManager.shared.consumePendingSlug() {
-                    Task { await openTitleBySlug(coldSlug) }
+
+            if isOpeningDeepLink {
+                ZStack {
+                    Color.black.opacity(0.45).ignoresSafeArea()
+                    HStack(spacing: 12) {
+                        ProgressView()
+                            .tint(CinemaTheme.gold)
+                        Text("Opening review…")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(CinemaTheme.elevated, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 }
+                .transition(.opacity)
             }
-            .onOpenURL { url in
+        }
+        .preferredColorScheme(.dark)
+        .task {
+            await appState.bootstrap()
+            drainPendingPushDeepLinkIfNeeded()
+        }
+        .onAppear {
+            drainPendingPushDeepLinkIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                drainPendingPushDeepLinkIfNeeded()
+            }
+        }
+        .onChange(of: deepLinkedTitle) { _, newValue in
+            if newValue == nil {
+                activeDeepLinkSlug = nil
+            }
+        }
+        .onChange(of: pushManager.pendingSlug) { _, newSlug in
+            guard let newSlug, !newSlug.isEmpty else { return }
+            drainPendingPushDeepLinkIfNeeded()
+        }
+        .onOpenURL { url in
+            handleUniversalLink(url)
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL {
                 handleUniversalLink(url)
             }
-            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                if let url = activity.webpageURL {
-                    handleUniversalLink(url)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .cineMontageRefreshAlerts)) { _ in
-                Task { await appState.refreshNotifications() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .cineMontageOpenSlug)) { note in
-                let slug = (note.userInfo?["slug"] as? String)
-                    ?? PushNotificationManager.shared.consumePendingSlug()
-                if let slug, !slug.isEmpty {
-                    _ = PushNotificationManager.shared.consumePendingSlug()
-                    Task { await openTitleBySlug(slug) }
-                }
-            }
-            .onChange(of: appState.pendingDeepLinkSlug) { _, slug in
-                guard let slug, !slug.isEmpty else { return }
-                appState.pendingDeepLinkSlug = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .cineMontageRefreshAlerts)) { _ in
+            Task { await appState.refreshNotifications() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .cineMontageOpenSlug)) { note in
+            let slug = (note.userInfo?["slug"] as? String)
+                ?? pushManager.consumePendingSlug()
+            if let slug, !slug.isEmpty {
+                _ = pushManager.consumePendingSlug()
                 Task { await openTitleBySlug(slug) }
             }
+        }
+        .onChange(of: appState.pendingDeepLinkSlug) { _, slug in
+            guard let slug, !slug.isEmpty else { return }
+            appState.pendingDeepLinkSlug = nil
+            Task { await openTitleBySlug(slug) }
+        }
+    }
+
+    private func drainPendingPushDeepLinkIfNeeded() {
+        guard let slug = pushManager.consumePendingSlug(), !slug.isEmpty else { return }
+        Task {
+            // Brief settle on cold launch so the root window & TabView are ready to present a sheet
+            try? await Task.sleep(for: .milliseconds(180))
+            await openTitleBySlug(slug)
+        }
     }
 
     private func handleUniversalLink(_ url: URL) {
@@ -124,12 +178,48 @@ struct RootTabView: View {
     }
 
     private func openTitleBySlug(_ slug: String) async {
-        // Dismiss any active sheet cleanly before opening the target review
+        let cleanSlug = slug.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSlug.isEmpty else { return }
+        // Deduplicate if both cold-launch launchOptions and didReceive fire for the same tap
+        if activeDeepLinkSlug == cleanSlug && (isOpeningDeepLink || deepLinkedTitle?.slug == cleanSlug) {
+            return
+        }
+        activeDeepLinkSlug = cleanSlug
+        isOpeningDeepLink = true
+        defer {
+            isOpeningDeepLink = false
+        }
+
+        // Dismiss any active sheet cleanly before presenting the target review
+        var dismissedOther = false
         if appState.showNotificationsSheet {
             appState.showNotificationsSheet = false
-            try? await Task.sleep(for: .milliseconds(220))
+            dismissedOther = true
         }
-        if let detail = try? await APIClient.shared.fetchTitleDetail(slug: slug) {
+        if appState.showAuthSheet {
+            appState.showAuthSheet = false
+            dismissedOther = true
+        }
+        if showFounderSheet {
+            showFounderSheet = false
+            dismissedOther = true
+        }
+        if deepLinkedTitle != nil && deepLinkedTitle?.slug != cleanSlug {
+            deepLinkedTitle = nil
+            dismissedOther = true
+        }
+        if dismissedOther {
+            try? await Task.sleep(for: .milliseconds(260))
+        }
+
+        // Retry once if the network interface is still waking up after lock-screen cold launch
+        var detail = try? await APIClient.shared.fetchTitleDetail(slug: cleanSlug)
+        if detail == nil {
+            try? await Task.sleep(for: .milliseconds(450))
+            detail = try? await APIClient.shared.fetchTitleDetail(slug: cleanSlug)
+        }
+
+        if let detail {
             appState.broadcastUpdatedTitle(detail.title)
             deepLinkedTitle = detail.title
         }
