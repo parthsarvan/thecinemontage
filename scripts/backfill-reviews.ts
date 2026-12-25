@@ -112,6 +112,16 @@ function parseArgInt(flag: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
 }
 
+function parseArgList(flag: string): string[] {
+  const match = process.argv.find((a) => a.startsWith(`${flag}=`));
+  if (!match) return [];
+  return match
+    .slice(flag.length + 1)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -121,6 +131,8 @@ async function main() {
   const delayMs = parseArgInt("--delay", 4500);
   const dryRun = process.argv.includes("--dry-run");
   const skipPilots = process.argv.includes("--no-pilots");
+  const targetSlugs = parseArgList("--slugs");
+  const isTargetedRefresh = targetSlugs.length > 0;
 
   const [
     { prisma },
@@ -153,7 +165,7 @@ async function main() {
 
   try {
     // Phase 1: Apply any of the 5 user-approved pilot reviews that are still missing
-    if (!skipPilots && updatedCount < limit) {
+    if (!isTargetedRefresh && !skipPilots && updatedCount < limit) {
       for (const pilot of APPROVED_PILOT_REVIEWS) {
         if (updatedCount >= limit) break;
         const match = await prisma.title.findFirst({
@@ -196,15 +208,23 @@ async function main() {
       }
     }
 
-    // Phase 2: Query remaining missing titles sorted newest releaseDate -> oldest
-    const remainingBudget = Math.max(0, limit - updatedCount);
+    // Phase 2: Query remaining missing titles (or explicitly requested --slugs) sorted newest -> oldest
+    const remainingBudget = isTargetedRefresh
+      ? targetSlugs.length
+      : Math.max(0, limit - updatedCount);
     if (remainingBudget > 0) {
       const candidates = await prisma.title.findMany({
-        where: {
-          isUpcoming: false,
-          isPersonalReview: false,
-          OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
-        },
+        where: isTargetedRefresh
+          ? {
+              slug: { in: targetSlugs },
+              isUpcoming: false,
+              isPersonalReview: false,
+            }
+          : {
+              isUpcoming: false,
+              isPersonalReview: false,
+              OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
+            },
         orderBy: [
           { releaseDate: { sort: "desc", nulls: "last" } },
           { releaseYear: "desc" },
@@ -253,13 +273,15 @@ async function main() {
             watchProviderNames: providerNames,
           });
 
-          // Safety re-check: never overwrite if modified concurrently
+          // Safety re-check: never overwrite personal reviews (and in normal backfill, never overwrite existing)
           const res = await prisma.title.updateMany({
-            where: {
-              id: item.id,
-              isPersonalReview: false,
-              OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
-            },
+            where: isTargetedRefresh
+              ? { id: item.id, isPersonalReview: false }
+              : {
+                  id: item.id,
+                  isPersonalReview: false,
+                  OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
+                },
             data: { foundersCutReview: result.review },
           });
 

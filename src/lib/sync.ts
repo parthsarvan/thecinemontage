@@ -16,10 +16,12 @@ import { dispatchReviewLiveNotifications } from "./notifications";
 import {
   generateCineMontageReview,
   isGeminiConfigured,
+  syncVerdictLineInReview,
   type ReviewGenerationInput,
 } from "./aiReview";
 import {
   computeFoundersCutFromPlatforms,
+  getVerdict,
   snapToSteppedScale,
   type MediaType,
   type PlatformScoresInput,
@@ -98,6 +100,44 @@ async function tryAutoGenerateReview(
     );
     return null;
   }
+}
+
+/**
+ * Keeps an AI-generated written review aligned when a non-personal title's
+ * score changes during automatic sync:
+ * - Never touches Founder's personal reviews (`isPersonalReview = true`).
+ * - If the verdict tier changed (e.g. 3.5 -> 2.7), regenerates the full review
+ *   so the language and headline match the new tier.
+ * - If the score shifted within the same tier (e.g. 4.3 -> 4.5), updates the
+ *   Final Call line immediately with zero API calls.
+ */
+async function resolveReviewForScoreUpdate(params: {
+  existingReview: string | null;
+  isPersonalReview: boolean;
+  oldScore: number;
+  newScore: number;
+  input: ReviewGenerationInput;
+}): Promise<string | undefined> {
+  if (params.isPersonalReview || !params.existingReview?.trim()) {
+    return undefined;
+  }
+  if (Math.abs(params.newScore - params.oldScore) <= 1e-6) {
+    return undefined;
+  }
+
+  const oldTier = getVerdict(params.oldScore, params.input.type).tier;
+  const newTier = getVerdict(params.newScore, params.input.type).tier;
+
+  if (oldTier !== newTier) {
+    const regenerated = await tryAutoGenerateReview(params.input);
+    if (regenerated) return regenerated;
+  }
+
+  return syncVerdictLineInReview(
+    params.existingReview,
+    params.newScore,
+    params.input.type
+  );
 }
 
 async function createTitleFromDetails(params: {
@@ -406,11 +446,36 @@ export async function runIndustrySync(
               moctaleScore: existing.moctaleScore,
             });
             if (recomputed) {
+              const providerNames = Array.isArray(existing.watchProviders)
+                ? (existing.watchProviders as Array<{ name?: string }>)
+                    .map((p) => p.name ?? "")
+                    .filter(Boolean)
+                : [];
+              const syncedReview = await resolveReviewForScoreUpdate({
+                existingReview: existing.foundersCutReview,
+                isPersonalReview: existing.isPersonalReview,
+                oldScore: existing.foundersCutScore,
+                newScore: recomputed.snappedScore,
+                input: {
+                  title: existing.title,
+                  type: existing.type as MediaType,
+                  releaseYear: existing.releaseYear,
+                  language: existing.language,
+                  runtime: existing.runtime,
+                  genres: existing.genres,
+                  castMembers: existing.castMembers,
+                  intro: existing.intro,
+                  foundersCutScore: recomputed.snappedScore,
+                  tmdbId: existing.tmdbId,
+                  watchProviderNames: providerNames,
+                },
+              });
               await prisma.title.update({
                 where: { id: existing.id },
                 data: {
                   indianExpressScore: item.extractedScore,
                   foundersCutScore: recomputed.snappedScore,
+                  ...(syncedReview ? { foundersCutReview: syncedReview } : {}),
                 },
               });
               rssMatchedCount += 1;
@@ -524,15 +589,42 @@ export async function runIndustrySync(
           moctaleScore: t.moctaleScore,
         });
 
+        const nextScore = recomputed
+          ? recomputed.snappedScore
+          : t.foundersCutScore;
+        const providerNames = Array.isArray(t.watchProviders)
+          ? (t.watchProviders as Array<{ name?: string }>)
+              .map((p) => p.name ?? "")
+              .filter(Boolean)
+          : [];
+        const syncedReview = await resolveReviewForScoreUpdate({
+          existingReview: t.foundersCutReview,
+          isPersonalReview: t.isPersonalReview,
+          oldScore: t.foundersCutScore,
+          newScore: nextScore,
+          input: {
+            title: t.title,
+            type: t.type as MediaType,
+            releaseYear: t.releaseYear,
+            language: t.language,
+            runtime: t.runtime,
+            genres: t.genres,
+            castMembers: t.castMembers,
+            intro: t.intro,
+            foundersCutScore: nextScore,
+            tmdbId: t.tmdbId,
+            watchProviderNames: providerNames,
+          },
+        });
+
         await prisma.title.update({
           where: { id: t.id },
           data: {
             imdbScore: nextImdb,
             rottenTomatoesScore: nextRt,
             metacriticScore: nextMeta,
-            foundersCutScore: recomputed
-              ? recomputed.snappedScore
-              : t.foundersCutScore,
+            foundersCutScore: nextScore,
+            ...(syncedReview ? { foundersCutReview: syncedReview } : {}),
           },
         });
         refreshedCount += 1;
@@ -819,34 +911,45 @@ export async function runCatalogRefresh(
           Math.abs(nextFoundersCutScore - existing.foundersCutScore) > 1e-6;
         const scoreChanged = rawScoresChanged || foundersCutChanged;
 
-        // If graduating from Upcoming -> Released and no review exists yet, auto-draft one
-        let graduatedReview: string | null = null;
+        // Keep AI written review aligned on Upcoming graduation OR tier-changing score shift
+        const providerList = Array.isArray(freshWatchProviders)
+          ? (freshWatchProviders as Array<{ name?: string }>)
+              .map((p) => p.name ?? "")
+              .filter(Boolean)
+          : Array.isArray(existing.watchProviders)
+            ? (existing.watchProviders as Array<{ name?: string }>)
+                .map((p) => p.name ?? "")
+                .filter(Boolean)
+            : [];
+
+        const reviewInput: ReviewGenerationInput = {
+          title: existing.title,
+          type: existing.type as MediaType,
+          releaseYear: existing.releaseYear,
+          language: existing.language,
+          runtime: freshRuntime,
+          genres: existing.genres,
+          castMembers: existing.castMembers,
+          intro: existing.intro,
+          foundersCutScore: nextFoundersCutScore,
+          tmdbId: existing.tmdbId,
+          watchProviderNames: providerList,
+        };
+
+        let nextReviewUpdate: string | undefined = undefined;
         if (
           graduatedNow &&
           !existing.isPersonalReview &&
           !existing.foundersCutReview?.trim()
         ) {
-          const providerList = Array.isArray(freshWatchProviders)
-            ? (freshWatchProviders as Array<{ name?: string }>)
-                .map((p) => p.name ?? "")
-                .filter(Boolean)
-            : Array.isArray(existing.watchProviders)
-              ? (existing.watchProviders as Array<{ name?: string }>)
-                  .map((p) => p.name ?? "")
-                  .filter(Boolean)
-              : [];
-          graduatedReview = await tryAutoGenerateReview({
-            title: existing.title,
-            type: existing.type as MediaType,
-            releaseYear: existing.releaseYear,
-            language: existing.language,
-            runtime: freshRuntime,
-            genres: existing.genres,
-            castMembers: existing.castMembers,
-            intro: existing.intro,
-            foundersCutScore: nextFoundersCutScore,
-            tmdbId: existing.tmdbId,
-            watchProviderNames: providerList,
+          nextReviewUpdate = (await tryAutoGenerateReview(reviewInput)) ?? undefined;
+        } else if (!existing.isUpcoming && foundersCutChanged) {
+          nextReviewUpdate = await resolveReviewForScoreUpdate({
+            existingReview: existing.foundersCutReview,
+            isPersonalReview: existing.isPersonalReview,
+            oldScore: existing.foundersCutScore,
+            newScore: nextFoundersCutScore,
+            input: reviewInput,
           });
         }
 
@@ -866,7 +969,7 @@ export async function runCatalogRefresh(
             rottenTomatoesScore: nextRt,
             metacriticScore: nextMeta,
             foundersCutScore: nextFoundersCutScore,
-            ...(graduatedReview ? { foundersCutReview: graduatedReview } : {}),
+            ...(nextReviewUpdate ? { foundersCutReview: nextReviewUpdate } : {}),
             updatedAt: new Date(),
           },
         });

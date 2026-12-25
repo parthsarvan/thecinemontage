@@ -1,4 +1,9 @@
-import { formatScore, getVerdict, type MediaType } from "./scoring";
+import {
+  formatScore,
+  getVerdict,
+  type MediaType,
+  type VerdictTier,
+} from "./scoring";
 
 const TMDB_API_BASE = "https://api.themoviedb.org/3";
 const GEMINI_API_BASE =
@@ -91,6 +96,53 @@ async function fetchTmdbReviewSnippets(
   }
 }
 
+function buildScoreToneDirective(
+  score: number,
+  type: MediaType,
+  tier: VerdictTier
+): string {
+  const scoreStr = formatScore(score);
+  const verdict = getVerdict(score, type);
+  const isTv = type === "TV_SERIES";
+
+  switch (tier) {
+    case "premium":
+      return `MANDATORY SCORE-MATCHED TONE (${scoreStr} / 5 — "${verdict.message}"):
+- Headline: Enthusiastic, celebratory, and specific (must immediately signal a standout ${isTv ? "binge" : "big-screen"} hit).
+- Balance: ~85% genuine praise, at most 1 brief minor nitpick so it stays honest and grounded.
+- Paragraph 1 & 2: Clearly explain WHY this earns a top-tier ${scoreStr}/5 score and explicitly recommend watching it ${isTv ? "in 4K on the biggest TV" : "in IMAX, Dolby, or the best theater screen"}.`;
+
+    case "theater":
+      return `MANDATORY SCORE-MATCHED TONE (${scoreStr} / 5 — "${verdict.message}"):
+- Headline: Clearly positive and inviting, signaling a very good ${isTv ? "series" : "movie"} worth watching — do NOT overhype it as an all-time "masterpiece".
+- Balance: ~75% clear praise, ~25% honest discussion of one or two small flaws that keep it just shy of a 4.5–5.0 classic.
+- Paragraph 1 & 2: Make it clear why it is well worth ${isTv ? "clearing your schedule for a big-TV binge" : "buying a theater ticket"}, while staying realistic for a ${scoreStr}/5 rating.`;
+
+    case "flex":
+      return `MANDATORY SCORE-MATCHED TONE (${scoreStr} / 5 — "${verdict.message}"):
+- Headline: MUST clearly reflect a mixed/middle-ground experience — show BOTH the good and the catch (e.g., "Strong Cast Held Back by...", "Fun Moments Mixed With..."). NEVER write a pure hype or Netflix-promo headline!
+- Balance: ~55% what works, ~45% clear flaws that hold it back to a ${scoreStr}/5.
+- Paragraph 1 & 2: Acknowledge its flaws clearly (never sound like a 4/5 rave!), and frame it honestly as a solid, enjoyable middle-ground pick that works fine ${isTv ? "as an easy weekend watch" : "either in theaters or at home on the couch"}.
+- BANNED HYPE WORDS for ${scoreStr}/5: Never use "masterpiece", "must-see", "unforgettable", "triumph", "flawless", or "demands the biggest screen".`;
+
+    case "home":
+      return `MANDATORY SCORE-MATCHED TONE (${scoreStr} / 5 — "${verdict.message}"):
+- Headline: MUST immediately signal disappointment, flaws, or unevenness (e.g., "Great Premise Let Down by...", "Strong Cast Can't Save a Dragging..."). NEVER write a neutral promo blurb or positive headline!
+- Paragraph 1 RULE: You MUST introduce the film/show's main problem or disappointment right inside Paragraph 1 (never write an all-positive Paragraph 1 that sounds like a 3.5–4.0 review!).
+- Balance: ~30% brief credit for 1-2 bright spots, ~70% honest explanation of why it falls short of expectations.
+- BANNED HYPE WORDS for ${scoreStr}/5: Never use "gripping", "thrilling", "must-see", "masterpiece", "brilliant", "electric", "unforgettable", or "breathtaking".
+- Ending call: Clearly advise readers to ${isTv ? "watch it only if they have nothing better queued" : "skip the theater ticket and wait for a casual couch night"}.`;
+
+    case "skip":
+      return `MANDATORY SCORE-MATCHED TONE (${scoreStr} / 5 — "${verdict.message}"):
+- Headline: Blunt, honest, and critical — immediately warn readers that this misses the mark.
+- Paragraph 1 RULE: Flag why it doesn't work right in Paragraph 1 (do not soften the blow or hype the premise).
+- Balance: At most ~15% minor silver lining, ~85% clear, plain-English reasons why it fails to entertain.
+- BANNED HYPE WORDS for ${scoreStr}/5: Never use "gripping", "thrilling", "must-see", "masterpiece", "brilliant", "engaging", "compelling", or "unforgettable".
+- Ending call: Clearly tell readers to skip it completely and protect their time.`;
+  }
+}
+
 function buildReviewPrompt(
   input: ReviewGenerationInput,
   tmdbSnippets: string[]
@@ -98,6 +150,11 @@ function buildReviewPrompt(
   const scoreStr = formatScore(input.foundersCutScore);
   const verdict = getVerdict(input.foundersCutScore, input.type);
   const mediaLabel = input.type === "TV_SERIES" ? "TV series" : "movie";
+  const toneDirective = buildScoreToneDirective(
+    input.foundersCutScore,
+    input.type,
+    verdict.tier
+  );
 
   const snippetsBlock =
     tmdbSnippets.length > 0
@@ -123,23 +180,20 @@ Synopsis: ${input.intro}
 theCineMontage Score: ${scoreStr} / 5
 theCineMontage Watch Call: ${verdict.message}
 ${snippetsBlock}${founderNotesBlock}
+${toneDirective}
+
 STRICT STYLE & QUALITY RULES:
 1. Write in clear, simple, friendly everyday English — like a smart movie-loving friend who knows cinema. Avoid heavy film-school jargon or overly fancy words.
 2. Length: 145 to 185 words total (fast 20-second read).
 3. 100% original wording (0% plagiarism) and STRICTLY SPOILER-FREE (never spoil twists or endings).
 4. NEVER mention other review sites or external scores (do NOT mention IMDb, Rotten Tomatoes, Metacritic, IGN, Letterboxd, TMDB, or percentages).
-5. Your tone MUST honestly match the score (${scoreStr} / 5):
-   - 4.0–5.0: Enthusiastic praise with at most one small nitpick.
-   - 3.5–3.7: Clearly positive and theater/big-TV worthy, with a minor flaw.
-   - 3.0–3.3: Balanced — enjoyable with noticeable flaws; works in theaters or at home.
-   - 2.0–2.7: Honest critique — highlight 1-2 bright spots, explain clearly why it's better saved for the couch.
-   - 0.0–1.7: Blunt and honest about why viewers should skip it.
+5. Your wording, headline, and enthusiasm MUST strictly match theCineMontage Score (${scoreStr} / 5) from the very first word to the last — a reader should never feel like the review belongs to a higher or lower score!
 6. Do NOT invent specific plot scenes you aren't sure about — stay grounded in the premise, cast, genre craft, and general reception.
 7. Output PLAIN TEXT ONLY (no markdown asterisks **, no # headings, no quotes around the headline) in this EXACT structure:
 
-<Short punchy headline under 85 characters, no period at the end>
+<Short punchy headline under 85 characters matching the ${scoreStr}/5 tone, no period at the end>
 
-<Paragraph 1: 3-4 clear sentences about the premise, performances, and how the movie/show feels to watch (pacing, visuals, action, music, or emotions).>
+<Paragraph 1: 3-4 clear sentences matching the ${scoreStr}/5 tone about the premise, performances, and how the movie/show feels to watch.>
 
 <Paragraph 2: 2-3 clear sentences on overall strengths, weak spots, and whether it is worth theaters/IMAX or better on the couch.>
 
@@ -147,6 +201,24 @@ The CineMontage Verdict
 • What Works: <1 crisp sentence or phrase>
 • What Doesn't: <1 crisp sentence or phrase>
 • Final Call: ${scoreStr} / 5 — ${verdict.message}`;
+}
+
+/**
+ * Keeps the Final Call line of an existing AI-generated review in sync when
+ * a title's score shifts slightly within the same verdict tier (0 API calls).
+ */
+export function syncVerdictLineInReview(
+  review: string,
+  newScore: number,
+  type: MediaType
+): string {
+  const scoreStr = formatScore(newScore);
+  const verdict = getVerdict(newScore, type);
+  const expectedFinalCall = `• Final Call: ${scoreStr} / 5 — ${verdict.message}`;
+  if (/^•\s*Final Call:.*$/im.test(review)) {
+    return review.replace(/^•\s*Final Call:.*$/im, expectedFinalCall);
+  }
+  return review;
 }
 
 function cleanGeneratedReview(
