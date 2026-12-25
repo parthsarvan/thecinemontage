@@ -173,7 +173,6 @@ async function main() {
             title: { equals: pilot.title, mode: "insensitive" },
             type: pilot.type,
             isUpcoming: false,
-            isPersonalReview: false,
             OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
           },
           orderBy: { releaseDate: { sort: "desc", nulls: "last" } },
@@ -218,11 +217,14 @@ async function main() {
           ? {
               slug: { in: targetSlugs },
               isUpcoming: false,
-              isPersonalReview: false,
+              OR: [
+                { isPersonalReview: false },
+                { foundersCutReview: null },
+                { foundersCutReview: "" },
+              ],
             }
           : {
               isUpcoming: false,
-              isPersonalReview: false,
               OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
             },
         orderBy: [
@@ -273,13 +275,20 @@ async function main() {
             watchProviderNames: providerNames,
           });
 
-          // Safety re-check: never overwrite personal reviews (and in normal backfill, never overwrite existing)
+          // Safety re-check: never overwrite any existing written review in normal backfill,
+          // and in targeted refresh never overwrite a personal written review.
           const res = await prisma.title.updateMany({
             where: isTargetedRefresh
-              ? { id: item.id, isPersonalReview: false }
+              ? {
+                  id: item.id,
+                  OR: [
+                    { isPersonalReview: false },
+                    { foundersCutReview: null },
+                    { foundersCutReview: "" },
+                  ],
+                }
               : {
                   id: item.id,
-                  isPersonalReview: false,
                   OR: [{ foundersCutReview: null }, { foundersCutReview: "" }],
                 },
             data: { foundersCutReview: result.review },
