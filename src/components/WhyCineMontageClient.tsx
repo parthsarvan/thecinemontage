@@ -354,8 +354,8 @@ function RenderCell({
   }
   return (
     <div className="flex flex-col items-center justify-center">
-      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-rose-500/10 text-rose-400/75">
-        <X className="h-3.5 w-3.5" />
+      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-500/15 text-red-500 border border-red-500/25">
+        <X className="h-3.5 w-3.5 stroke-[2.5]" />
       </span>
     </div>
   );

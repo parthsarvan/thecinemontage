@@ -256,13 +256,15 @@ html[data-theme="light"] .text-orange-200:not([data-cinema-hero="true"] *) {
   color: #c2410c !important;
 }
 
+html[data-theme="light"] .text-red-500:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-red-400:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-red-300:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-400:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-rose-400\/75:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-300:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-200:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-200\/75:not([data-cinema-hero="true"] *) {
-  color: #b91c1c !important;
+  color: #dc2626 !important;
 }
 
 html[data-theme="light"] .text-sky-300:not([data-cinema-hero="true"] *) {
