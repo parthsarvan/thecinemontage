@@ -73,7 +73,10 @@ export function CinemaTrailerPlayer({
               <span className="flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-full bg-yellow-400 text-black shadow-2xl shadow-yellow-500/40 ring-8 ring-yellow-400/20 transition-transform duration-300 group-hover:scale-110 group-hover:bg-yellow-300">
                 <Play className="h-7 w-7 sm:h-9 sm:w-9 fill-black ml-1" />
               </span>
-              <span className="rounded-full border border-white/20 bg-black/70 px-4 py-1.5 text-xs sm:text-sm font-bold text-white backdrop-blur-md">
+              <span
+                data-keep-dark="true"
+                className="rounded-full border border-white/25 bg-black/75 px-4 py-1.5 text-xs sm:text-sm font-bold text-white backdrop-blur-md shadow-lg"
+              >
                 Play Official Trailer
               </span>
             </div>
