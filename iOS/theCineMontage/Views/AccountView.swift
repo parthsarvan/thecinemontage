@@ -466,7 +466,7 @@ struct AccountView: View {
     private var appearanceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Appearance", systemImage: appState.theme == .light ? "sun.max.fill" : "moon.stars.fill")
+                Label("Appearance", systemImage: "circle.lefthalf.filled")
                     .font(.headline.weight(.bold))
                     .foregroundStyle(CinemaTheme.textPrimary)
                 Spacer()
@@ -485,7 +485,7 @@ struct AccountView: View {
                         }
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: option == .dark ? "moon.fill" : "sun.max.fill")
+                            Image(systemName: option == .dark ? "circle.lefthalf.filled" : "sun.max.fill")
                                 .font(.caption.weight(.bold))
                             Text(option == .dark ? "Dark Mode" : "Light Mode")
                                 .font(.subheadline.weight(.bold))

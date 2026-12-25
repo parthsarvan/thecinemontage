@@ -199,7 +199,7 @@ struct ThemeToggleToolbarButton: View {
         } label: {
             Image(systemName: appState.theme.toggleSymbol)
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(appState.theme == .light ? CinemaTheme.indigo : CinemaTheme.gold)
+                .foregroundStyle(appState.theme == .light ? CinemaTheme.textPrimary : CinemaTheme.gold)
         }
         .accessibilityLabel(appState.theme.toggleAccessibilityLabel)
     }

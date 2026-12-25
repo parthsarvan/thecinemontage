@@ -16,7 +16,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 
     var toggleSymbol: String {
-        self == .light ? "moon.fill" : "sun.max.fill"
+        self == .light ? "circle.lefthalf.filled" : "sun.max.fill"
     }
 
     var toggleAccessibilityLabel: String {
