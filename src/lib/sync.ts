@@ -14,6 +14,11 @@ import {
 import { fetchRssReviewRadar, type RssSourceKey } from "./rss";
 import { dispatchReviewLiveNotifications } from "./notifications";
 import {
+  generateCineMontageReview,
+  isGeminiConfigured,
+  type ReviewGenerationInput,
+} from "./aiReview";
+import {
   computeFoundersCutFromPlatforms,
   snapToSteppedScale,
   type MediaType,
@@ -79,6 +84,22 @@ async function generateUniqueSlug(title: string, releaseYear: number): Promise<s
   return slug;
 }
 
+async function tryAutoGenerateReview(
+  input: ReviewGenerationInput
+): Promise<string | null> {
+  if (!isGeminiConfigured()) return null;
+  try {
+    const res = await generateCineMontageReview(input);
+    return res.review;
+  } catch (err) {
+    console.warn(
+      `[aiReview] Skipping auto-review for "${input.title}":`,
+      err instanceof Error ? err.message : err
+    );
+    return null;
+  }
+}
+
 async function createTitleFromDetails(params: {
   details: TmdbFullDetails;
   extraScores?: Partial<PlatformScoresInput>;
@@ -87,6 +108,22 @@ async function createTitleFromDetails(params: {
 }) {
   const { details, extraScores, foundersCutScore, isUpcoming = false } = params;
   const slug = await generateUniqueSlug(details.title, details.releaseYear);
+
+  const autoReview = !isUpcoming
+    ? await tryAutoGenerateReview({
+        title: details.title,
+        type: details.type,
+        releaseYear: details.releaseYear,
+        language: details.language,
+        runtime: details.runtime,
+        genres: details.genres,
+        castMembers: details.castMembers,
+        intro: details.intro,
+        foundersCutScore,
+        tmdbId: details.tmdbId,
+        watchProviderNames: details.watchProviders.map((p) => p.name),
+      })
+    : null;
 
   return prisma.title.create({
     data: {
@@ -116,7 +153,7 @@ async function createTitleFromDetails(params: {
       isUpcoming,
       isPersonalReview: false,
       foundersCutScore: isUpcoming ? 0 : foundersCutScore,
-      foundersCutReview: null,
+      foundersCutReview: autoReview,
       imdbScore: isUpcoming ? null : details.imdbScore,
       rottenTomatoesScore: isUpcoming ? null : details.rottenTomatoesScore,
       metacriticScore: isUpcoming ? null : details.metacriticScore,
@@ -208,7 +245,12 @@ export async function runIndustrySync(
 
           const existingByTmdb = await prisma.title.findFirst({
             where: { tmdbId: candidate.id, type: quota.type },
-            select: { id: true, isUpcoming: true },
+            select: {
+              id: true,
+              isUpcoming: true,
+              isPersonalReview: true,
+              foundersCutReview: true,
+            },
           });
           if (existingByTmdb && !existingByTmdb.isUpcoming) {
             skippedCount += 1;
@@ -250,6 +292,24 @@ export async function runIndustrySync(
 
           if (existingByTmdb && existingByTmdb.isUpcoming) {
             // Graduate Upcoming title -> Released & notify waiting users!
+            const graduatedReview =
+              !existingByTmdb.isPersonalReview &&
+              !existingByTmdb.foundersCutReview?.trim()
+                ? await tryAutoGenerateReview({
+                    title: details.title,
+                    type: details.type,
+                    releaseYear: details.releaseYear,
+                    language: details.language,
+                    runtime: details.runtime,
+                    genres: details.genres,
+                    castMembers: details.castMembers,
+                    intro: details.intro,
+                    foundersCutScore: resolved.score,
+                    tmdbId: details.tmdbId,
+                    watchProviderNames: details.watchProviders.map((p) => p.name),
+                  })
+                : null;
+
             await prisma.title.update({
               where: { id: existingByTmdb.id },
               data: {
@@ -264,6 +324,7 @@ export async function runIndustrySync(
                 rottenTomatoesScore: details.rottenTomatoesScore,
                 metacriticScore: details.metacriticScore,
                 foundersCutScore: resolved.score,
+                ...(graduatedReview ? { foundersCutReview: graduatedReview } : {}),
                 watchProviders:
                   details.watchProviders.length > 0
                     ? (details.watchProviders as unknown as object)
@@ -758,6 +819,37 @@ export async function runCatalogRefresh(
           Math.abs(nextFoundersCutScore - existing.foundersCutScore) > 1e-6;
         const scoreChanged = rawScoresChanged || foundersCutChanged;
 
+        // If graduating from Upcoming -> Released and no review exists yet, auto-draft one
+        let graduatedReview: string | null = null;
+        if (
+          graduatedNow &&
+          !existing.isPersonalReview &&
+          !existing.foundersCutReview?.trim()
+        ) {
+          const providerList = Array.isArray(freshWatchProviders)
+            ? (freshWatchProviders as Array<{ name?: string }>)
+                .map((p) => p.name ?? "")
+                .filter(Boolean)
+            : Array.isArray(existing.watchProviders)
+              ? (existing.watchProviders as Array<{ name?: string }>)
+                  .map((p) => p.name ?? "")
+                  .filter(Boolean)
+              : [];
+          graduatedReview = await tryAutoGenerateReview({
+            title: existing.title,
+            type: existing.type as MediaType,
+            releaseYear: existing.releaseYear,
+            language: existing.language,
+            runtime: freshRuntime,
+            genres: existing.genres,
+            castMembers: existing.castMembers,
+            intro: existing.intro,
+            foundersCutScore: nextFoundersCutScore,
+            tmdbId: existing.tmdbId,
+            watchProviderNames: providerList,
+          });
+        }
+
         // Always update updatedAt so Tier 2 rotates cleanly across the entire catalog
         await prisma.title.update({
           where: { id: existing.id },
@@ -774,6 +866,7 @@ export async function runCatalogRefresh(
             rottenTomatoesScore: nextRt,
             metacriticScore: nextMeta,
             foundersCutScore: nextFoundersCutScore,
+            ...(graduatedReview ? { foundersCutReview: graduatedReview } : {}),
             updatedAt: new Date(),
           },
         });

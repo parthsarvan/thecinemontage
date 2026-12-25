@@ -213,6 +213,8 @@ export function AdminStudioClient() {
     useState<GeneratedScoreResult | null>(null);
   const [saving, setSaving] = useState(false);
   const [showReviewEditorModal, setShowReviewEditorModal] = useState(false);
+  const [generatingReview, setGeneratingReview] = useState(false);
+  const [reviewGenNote, setReviewGenNote] = useState<string | null>(null);
   const [uploadingField, setUploadingField] = useState<
     "posterUrl" | "backdropUrl" | null
   >(null);
@@ -774,6 +776,67 @@ export function AdminStudioClient() {
       setError("Network error while saving.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleGenerateReview = async () => {
+    setError(null);
+    setReviewGenNote(null);
+
+    if (!form.title.trim()) {
+      setError("Enter or TMDB Auto-Fill a title before generating a review.");
+      return;
+    }
+    if (form.isUpcoming) {
+      setError("Uncheck Coming Soon and set a score before generating a review.");
+      return;
+    }
+    if (form.foundersCutScore === null) {
+      setError(
+        "Generate or pick The Founder's Cut Score first so the review tone matches your verdict."
+      );
+      return;
+    }
+
+    setGeneratingReview(true);
+    try {
+      const res = await fetch("/api/admin/generate-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: form.title,
+          type: form.type,
+          releaseYear: Number(form.releaseYear) || new Date().getFullYear(),
+          language: form.language,
+          runtime: form.runtime,
+          genres: form.genres,
+          castMembers: form.castMembers,
+          intro: form.intro,
+          foundersCutScore: form.foundersCutScore,
+          tmdbId: form.tmdbId,
+          watchProviderNames: form.watchProviders.map((p) => p.name),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to generate AI review.");
+        return;
+      }
+      setForm((prev) => ({
+        ...prev,
+        foundersCutReview: data.review,
+      }));
+      const tmdbNote =
+        data.tmdbReviewCount > 0
+          ? ` · ${data.tmdbReviewCount} viewer review${data.tmdbReviewCount === 1 ? "" : "s"} analyzed`
+          : "";
+      setReviewGenNote(
+        `Drafted with ${data.model}${tmdbNote} — review & edit freely before saving.`
+      );
+    } catch {
+      setError("Network error while generating AI review.");
+    } finally {
+      setGeneratingReview(false);
     }
   };
 
@@ -1877,16 +1940,30 @@ export function AdminStudioClient() {
             )}
 
             <div>
-              <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label className="block text-xs font-semibold text-zinc-300">
                   Founder&apos;s Cut Written Review (optional)
                 </label>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   {form.foundersCutReview.trim().length > 0 && (
                     <span className="text-[11px] text-zinc-500 tabular-nums">
                       {form.foundersCutReview.trim().split(/\s+/).length} words
                     </span>
                   )}
+                  <button
+                    type="button"
+                    disabled={generatingReview || form.isUpcoming}
+                    onClick={handleGenerateReview}
+                    className="inline-flex items-center gap-1 rounded-lg border border-yellow-400/40 bg-yellow-400/15 px-2.5 py-1 text-[11px] font-bold text-yellow-300 hover:bg-yellow-400/25 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer"
+                    title="Generate a CineMontage-style plain-English review matching the current score"
+                  >
+                    {generatingReview ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    {generatingReview ? "Generating..." : "Generate Review"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setShowReviewEditorModal(true)}
@@ -1898,6 +1975,11 @@ export function AdminStudioClient() {
                   </button>
                 </div>
               </div>
+              {reviewGenNote && (
+                <div className="mb-2 rounded-lg border border-yellow-400/25 bg-yellow-400/10 px-3 py-1.5 text-[11px] text-yellow-200">
+                  ✨ {reviewGenNote}
+                </div>
+              )}
               <textarea
                 rows={10}
                 value={form.foundersCutReview}
@@ -2100,14 +2182,29 @@ export function AdminStudioClient() {
                     : "Start writing your review below — paragraph breaks are preserved."}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowReviewEditorModal(false)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3.5 py-2 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-                Done Editing
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={generatingReview || form.isUpcoming}
+                  onClick={handleGenerateReview}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-yellow-400/40 bg-yellow-400/15 px-3 py-2 text-xs font-bold text-yellow-300 hover:bg-yellow-400/25 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer"
+                >
+                  {generatingReview ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {generatingReview ? "Generating..." : "Generate Review"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowReviewEditorModal(false)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3.5 py-2 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Done Editing
+                </button>
+              </div>
             </div>
             <div className="flex-1 p-4 sm:p-5 overflow-hidden">
               <textarea
