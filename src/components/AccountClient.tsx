@@ -287,27 +287,27 @@ export function AccountClient() {
             Manage your profile, Room reviews, and data preferences.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href={`/member/${account.userId}`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3.5 py-2 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition"
+            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition whitespace-nowrap"
           >
             <UserIcon className="h-3.5 w-3.5" />
-            My Public Profile &amp; Followers
+            Profile &amp; Followers
           </Link>
           <Link
             href="/wrapped"
-            className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/35 bg-yellow-400/15 px-3.5 py-2 text-xs font-bold text-yellow-200 hover:bg-yellow-400/25 transition"
+            className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/35 bg-yellow-400/15 px-3 py-1.5 text-xs font-bold text-yellow-200 hover:bg-yellow-400/25 transition whitespace-nowrap"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Diary &amp; Wrapped
           </Link>
           <Link
             href="/privacy"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition whitespace-nowrap"
           >
             <Shield className="h-3.5 w-3.5 text-yellow-400" />
-            Privacy Policy
+            Privacy
           </Link>
         </div>
       </div>

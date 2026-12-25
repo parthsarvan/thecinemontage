@@ -223,15 +223,18 @@ html[data-theme="light"] .hover\:text-white:hover:not([data-cinema-hero="true"] 
   color: #090b10 !important;
 }
 
-/* High-Contrast WCAG-AA Verdict & Accent Colors on Light Paper */
-html[data-theme="light"] .text-yellow-400:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
-html[data-theme="light"] .text-yellow-300:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
-html[data-theme="light"] .text-yellow-200:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+/* High-Contrast WCAG-AA Verdict & Accent Colors on Light Paper (all pale 100/200/300/400 tints covered) */
+html[data-theme="light"] .text-yellow-400:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-yellow-300:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-yellow-300\/90:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-yellow-200:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-yellow-100:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *) {
   color: #a16207 !important;
 }
 
 html[data-theme="light"] .text-amber-300:not([data-cinema-hero="true"] *),
-html[data-theme="light"] .text-amber-200:not([data-cinema-hero="true"] *) {
+html[data-theme="light"] .text-amber-200:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-amber-200\/80:not([data-cinema-hero="true"] *) {
   color: #b45309 !important;
 }
 
@@ -241,7 +244,10 @@ html[data-theme="light"] .text-lime-200:not([data-cinema-hero="true"] *) {
 }
 
 html[data-theme="light"] .text-emerald-400:not([data-cinema-hero="true"] *),
-html[data-theme="light"] .text-emerald-300:not([data-cinema-hero="true"] *) {
+html[data-theme="light"] .text-emerald-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-emerald-300\/80:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-emerald-200:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-emerald-200\/70:not([data-cinema-hero="true"] *) {
   color: #047857 !important;
 }
 
@@ -251,15 +257,36 @@ html[data-theme="light"] .text-orange-200:not([data-cinema-hero="true"] *) {
 }
 
 html[data-theme="light"] .text-red-400:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-red-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-rose-400:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-300:not([data-cinema-hero="true"] *),
-html[data-theme="light"] .text-rose-400:not([data-cinema-hero="true"] *) {
-  color: #b91c1c !important;
+html[data-theme="light"] .text-rose-200:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-rose-200\/75:not([data-cinema-hero="true"] *) {
+  color: #9f1239 !important;
+}
+
+html[data-theme="light"] .text-sky-300:not([data-cinema-hero="true"] *) {
+  color: #0369a1 !important;
 }
 
 html[data-theme="light"] .text-indigo-200:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-indigo-300:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-indigo-400:not([data-cinema-hero="true"] *) {
   color: #4338ca !important;
+}
+
+/* Danger Zone & Rose cards in Light Mode */
+html[data-theme="light"] .bg-rose-950\/25,
+html[data-theme="light"] .bg-rose-950\/20,
+html[data-theme="light"] .bg-rose-500\/10 {
+  background-color: rgba(225, 29, 72, 0.08) !important;
+}
+
+/* White primary buttons (e.g. Save Name) get a crisp hairline border on off-white cards */
+html[data-theme="light"] button.bg-white:not([data-cinema-hero="true"] *),
+html[data-theme="light"] a.bg-white:not([data-cinema-hero="true"] *) {
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
 }
 
 /* Soft Colored Verdict Pills & Comparison Highlight in Light Mode */
