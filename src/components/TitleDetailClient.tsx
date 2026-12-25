@@ -318,6 +318,17 @@ export function TitleDetailClient({
     roomCarouselRef.current.scrollBy({ left: offset, behavior: "smooth" });
   };
 
+  const scrollToReviews = () => {
+    const el = document.getElementById("verdicts-hub");
+    if (!el) return;
+    const navbarOffset = 88;
+    const targetY = Math.max(
+      0,
+      el.getBoundingClientRect().top + window.scrollY - navbarOffset
+    );
+    window.scrollTo({ top: targetY, behavior: "smooth" });
+  };
+
   useEffect(() => {
     if (!showRateModal && !showAllReviewsModal && !expandedRoomReview) return;
     const onKey = (e: KeyboardEvent) => {
@@ -731,78 +742,135 @@ export function TitleDetailClient({
                   </p>
                 </div>
               ) : (
-                <a
-                  href="#verdicts-hub"
-                  className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#12141e]/90 px-4 py-3 hover:border-yellow-400/45 transition shadow-lg"
+                <button
+                  type="button"
+                  onClick={scrollToReviews}
+                  className="group w-full text-left rounded-2xl border border-white/15 bg-[#111420]/95 hover:border-yellow-400/45 transition shadow-2xl overflow-hidden cursor-pointer"
                 >
-                  <div className="flex flex-wrap items-center gap-4 sm:gap-5">
-                    {/* Founder's Cut Mini Pill */}
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`flex h-9 min-w-[46px] items-center justify-center rounded-xl px-2.5 text-sm font-black tabular-nums shadow-sm ${title.foundersCutVerdict.scoreBgClass}`}
-                      >
-                        {formatScore(title.foundersCutScore)}
-                        <span className="text-[10px] font-bold opacity-75 ml-0.5">
-                          /5
-                        </span>
-                      </span>
-                      <div className="leading-tight">
-                        <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-yellow-400">
-                          <Award className="h-3 w-3" />
-                          Founder&apos;s Cut
-                        </p>
-                        <p
-                          className={`text-xs font-bold ${title.foundersCutVerdict.accentText}`}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+                    {/* Left: The Founder's Cut */}
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center gap-3.5">
+                        <span
+                          className={`flex h-12 min-w-[66px] items-center justify-center rounded-xl px-3 text-xl sm:text-2xl font-black tabular-nums shadow-md ${title.foundersCutVerdict.scoreBgClass}`}
                         >
-                          {title.foundersCutVerdict.shortTag}
-                        </p>
+                          {formatScore(title.foundersCutScore)}
+                          <span className="text-xs font-bold opacity-75 ml-0.5">
+                            /5
+                          </span>
+                        </span>
+                        <div className="min-w-0 leading-tight space-y-0.5">
+                          <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-yellow-400">
+                            <Award className="h-3.5 w-3.5 shrink-0" />
+                            The Founder&apos;s Cut
+                          </p>
+                          <p
+                            className={`text-sm font-extrabold ${title.foundersCutVerdict.accentText}`}
+                          >
+                            {title.foundersCutVerdict.shortTag}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className={`h-full rounded-full ${title.foundersCutVerdict.barClass}`}
+                          style={{
+                            width: `${(title.foundersCutScore / 5) * 100}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold leading-snug ${title.foundersCutVerdict.badgeClass}`}
+                      >
+                        {title.foundersCutVerdict.message}
                       </div>
                     </div>
 
-                    <div className="hidden sm:block h-7 w-px bg-white/10" />
+                    {/* Right: The Room */}
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center gap-3.5">
+                        <span
+                          className={`flex h-12 min-w-[66px] items-center justify-center rounded-xl px-3 text-xl sm:text-2xl font-black tabular-nums shadow-md ${
+                            title.roomVerdict
+                              ? title.roomVerdict.scoreBgClass
+                              : "border border-white/10 bg-white/5 text-zinc-400"
+                          }`}
+                        >
+                          {title.roomScore !== null ? (
+                            <>
+                              {formatScore(title.roomScore)}
+                              <span className="text-xs font-bold opacity-75 ml-0.5">
+                                /5
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </span>
+                        <div className="min-w-0 leading-tight space-y-0.5">
+                          <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-300">
+                            <Users className="h-3.5 w-3.5 shrink-0" />
+                            The Room
+                          </p>
+                          <p className="text-sm font-bold text-zinc-200">
+                            {title.roomReviewCount > 0
+                              ? `${title.roomReviewCount} ${
+                                  title.roomReviewCount === 1
+                                    ? "review"
+                                    : "reviews"
+                                }`
+                              : "No reviews yet"}
+                          </p>
+                        </div>
+                      </div>
 
-                    {/* The Room Mini Pill */}
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`flex h-9 min-w-[46px] items-center justify-center rounded-xl px-2.5 text-sm font-black tabular-nums ${
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className={`h-full rounded-full ${
+                            title.roomVerdict
+                              ? title.roomVerdict.barClass
+                              : "bg-indigo-500/40"
+                          }`}
+                          style={{
+                            width: `${
+                              title.roomScore !== null
+                                ? (title.roomScore / 5) * 100
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+
+                      <div
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold leading-snug ${
                           title.roomVerdict
-                            ? title.roomVerdict.scoreBgClass
-                            : "border border-white/10 bg-white/5 text-zinc-400"
+                            ? title.roomVerdict.badgeClass
+                            : "border-white/10 bg-white/5 text-zinc-400"
                         }`}
                       >
-                        {title.roomScore !== null ? (
-                          <>
-                            {formatScore(title.roomScore)}
-                            <span className="text-[10px] font-bold opacity-75 ml-0.5">
-                              /5
-                            </span>
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </span>
-                      <div className="leading-tight">
-                        <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">
-                          <Users className="h-3 w-3" />
-                          The Room
-                        </p>
-                        <p className="text-xs font-semibold text-zinc-300">
-                          {title.roomReviewCount > 0
-                            ? `${title.roomReviewCount} ${
-                                title.roomReviewCount === 1
-                                  ? "review"
-                                  : "reviews"
-                              }`
-                            : "No reviews yet"}
-                        </p>
+                        {title.roomVerdict
+                          ? title.roomVerdict.message
+                          : "No audience ratings yet — be the first in The Room"}
                       </div>
                     </div>
                   </div>
 
-                  <span className="text-[11px] font-extrabold text-zinc-400 group-hover:text-yellow-300 transition">
-                    Verdicts &amp; Reviews ↓
-                  </span>
-                </a>
+                  {/* Action Footer Bar */}
+                  <div className="flex items-center justify-between gap-2 border-t border-white/10 bg-white/[0.03] px-4 sm:px-5 py-2.5">
+                    <span className="text-[11px] font-semibold text-zinc-400">
+                      {title.foundersCutReview
+                        ? "Full editorial review & member ratings below"
+                        : "Member ratings & reviews below"}
+                    </span>
+                    <span className="text-xs font-extrabold text-yellow-300 group-hover:text-yellow-200 transition shrink-0">
+                      {title.foundersCutReview
+                        ? "Read Reviews ↓"
+                        : "Jump to Reviews ↓"}
+                    </span>
+                  </div>
+                </button>
               )}
             </div>
           </div>
@@ -931,116 +999,11 @@ export function TitleDetailClient({
           </aside>
         </section>
 
-        {/* Unified Verdicts & Reviews Hub (After Trailer & Cast) */}
+        {/* Unified Reviews Hub (After Trailer & Cast — Scores live in Hero Scoreboard above) */}
         <div
           id="verdicts-hub"
           className="scroll-mt-24 space-y-10 pt-6 border-t border-white/10"
         >
-          {/* Full Dual Verdict Cards (The Founder's Cut + The Room) */}
-          {!title.isUpcoming && (
-            <section className="space-y-4">
-              <div className="flex items-center gap-2.5">
-                <span className="h-5 w-1 rounded-full bg-yellow-400" />
-                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                  theCineMontage Scores
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* The Founder's Cut */}
-                <div className="rounded-2xl border border-yellow-400/35 bg-[#12141e]/95 p-5 sm:p-6 shadow-xl">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-yellow-400">
-                      <Award className="h-4 w-4" />
-                      The Founder&apos;s Cut
-                    </span>
-                    <span className="text-xs font-medium text-zinc-400">
-                      Out of 5
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-4xl font-black text-white tabular-nums">
-                      {formatScore(title.foundersCutScore)}
-                    </span>
-                    <span className="text-lg font-bold text-zinc-500">/ 5</span>
-                  </div>
-
-                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className={`h-full rounded-full ${title.foundersCutVerdict.barClass}`}
-                      style={{
-                        width: `${(title.foundersCutScore / 5) * 100}%`,
-                      }}
-                    />
-                  </div>
-
-                  <div
-                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold ${title.foundersCutVerdict.badgeClass}`}
-                  >
-                    {title.foundersCutVerdict.message}
-                  </div>
-                </div>
-
-                {/* The Room */}
-                <div className="rounded-2xl border border-indigo-400/30 bg-[#12141e]/95 p-5 sm:p-6 shadow-xl">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-300">
-                      <Users className="h-4 w-4" />
-                      The Room
-                    </span>
-                    <span className="text-xs font-medium text-zinc-400">
-                      {title.roomReviewCount}{" "}
-                      {title.roomReviewCount === 1 ? "review" : "reviews"}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-4xl font-black text-white tabular-nums">
-                      {title.roomScore !== null
-                        ? formatScore(title.roomScore)
-                        : "—"}
-                    </span>
-                    {title.roomScore !== null && (
-                      <span className="text-lg font-bold text-zinc-500">
-                        / 5
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className={`h-full rounded-full ${
-                        title.roomVerdict
-                          ? title.roomVerdict.barClass
-                          : "bg-indigo-500/40"
-                      }`}
-                      style={{
-                        width: `${
-                          title.roomScore !== null
-                            ? (title.roomScore / 5) * 100
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-
-                  <div
-                    className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold ${
-                      title.roomVerdict
-                        ? title.roomVerdict.badgeClass
-                        : "border-white/10 bg-white/5 text-zinc-400"
-                    }`}
-                  >
-                    {title.roomVerdict
-                      ? title.roomVerdict.message
-                      : "No audience reviews yet — join The Room below!"}
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
           {/* Founder's Editorial Review & IGN-style Verdict Scorecard (shown when available) */}
           {title.foundersCutReview && (
             <FoundersCutReviewCard
