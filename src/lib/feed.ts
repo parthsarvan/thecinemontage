@@ -10,10 +10,28 @@ export function getReleaseTimestamp(title: PublicTitleDTO): number {
   return Date.UTC(title.releaseYear, 0, 1);
 }
 
+function hasWrittenFoundersReview(title: PublicTitleDTO): boolean {
+  return Boolean(title.foundersCutReview && title.foundersCutReview.trim().length > 0);
+}
+
+function getCreatedTimestamp(title: PublicTitleDTO): number {
+  const parsed = Date.parse(title.createdAt);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
 function sortByNewestThenStars(a: PublicTitleDTO, b: PublicTitleDTO): number {
+  // 1. Newest calendar release date first
   const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
   if (dateDiff !== 0) return dateDiff;
-  return b.foundersCutScore - a.foundersCutScore;
+  // 2. On the same release date, titles with a full written Founder's Cut review rank first
+  const reviewDiff =
+    Number(hasWrittenFoundersReview(b)) - Number(hasWrittenFoundersReview(a));
+  if (reviewDiff !== 0) return reviewDiff;
+  // 3. Then highest Founder's Cut score
+  const scoreDiff = b.foundersCutScore - a.foundersCutScore;
+  if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
+  // 4. Deterministic fallback: newest published entry first
+  return getCreatedTimestamp(b) - getCreatedTimestamp(a);
 }
 
 function sortByStarsThenNewest(a: PublicTitleDTO, b: PublicTitleDTO): number {

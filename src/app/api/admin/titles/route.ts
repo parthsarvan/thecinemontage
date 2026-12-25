@@ -8,6 +8,7 @@ import {
 } from "@/lib/scoring";
 import { slugifyTitle } from "@/lib/slug";
 import { parseYouTubeKey } from "@/lib/tmdb";
+import { dispatchReviewLiveNotifications } from "@/lib/notifications";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -165,6 +166,81 @@ export async function POST(request: Request) {
       foundersCutScore = generated.snappedScore;
     }
 
+    // Check if this title already exists by imdbId or tmdbId (e.g. already listed under Coming Soon)
+    const cleanTmdbId = tmdbId && !Number.isNaN(tmdbId) ? tmdbId : null;
+    const lookupOr: Array<{ imdbId?: string; tmdbId?: number }> = [];
+    if (imdbId) lookupOr.push({ imdbId });
+    if (cleanTmdbId) lookupOr.push({ tmdbId: cleanTmdbId });
+
+    if (lookupOr.length > 0) {
+      const existing = await prisma.title.findFirst({
+        where: { OR: lookupOr },
+      });
+
+      if (existing) {
+        if (existing.isUpcoming) {
+          // Seamlessly upgrade the existing Coming Soon record in place!
+          const updated = await prisma.title.update({
+            where: { id: existing.id },
+            data: {
+              tmdbId: cleanTmdbId ?? existing.tmdbId,
+              imdbId: imdbId ?? existing.imdbId,
+              title: titleName,
+              type,
+              releaseYear,
+              releaseDate: releaseDate ?? existing.releaseDate,
+              runtime: runtime ?? existing.runtime,
+              status: status ?? existing.status,
+              language,
+              budget: budget ?? existing.budget,
+              revenue: revenue ?? existing.revenue,
+              genres: genres.length > 0 ? genres : existing.genres,
+              castMembers:
+                castMembers.length > 0 ? castMembers : existing.castMembers,
+              castDetails:
+                castDetails && castDetails.length > 0 ? castDetails : undefined,
+              intro,
+              posterUrl,
+              backdropUrl: backdropUrl ?? existing.backdropUrl,
+              trailerKey: trailerKey ?? existing.trailerKey,
+              watchProviders:
+                watchProviders && watchProviders.length > 0
+                  ? watchProviders
+                  : undefined,
+              isFeatured: isUpcoming ? false : isFeatured,
+              isUpcoming,
+              foundersCutScore,
+              foundersCutReview,
+              isPersonalReview,
+              ...platformInputs,
+            },
+          });
+
+          let notifiedUsers = 0;
+          if (!updated.isUpcoming) {
+            const notifResult = await dispatchReviewLiveNotifications(updated.id);
+            notifiedUsers = notifResult.notifiedUsers;
+          }
+
+          return NextResponse.json(
+            {
+              title: toAdminTitle(updated),
+              notifiedUsers,
+              upgradedFromUpcoming: true,
+            },
+            { status: 200 }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            error: `"${existing.title}" is already published in the catalog. Open it in the Catalog tab to edit its score or review.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     // Ensure unique slug
     const baseSlug = slugifyTitle(titleName, releaseYear);
     let slug = baseSlug;
@@ -177,7 +253,7 @@ export async function POST(request: Request) {
     const created = await prisma.title.create({
       data: {
         slug,
-        tmdbId: tmdbId && !Number.isNaN(tmdbId) ? tmdbId : null,
+        tmdbId: cleanTmdbId,
         imdbId,
         title: titleName,
         type,

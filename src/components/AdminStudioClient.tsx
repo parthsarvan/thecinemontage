@@ -760,7 +760,9 @@ export function AdminStudioClient() {
       setSuccess(
         isEdit
           ? `Updated "${data.title.title}" successfully.${notifiedNote}`
-          : `Published "${data.title.title}" to theCineMontage!`
+          : data.upgradedFromUpcoming
+            ? `Upgraded "${data.title.title}" from Coming Soon to Live!${notifiedNote}`
+            : `Published "${data.title.title}" to theCineMontage!${notifiedNote}`
       );
       await fetchTitles();
       if (!isEdit) {
