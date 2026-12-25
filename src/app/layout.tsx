@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import { Navbar } from "@/components/Navbar";
 import {
   APP_STORE_ID,
@@ -89,68 +90,96 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" data-theme="dark" suppressHydrationWarning>
       <body className="bg-[#08090d] text-zinc-100 antialiased selection:bg-yellow-400/30 selection:text-yellow-100">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("tcm_theme");if(t==="light"){document.documentElement.dataset.theme="light";document.documentElement.classList.remove("dark");}}catch(e){}})();`,
+          }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(SITE_JSON_LD).replace(/</g, "\\u003c"),
           }}
         />
-        <AuthProvider>
-          <Navbar />
-          <main className="min-h-screen">{children}</main>
+        <ThemeProvider>
+          <AuthProvider>
+            <Navbar />
+            <main className="min-h-screen">{children}</main>
           <footer className="border-t border-white/10 bg-[#06070a] py-10 mt-16">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-5 text-sm text-zinc-500">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-                <img
-                  src="/logo.png"
-                  alt="theCineMontage"
-                  className="h-7 w-7 rounded-md object-cover border border-yellow-400/30"
-                />
-                <span className="font-semibold text-zinc-300 tracking-tight">
-                  theCineMontage
-                </span>
-                <span className="text-zinc-600">•</span>
-                <span className="text-xs sm:text-sm text-zinc-400">
-                  Created by{" "}
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
+              {/* Row 1: Brand on Left, Nav Links & App Store Badge on Right */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/logo.png"
+                    alt="theCineMontage"
+                    className="h-9 w-9 rounded-lg object-cover border border-yellow-400/35 shrink-0"
+                  />
+                  <div className="leading-tight">
+                    <Link
+                      href="/"
+                      className="text-base font-extrabold tracking-tight text-white hover:text-yellow-300 transition"
+                    >
+                      the<span className="text-yellow-400">Cine</span>Montage
+                    </Link>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Created by{" "}
+                      <Link
+                        href="/founder"
+                        className="font-semibold text-zinc-200 hover:text-yellow-400 transition"
+                      >
+                        The Sarvan Brothers
+                      </Link>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-zinc-400">
+                  <Link
+                    href="/why-cinemontage"
+                    className="text-yellow-300 font-bold hover:text-yellow-200 transition whitespace-nowrap"
+                  >
+                    Why CineMontage
+                  </Link>
                   <Link
                     href="/founder"
-                    className="font-semibold text-zinc-200 hover:text-yellow-400 transition"
+                    className="hover:text-white transition whitespace-nowrap"
                   >
-                    The Sarvan Brothers
+                    The Founders
                   </Link>
-                </span>
+                  <Link
+                    href="/explore"
+                    className="hover:text-white transition whitespace-nowrap"
+                  >
+                    Explore
+                  </Link>
+                  <Link
+                    href="/account"
+                    className="hover:text-white transition whitespace-nowrap"
+                  >
+                    Account &amp; Deletion
+                  </Link>
+                  <Link
+                    href="/privacy"
+                    className="hover:text-white transition whitespace-nowrap"
+                  >
+                    Privacy Policy
+                  </Link>
+                  <AppStoreBadge variant="default" />
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-xs text-zinc-400">
-                <AppStoreBadge variant="default" />
-                <Link
-                  href="/why-cinemontage"
-                  className="text-yellow-300 font-semibold hover:text-yellow-200 transition"
-                >
-                  Why CineMontage
-                </Link>
-                <Link href="/founder" className="hover:text-white transition">
-                  The Founders
-                </Link>
-                <Link href="/explore" className="hover:text-white transition">
-                  Explore
-                </Link>
-                <Link href="/account" className="hover:text-white transition">
-                  Account &amp; Deletion
-                </Link>
-                <Link href="/privacy" className="hover:text-white transition">
-                  Privacy Policy
-                </Link>
-                <span className="text-zinc-600">•</span>
-                <span className="text-zinc-500">
-                  Metadata &amp; posters via TMDB
-                </span>
+              {/* Row 2: Uniform Bottom Metadata Strip */}
+              <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+                <span>100% Ad-Free Movie &amp; TV Review Platform · Zero Trackers</span>
+                <span>Metadata &amp; posters via TMDB</span>
               </div>
             </div>
           </footer>
-        </AuthProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

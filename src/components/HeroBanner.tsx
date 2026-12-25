@@ -27,7 +27,10 @@ export function HeroBanner({ featured }: HeroBannerProps) {
   const bgImage = active.backdropUrl || active.posterUrl;
 
   return (
-    <section className="relative w-full min-h-[68vh] sm:min-h-[76vh] flex items-end overflow-hidden pt-20 pb-10 sm:pb-14">
+    <section
+      data-cinema-hero="true"
+      className="relative w-full min-h-[68vh] sm:min-h-[76vh] flex items-end overflow-hidden pt-20 pb-10 sm:pb-14"
+    >
       {/* Backdrop artwork */}
       <div className="absolute inset-0">
         <img

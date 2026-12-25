@@ -413,7 +413,10 @@ export function TitleDetailClient({
   return (
     <div className="pb-20">
       {/* Cinematic Backdrop Header */}
-      <div className="relative overflow-hidden pt-24 pb-14 border-b border-white/10">
+      <div
+        data-cinema-hero="true"
+        className="relative overflow-hidden pt-24 pb-14 border-b border-white/10"
+      >
         <div className="absolute inset-0">
           <img
             src={backdrop}

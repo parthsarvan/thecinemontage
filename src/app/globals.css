@@ -62,3 +62,281 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #374151;
 }
+
+/* ============================================================================
+   WARM CINEMA PAPER — OPTIONAL LIGHT MODE (Dark Mode remains default!)
+   Scoped strictly to html[data-theme="light"] so Dark Mode is 100% untouched.
+   Full-bleed movie hero backdrops ([data-cinema-hero="true"]) and transparent
+   hero navbars ([data-navbar-over-hero="true"]) stay rich dark cinematic.
+   ============================================================================ */
+
+html[data-theme="light"] {
+  --bg-cinema: #e2e5ec;
+  --bg-surface: #f1f3f7;
+  --bg-elevated: #d8dce5;
+  --gold-accent: #b45309;
+  --text-primary: #111318;
+  --text-muted: #4b5563;
+  color-scheme: light;
+}
+
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background-color: #e2e5ec !important;
+  color: #111318 !important;
+}
+
+/* Light scrollbar */
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: #d6dae3;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #aeb5c4;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: #8a94a6;
+}
+
+/* Main Page Canvas & Dark Card Surfaces -> Cool Slate Grey & Soft Off-White Cards */
+html[data-theme="light"] :not([data-cinema-hero="true"]):not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"]):not([data-navbar-over-hero="true"] *) {
+  --tw-shadow-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .bg-\[\#08090d\]:not([data-cinema-hero="true"] *) {
+  background-color: #e2e5ec !important;
+}
+
+html[data-theme="light"] .bg-\[\#06070a\] {
+  background-color: #d6dae3 !important;
+}
+
+html[data-theme="light"] header[data-navbar-over-hero="false"] {
+  background-color: rgba(235, 238, 244, 0.92) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.07) !important;
+}
+
+html[data-theme="light"] .bg-\[\#08090d\]\/98 {
+  background-color: rgba(238, 240, 245, 0.98) !important;
+}
+
+html[data-theme="light"] .bg-\[\#10131d\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#10131d\]\/70:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#10131d\]\/60:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0d1019\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#121624\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#121623\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#121521\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#12141e\]\/95:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#12141e\]\/90:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0e111b\]\/98:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0e111a\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0e1017\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#11131b\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#111524\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#131724\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#141827\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#151927\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#171b29\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0b0d14\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0a0d16\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#090b12\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#090b12\]\/80:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#090b12\]\/70:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#090b10\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#080a10\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#080a12\]:not([data-cinema-hero="true"] *) {
+  background-color: #f1f3f7 !important;
+  box-shadow: 0 3px 16px rgba(15, 23, 42, 0.075);
+}
+
+/* Gradient Editorial Cards (Why CineMontage Hero, CineMontage Guide, Tonight's Pick, Wrapped, Bento Cards) */
+html[data-theme="light"] .from-\[\#161a2c\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#161926\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#141827\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#141724\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#121628\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#121623\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#121521\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#131724\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#111524\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#151927\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#171b29\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#10131d\]:not([data-cinema-hero="true"] *) {
+  background-image: linear-gradient(135deg, #f3f5f9 0%, #eaedf4 55%, #dfe4ee 100%) !important;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+}
+
+/* Soft translucent chips, pills & table headers */
+html[data-theme="light"] .bg-white\/5:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .bg-white\/\[0\.03\]:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .bg-white\/\[0\.04\]:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .bg-white\/\[0\.02\]:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .bg-white\/8:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .bg-white\/10:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+  background-color: rgba(15, 23, 42, 0.07) !important;
+}
+
+html[data-theme="light"] .bg-black\/40:not([data-cinema-hero="true"] *):not(.fixed),
+html[data-theme="light"] .bg-black\/30:not([data-cinema-hero="true"] *):not(.fixed),
+html[data-theme="light"] .bg-black\/60:not([data-cinema-hero="true"] *):not(.fixed) {
+  background-color: #e6e9f0 !important;
+}
+
+/* Hairline Borders & Dividers */
+html[data-theme="light"] .border-white\/10:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .border-white\/12:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .border-white\/15:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .border-white\/20:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .border-white\/8:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] .divide-white\/8 > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .divide-white\/10 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+/* Crisp Editorial Typography (outside Heroes, official dark badges & solid dark pills) */
+html[data-theme="light"] .text-white:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"]):not([data-keep-dark="true"] *):not(.bg-emerald-800):not(.bg-emerald-800\/90):not(.bg-emerald-700):not(.bg-red-700):not(.bg-red-700\/80):not(.bg-red-600):not(.bg-rose-600):not(.bg-indigo-600):not(.bg-black) {
+  color: #111318 !important;
+}
+
+html[data-theme="light"] .text-zinc-100:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-zinc-200:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *) {
+  color: #1f2430 !important;
+}
+
+html[data-theme="light"] .text-zinc-300:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *) {
+  color: #374151 !important;
+}
+
+html[data-theme="light"] .text-zinc-400:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+  color: #525866 !important;
+}
+
+html[data-theme="light"] .text-zinc-500:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+  color: #64748b !important;
+}
+
+html[data-theme="light"] .hover\:text-white:hover:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+  color: #090b10 !important;
+}
+
+/* High-Contrast WCAG-AA Verdict & Accent Colors on Light Paper */
+html[data-theme="light"] .text-yellow-400:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .text-yellow-300:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] .text-yellow-200:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *) {
+  color: #a16207 !important;
+}
+
+html[data-theme="light"] .text-amber-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-amber-200:not([data-cinema-hero="true"] *) {
+  color: #b45309 !important;
+}
+
+html[data-theme="light"] .text-lime-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-lime-200:not([data-cinema-hero="true"] *) {
+  color: #3f6212 !important;
+}
+
+html[data-theme="light"] .text-emerald-400:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-emerald-300:not([data-cinema-hero="true"] *) {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .text-orange-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-orange-200:not([data-cinema-hero="true"] *) {
+  color: #c2410c !important;
+}
+
+html[data-theme="light"] .text-red-400:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-rose-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-rose-400:not([data-cinema-hero="true"] *) {
+  color: #b91c1c !important;
+}
+
+html[data-theme="light"] .text-indigo-200:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-indigo-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-indigo-400:not([data-cinema-hero="true"] *) {
+  color: #4338ca !important;
+}
+
+/* Soft Colored Verdict Pills & Comparison Highlight in Light Mode */
+html[data-theme="light"] .bg-yellow-400\/20:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-yellow-400\/15:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-yellow-400\/10:not([data-cinema-hero="true"] *) {
+  background-color: rgba(250, 204, 21, 0.22) !important;
+}
+
+html[data-theme="light"] .bg-lime-400\/20:not([data-cinema-hero="true"] *) {
+  background-color: rgba(163, 230, 53, 0.28) !important;
+}
+
+html[data-theme="light"] .bg-orange-500\/25:not([data-cinema-hero="true"] *) {
+  background-color: rgba(251, 146, 60, 0.24) !important;
+}
+
+html[data-theme="light"] .bg-indigo-500\/15:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-indigo-500\/20:not([data-cinema-hero="true"] *) {
+  background-color: rgba(99, 102, 241, 0.14) !important;
+}
+
+/* Dark tier rings on Why CineMontage 5-tier cards -> Clean warm tinted light cards */
+html[data-theme="light"] .bg-emerald-950\/25 {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+}
+html[data-theme="light"] .bg-lime-950\/20 {
+  background-color: rgba(132, 204, 22, 0.12) !important;
+}
+html[data-theme="light"] .bg-yellow-950\/20 {
+  background-color: rgba(234, 179, 8, 0.13) !important;
+}
+html[data-theme="light"] .bg-orange-950\/20 {
+  background-color: rgba(249, 115, 22, 0.12) !important;
+}
+html[data-theme="light"] .bg-red-950\/25 {
+  background-color: rgba(239, 68, 68, 0.1) !important;
+}
+
+/* Inputs, Selects & Textareas in Light Mode */
+html[data-theme="light"] input:not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] textarea:not([data-navbar-over-hero="true"] *),
+html[data-theme="light"] select:not([data-navbar-over-hero="true"] *) {
+  background-color: #f4f6fa !important;
+  color: #111318 !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Keep solid Emerald & Red score badges crisp white text even in Light Mode */
+html[data-theme="light"] .bg-emerald-800,
+html[data-theme="light"] .bg-emerald-800\/90,
+html[data-theme="light"] .bg-red-700,
+html[data-theme="light"] .bg-red-700\/80 {
+  color: #ffffff !important;
+}
+
+/* Preserve full cinematic contrast inside Hero Banners & official dark badges (App Store) */
+html[data-theme="light"] [data-cinema-hero="true"] {
+  background-color: #08090d !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] [data-keep-dark="true"] {
+  background-color: #0b0d12 !important;
+  color: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.25) !important;
+}
+
+html[data-theme="light"] [data-keep-dark="true"] .text-white {
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] [data-keep-dark="true"] .text-zinc-300 {
+  color: #d4d4d8 !important;
+}

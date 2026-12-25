@@ -41,7 +41,8 @@ export function AppStoreBadge({
       href={APP_STORE_URL}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/20 bg-black/80 px-4 py-2 text-white shadow-md shadow-black/40 hover:border-yellow-400/60 hover:bg-zinc-900 transition ${
+      data-keep-dark="true"
+      className={`inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/20 bg-[#0b0d12] px-4 py-2 text-white shadow-md shadow-black/25 hover:border-yellow-400/60 hover:bg-zinc-900 transition shrink-0 ${
         variant === "fullWidth" ? "w-full py-2.5" : ""
       } ${className}`}
     >

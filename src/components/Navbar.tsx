@@ -12,8 +12,11 @@ import {
   X,
   Shield,
   Sparkles,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
+import { useTheme } from "./ThemeProvider";
 import { AppStoreBadge } from "./AppStoreBadge";
 import { NotificationBell } from "./NotificationBell";
 
@@ -21,6 +24,7 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, logout, openAuthModal } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -58,10 +62,13 @@ export function Navbar() {
   const isHeroPage =
     pathname === "/" || pathname === "/movies" || pathname === "/series";
 
+  const overHero = !scrolled && isHeroPage && !mobileOpen;
+
   return (
     <header
+      data-navbar-over-hero={overHero ? "true" : "false"}
       className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
-        scrolled || !isHeroPage || mobileOpen
+        !overHero
           ? "bg-[#08090d]/95 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40"
           : "bg-gradient-to-b from-black/90 via-black/45 to-transparent"
       }`}
@@ -127,6 +134,21 @@ export function Navbar() {
               className="w-32 2xl:w-44 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs 2xl:text-sm text-white placeholder-zinc-400 focus:w-44 2xl:focus:w-56 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
             />
           </form>
+
+          {/* Dark / Light Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer shrink-0"
+            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            {theme === "dark" ? (
+              <Sun className="h-3.5 w-3.5 text-yellow-300" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-indigo-300" />
+            )}
+          </button>
 
           {!loading && user ? (
             <div className="flex items-center gap-2">
@@ -200,6 +222,21 @@ export function Navbar() {
               className="w-44 lg:w-56 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-sm text-white placeholder-zinc-400 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
             />
           </form>
+
+          {/* Mobile/Tablet Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/50 transition cursor-pointer shrink-0"
+            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4 text-yellow-300" />
+            ) : (
+              <Moon className="h-4 w-4 text-indigo-300" />
+            )}
+          </button>
 
           {!loading && !user && (
             <>
