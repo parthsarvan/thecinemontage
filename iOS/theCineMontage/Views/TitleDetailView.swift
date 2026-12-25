@@ -111,12 +111,12 @@ struct TitleDetailView: View {
                     // 4. Unified Reviews Hub (Scores live in Hero Scoreboard above)
                     VStack(alignment: .leading, spacing: 20) {
                         Rectangle()
-                            .fill(Color.white.opacity(0.08))
+                            .fill(CinemaTheme.subtleBorder)
                             .frame(height: 1)
                             .padding(.horizontal, horizontalPadding)
 
                         if !title.isUpcomingRelease {
-                            // Row 1: Founder's Cut Editorial Card -> Dark Reader Sheet
+                            // Row 1: Founder's Cut Editorial Card -> Reader Sheet
                             if let note = title.foundersCutReview?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !note.isEmpty {
                                 VStack(alignment: .leading, spacing: 10) {
@@ -126,7 +126,7 @@ struct TitleDetailView: View {
                                             .frame(width: 4, height: 20)
                                         Text("The Founder's Cut Review")
                                             .font(.title3.weight(.black))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(CinemaTheme.textPrimary)
                                     }
 
                                     FoundersCutPreviewCard(
@@ -491,7 +491,7 @@ struct TitleDetailView: View {
                                 .background(
                                     provider.isTheater
                                         ? CinemaTheme.gold.opacity(0.14)
-                                        : CinemaTheme.surface.opacity(0.95),
+                                        : CinemaTheme.heroSurface.opacity(0.95),
                                     in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 )
                                 .overlay(
@@ -554,7 +554,7 @@ struct TitleDetailView: View {
                                             .foregroundStyle(CinemaTheme.gold)
                                         Text(title.foundersCutVerdict.shortTag)
                                             .font(.subheadline.weight(.heavy))
-                                            .foregroundStyle(title.foundersCutVerdict.tier.badgeForeground)
+                                            .foregroundStyle(title.foundersCutVerdict.tier.heroBadgeForeground)
                                             .lineLimit(1)
                                     }
                                     Spacer(minLength: 0)
@@ -572,12 +572,12 @@ struct TitleDetailView: View {
 
                                 Text(title.foundersCutVerdict.message)
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(title.foundersCutVerdict.tier.badgeForeground)
+                                    .foregroundStyle(title.foundersCutVerdict.tier.heroBadgeForeground)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 8)
                                     .background(
-                                        title.foundersCutVerdict.tier.badgeBackground,
+                                        title.foundersCutVerdict.tier.heroBadgeBackground,
                                         in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                                     )
                                     .overlay(
@@ -621,7 +621,7 @@ struct TitleDetailView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Label("THE ROOM", systemImage: "person.2.fill")
                                             .font(.system(size: 10.5, weight: .black))
-                                            .foregroundStyle(CinemaTheme.indigo)
+                                            .foregroundStyle(Color(red: 0.65, green: 0.71, blue: 0.99))
                                         Text(
                                             title.roomReviewCount > 0
                                                 ? "\(title.roomReviewCount) \(title.roomReviewCount == 1 ? "review" : "reviews")"
@@ -649,12 +649,12 @@ struct TitleDetailView: View {
                                 let roomTier = title.roomVerdict?.tier
                                 Text(title.roomVerdict?.message ?? "No audience ratings yet — be the first in The Room")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(roomTier?.badgeForeground ?? Color.white.opacity(0.62))
+                                    .foregroundStyle(roomTier?.heroBadgeForeground ?? Color.white.opacity(0.62))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 8)
                                     .background(
-                                        roomTier?.badgeBackground ?? Color.white.opacity(0.06),
+                                        roomTier?.heroBadgeBackground ?? Color.white.opacity(0.06),
                                         in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                                     )
                                     .overlay(
@@ -690,7 +690,7 @@ struct TitleDetailView: View {
                                 .frame(height: 1)
                         }
                     }
-                    .background(CinemaTheme.surface.opacity(0.95), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(CinemaTheme.heroSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
@@ -703,13 +703,13 @@ struct TitleDetailView: View {
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.top, 104)
-        .padding(.bottom, 14)
+        .padding(.bottom, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             Color.clear
                 .overlay {
                     CachedAsyncImage(urlString: title.backdropUrl ?? title.posterUrl) {
-                        Rectangle().fill(CinemaTheme.elevated)
+                        Rectangle().fill(CinemaTheme.heroSurface)
                     }
                     .scaledToFill()
                 }
@@ -717,9 +717,9 @@ struct TitleDetailView: View {
                 .overlay {
                     LinearGradient(
                         colors: [
-                            CinemaTheme.background.opacity(0.35),
-                            CinemaTheme.background.opacity(0.78),
-                            CinemaTheme.background
+                            CinemaTheme.heroBackground.opacity(0.45),
+                            CinemaTheme.heroBackground.opacity(0.82),
+                            CinemaTheme.heroBackground
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -727,6 +727,7 @@ struct TitleDetailView: View {
                 }
         }
         .clipped()
+        .environment(\.colorScheme, .dark)
     }
 
     // MARK: - Coming Soon Countdown Card
@@ -735,11 +736,11 @@ struct TitleDetailView: View {
             HStack {
                 Label("COMING SOON — VERDICT PENDING", systemImage: "calendar.badge.clock")
                     .font(.caption2.weight(.heavy))
-                    .foregroundStyle(CinemaTheme.gold)
+                    .foregroundStyle(CinemaTheme.goldText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
-                    .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8))
+                    .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                    .overlay(Capsule().strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.8))
 
                 Spacer()
 
@@ -749,34 +750,34 @@ struct TitleDetailView: View {
                         : "Be first to get alerted"
                 )
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.58))
+                .foregroundStyle(CinemaTheme.textMuted)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title.formattedFullReleaseDate)
                     .font(.title2.weight(.black))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
 
                 Text(title.countdownBadge)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(CinemaTheme.gold)
+                    .foregroundStyle(CinemaTheme.goldText)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(CinemaTheme.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8)
+                            .strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.8)
                     )
             }
 
             Text("Tap Notify Me When Reviewed above and we'll send you an instant push alert the moment The Founder's Cut verdict drops — zero spoilers, zero ads.")
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.76))
+                .foregroundStyle(CinemaTheme.textSecondary)
                 .lineSpacing(3)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.gold.opacity(0.4))
+        .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.goldText.opacity(0.4))
     }
 
     // MARK: - Top Billed Cast
@@ -785,12 +786,12 @@ struct TitleDetailView: View {
             HStack {
                 Text("Top Billed Cast")
                     .font(.title3.weight(.heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
                 Spacer()
                 if !title.castDetails.isEmpty {
                     Text("\(title.castDetails.count) cast")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
             }
             .padding(.horizontal, sizeClass == .regular ? 0 : horizontalPadding)
@@ -798,7 +799,7 @@ struct TitleDetailView: View {
             if title.castDetails.isEmpty {
                 Text("No cast listed.")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(CinemaTheme.textMuted)
                     .padding(.horizontal, sizeClass == .regular ? 0 : horizontalPadding)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -810,7 +811,7 @@ struct TitleDetailView: View {
                                         CinemaTheme.elevated
                                         Text(actor.initials)
                                             .font(.title3.weight(.black))
-                                            .foregroundStyle(.white.opacity(0.4))
+                                            .foregroundStyle(CinemaTheme.textMuted)
                                     }
                                 }
                                 .frame(width: 122, height: 158)
@@ -819,12 +820,12 @@ struct TitleDetailView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(actor.name)
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                         .lineLimit(2)
                                     if let char = actor.character, !char.isEmpty {
                                         Text(char)
                                             .font(.caption2)
-                                            .foregroundStyle(.white.opacity(0.55))
+                                            .foregroundStyle(CinemaTheme.textMuted)
                                             .lineLimit(2)
                                     }
                                 }
@@ -853,7 +854,7 @@ struct TitleDetailView: View {
                 systemImage: "info.circle.fill"
             )
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(CinemaTheme.gold)
+            .foregroundStyle(CinemaTheme.goldText)
 
             LazyVGrid(
                 columns: sizeClass == .regular
@@ -883,10 +884,10 @@ struct TitleDetailView: View {
         VStack(alignment: .leading, spacing: 3) {
             Label(label.uppercased(), systemImage: icon)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white.opacity(0.48))
+                .foregroundStyle(CinemaTheme.textMuted)
             Text(value)
                 .font(.subheadline.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
         }
     }
 
@@ -900,10 +901,10 @@ struct TitleDetailView: View {
                         .foregroundStyle(CinemaTheme.indigo)
                     Text("The Room Opens on Release Day")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("To keep scores honest, member reviews unlock once \(title.title) releases. Tap Notify Me above to be first in The Room!")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.64))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(22)
@@ -919,13 +920,13 @@ struct TitleDetailView: View {
                             .frame(width: 4, height: 20)
                         Text("The Room Reviews")
                             .font(.title3.weight(.black))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                         Text("\(visibleReviews.count)")
                             .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.65))
+                            .foregroundStyle(CinemaTheme.textSecondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Color.white.opacity(0.08), in: Capsule())
+                            .background(CinemaTheme.subtleFill, in: Capsule())
 
                         Spacer()
 
@@ -935,10 +936,10 @@ struct TitleDetailView: View {
                                 showAllReviewsSheet = true
                             }
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(CinemaTheme.textPrimary)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 7)
-                            .background(Color.white.opacity(0.08), in: Capsule())
+                            .background(CinemaTheme.subtleFill, in: Capsule())
                             .buttonStyle(.plain)
                         }
                     }
@@ -980,11 +981,11 @@ struct TitleDetailView: View {
                                     Text("Share My Card")
                                         .font(.caption.weight(.bold))
                                 }
-                                .foregroundStyle(CinemaTheme.gold)
+                                .foregroundStyle(CinemaTheme.goldText)
                                 .padding(.horizontal, 13)
                                 .padding(.vertical, 10)
-                                .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
-                                .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.9))
+                                .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                                .overlay(Capsule().strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.9))
                             }
                             .buttonStyle(.plain)
                         }
@@ -994,16 +995,20 @@ struct TitleDetailView: View {
                     // Horizontal Carousel of Room Cards
                     if isLoadingDetails && visibleReviews.isEmpty {
                         ProgressView()
-                            .tint(CinemaTheme.gold)
+                            .tint(CinemaTheme.goldText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 20)
                     } else if visibleReviews.isEmpty {
                         Text("The Room is quiet so far — be the first member to rate \(title.title).")
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(CinemaTheme.textMuted)
                             .frame(maxWidth: .infinity)
                             .padding(22)
-                            .background(CinemaTheme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.9)
+                            )
                             .padding(.horizontal, horizontalPadding)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -1055,12 +1060,12 @@ struct TitleDetailView: View {
                             HStack(spacing: 5) {
                                 Text(rev.userName)
                                     .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
                                     .lineLimit(1)
                                 if isFollowing {
                                     Text("Following")
                                         .font(.system(size: 9, weight: .black))
-                                        .foregroundStyle(CinemaTheme.gold)
+                                        .foregroundStyle(CinemaTheme.goldText)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
@@ -1069,7 +1074,7 @@ struct TitleDetailView: View {
                             if !rev.relativeTime.isEmpty {
                                 Text(rev.relativeTime)
                                     .font(.caption2)
-                                    .foregroundStyle(.white.opacity(0.5))
+                                    .foregroundStyle(CinemaTheme.textMuted)
                             }
                         }
                     }
@@ -1115,7 +1120,7 @@ struct TitleDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(CinemaTheme.textMuted)
                             .padding(6)
                     }
                 }
@@ -1133,13 +1138,13 @@ struct TitleDetailView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color.white.opacity(0.05), in: Capsule())
+            .background(CinemaTheme.subtleFill, in: Capsule())
 
             // Exact plain-text user comment preserving user line breaks
             if let comment = rev.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
                 Text(comment)
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.88))
+                    .foregroundStyle(CinemaTheme.textSecondary)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1150,7 +1155,7 @@ struct TitleDetailView: View {
             HStack {
                 Text("The Room")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(CinemaTheme.textMuted)
 
                 if isOwn {
                     Button {
@@ -1159,7 +1164,7 @@ struct TitleDetailView: View {
                     } label: {
                         Label("Share My Card", systemImage: "photo.on.rectangle.angled")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1175,7 +1180,7 @@ struct TitleDetailView: View {
                         Image(systemName: "arrow.up.right")
                     }
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(CinemaTheme.textSecondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -1187,7 +1192,7 @@ struct TitleDetailView: View {
         .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(isFollowing ? CinemaTheme.gold.opacity(0.32) : CinemaTheme.subtleBorder, lineWidth: 0.9)
+                .strokeBorder(isFollowing ? CinemaTheme.goldText.opacity(0.32) : CinemaTheme.subtleBorder, lineWidth: 0.9)
         )
     }
 
@@ -1201,14 +1206,14 @@ struct TitleDetailView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Your Review (optional — line breaks preserved)")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.72))
+                            .foregroundStyle(CinemaTheme.textSecondary)
                         TextField(
                             "Worth IMAX, big TV, or skip?",
                             text: $draftComment,
                             axis: .vertical
                         )
                         .lineLimit(4...8)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .padding(12)
                         .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(
@@ -1220,13 +1225,13 @@ struct TitleDetailView: View {
                     if let reviewError {
                         Text(reviewError)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(CinemaTheme.dangerRed)
                     }
                     if let reviewMessage {
                         VStack(alignment: .leading, spacing: 10) {
                             Label(reviewMessage, systemImage: "checkmark.circle.fill")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(CinemaTheme.emeraldText)
 
                             if let saved = myReview {
                                 Button {
@@ -1250,7 +1255,7 @@ struct TitleDetailView: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(CinemaTheme.emeraldText.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     HStack(spacing: 10) {
@@ -1276,9 +1281,9 @@ struct TitleDetailView: View {
                                 Task { await deleteMyReview() }
                             } label: {
                                 Image(systemName: "trash")
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(CinemaTheme.dangerRed)
                                     .padding(14)
-                                    .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .background(CinemaTheme.dangerFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -1292,7 +1297,7 @@ struct TitleDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { showRateSheet = false }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
             .alert(
@@ -1308,7 +1313,7 @@ struct TitleDetailView: View {
                 Text("Rate \"\(title.title)\" \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
     }
 
     // MARK: - View All Room Reviews Sheet
@@ -1328,11 +1333,11 @@ struct TitleDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { showAllReviewsSheet = false }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
     }
 
     // MARK: - Helpers & Actions

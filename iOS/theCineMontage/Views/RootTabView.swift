@@ -34,7 +34,7 @@ struct RootTabView: View {
             // Keep each .sheet on its own view layer so SwiftUI never drops a deep-link
             // presentation due to stacked .sheet modifiers on TabView.
             baseTabView
-                .tint(CinemaTheme.gold)
+                .tint(appState.theme == .light ? CinemaTheme.goldText : CinemaTheme.gold)
                 .sheet(isPresented: $state.showAuthSheet) {
                     AuthSheetView()
                 }
@@ -53,11 +53,11 @@ struct RootTabView: View {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button("Done") { showFounderSheet = false }
                                                 .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(CinemaTheme.textPrimary)
                                         }
                                     }
                             }
-                            .preferredColorScheme(.dark)
+                            .preferredColorScheme(appState.theme.colorScheme)
                         }
                 }
                 .background {
@@ -69,11 +69,11 @@ struct RootTabView: View {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button("Done") { showWhySheet = false }
                                                 .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(CinemaTheme.textPrimary)
                                         }
                                     }
                             }
-                            .preferredColorScheme(.dark)
+                            .preferredColorScheme(appState.theme.colorScheme)
                         }
                 }
                 .background {
@@ -85,11 +85,11 @@ struct RootTabView: View {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button("Done") { showWrappedSheet = false }
                                                 .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(CinemaTheme.textPrimary)
                                         }
                                     }
                             }
-                            .preferredColorScheme(.dark)
+                            .preferredColorScheme(appState.theme.colorScheme)
                         }
                 }
                 .background {
@@ -101,11 +101,11 @@ struct RootTabView: View {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button("Done") { deepLinkedMember = nil }
                                                 .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(CinemaTheme.textPrimary)
                                         }
                                     }
                             }
-                            .preferredColorScheme(.dark)
+                            .preferredColorScheme(appState.theme.colorScheme)
                         }
                 }
                 .background {
@@ -119,11 +119,11 @@ struct RootTabView: View {
                                                 deepLinkedTitle = nil
                                             }
                                             .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(CinemaTheme.textPrimary)
                                         }
                                     }
                             }
-                            .preferredColorScheme(.dark)
+                            .preferredColorScheme(appState.theme.colorScheme)
                         }
                 }
 
@@ -132,20 +132,20 @@ struct RootTabView: View {
                     Color.black.opacity(0.45).ignoresSafeArea()
                     HStack(spacing: 12) {
                         ProgressView()
-                            .tint(CinemaTheme.gold)
+                            .tint(CinemaTheme.goldText)
                         Text("Opening review…")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
                     .background(CinemaTheme.elevated, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .overlay(Capsule().stroke(CinemaTheme.subtleBorder, lineWidth: 1))
                 }
                 .transition(.opacity)
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
         .task {
             await appState.bootstrap()
             drainPendingPushDeepLinkIfNeeded()

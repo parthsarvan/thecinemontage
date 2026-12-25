@@ -1,9 +1,49 @@
 import SwiftUI
 import Observation
 
+enum AppTheme: String, CaseIterable, Identifiable {
+    case dark
+    case light
+
+    var id: String { rawValue }
+
+    var colorScheme: ColorScheme {
+        self == .light ? .light : .dark
+    }
+
+    var label: String {
+        self == .light ? "Light" : "Dark"
+    }
+
+    var toggleSymbol: String {
+        self == .light ? "moon.fill" : "sun.max.fill"
+    }
+
+    var toggleAccessibilityLabel: String {
+        self == .light ? "Switch to Dark Mode" : "Switch to Light Mode"
+    }
+}
+
 @MainActor
 @Observable
 final class AppState {
+    private static let themeStorageKey = "cinemontage_theme"
+
+    var theme: AppTheme = {
+        let saved = UserDefaults.standard.string(forKey: "cinemontage_theme")
+        return saved == AppTheme.light.rawValue ? .light : .dark
+    }()
+
+    func setTheme(_ next: AppTheme) {
+        guard theme != next else { return }
+        theme = next
+        UserDefaults.standard.set(next.rawValue, forKey: Self.themeStorageKey)
+    }
+
+    func toggleTheme() {
+        setTheme(theme == .dark ? .light : .dark)
+    }
+
     var user: AuthUser?
     var isAuthLoading = true
     var showAuthSheet = false

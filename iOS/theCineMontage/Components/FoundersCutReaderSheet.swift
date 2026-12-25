@@ -129,10 +129,10 @@ struct FoundersCutPreviewCard: View {
                         HStack(spacing: 6) {
                             Label("THE FOUNDER'S CUT", systemImage: "rosette")
                                 .font(.caption2.weight(.black))
-                                .foregroundStyle(CinemaTheme.gold)
+                                .foregroundStyle(CinemaTheme.goldText)
                             Text("• The Sarvan Brothers")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.55))
+                                .foregroundStyle(CinemaTheme.textMuted)
                         }
                         Text(title.foundersCutVerdict.message)
                             .font(.caption.weight(.bold))
@@ -145,7 +145,7 @@ struct FoundersCutPreviewCard: View {
                 if let headline = parsed.headline {
                     Text(headline)
                         .font(.headline.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -153,7 +153,7 @@ struct FoundersCutPreviewCard: View {
                 if !parsed.excerpt.isEmpty {
                     Text(parsed.excerpt)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                         .lineSpacing(3)
@@ -163,7 +163,7 @@ struct FoundersCutPreviewCard: View {
                     if let call = parsed.finalCall {
                         Text("✨ \(call)")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                             .lineLimit(1)
                     }
                     Spacer()
@@ -173,7 +173,7 @@ struct FoundersCutPreviewCard: View {
                         Image(systemName: "arrow.right")
                             .font(.caption2.weight(.black))
                     }
-                    .foregroundStyle(CinemaTheme.gold)
+                    .foregroundStyle(CinemaTheme.goldText)
                 }
                 .padding(.top, 4)
             }
@@ -190,6 +190,7 @@ struct FoundersCutReaderSheet: View {
     let reviewText: String
     let onShareCard: () -> Void
 
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
     private var parsed: ParsedEditorialReview {
@@ -214,10 +215,10 @@ struct FoundersCutReaderSheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Label("THE FOUNDER'S CUT", systemImage: "rosette")
                                 .font(.caption2.weight(.black))
-                                .foregroundStyle(CinemaTheme.gold)
+                                .foregroundStyle(CinemaTheme.goldText)
                             Text(title.title)
                                 .font(.headline.weight(.black))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                             Text(title.foundersCutVerdict.message)
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(title.foundersCutVerdict.tier.accentColor)
@@ -225,29 +226,29 @@ struct FoundersCutReaderSheet: View {
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.gold)
+                    .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.goldText)
 
                     if let headline = parsed.headline {
                         Text(headline)
                             .font(.title2.weight(.black))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if let deck = parsed.deck {
                         Text(deck)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.84))
+                            .foregroundStyle(CinemaTheme.textPrimary.opacity(0.88))
                             .lineSpacing(4)
                     }
 
-                    Divider().overlay(Color.white.opacity(0.1))
+                    Divider().overlay(CinemaTheme.subtleBorder)
 
                     VStack(alignment: .leading, spacing: 15) {
                         ForEach(Array(parsed.bodyParagraphs.enumerated()), id: \.offset) { _, paragraph in
                             Text(paragraph)
                                 .font(.body)
-                                .foregroundStyle(.white.opacity(0.88))
+                                .foregroundStyle(CinemaTheme.textSecondary)
                                 .lineSpacing(5)
                         }
                     }
@@ -257,55 +258,55 @@ struct FoundersCutReaderSheet: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Label("THE FOUNDER'S CUT VERDICT", systemImage: "sparkles")
                                 .font(.caption.weight(.black))
-                                .foregroundStyle(CinemaTheme.gold)
+                                .foregroundStyle(CinemaTheme.goldText)
 
                             if let works = parsed.whatWorks {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("WHAT WORKS")
                                         .font(.caption2.weight(.black))
-                                        .foregroundStyle(Color.green)
+                                        .foregroundStyle(CinemaTheme.emeraldText)
                                     Text(works)
                                         .font(.subheadline)
-                                        .foregroundStyle(.white.opacity(0.9))
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                         .lineSpacing(3)
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.green.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(CinemaTheme.emeraldText.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
 
                             if let doesnt = parsed.whatDoesnt {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("WHAT DOESN'T")
                                         .font(.caption2.weight(.black))
-                                        .foregroundStyle(Color.red.opacity(0.9))
+                                        .foregroundStyle(CinemaTheme.dangerRed)
                                     Text(doesnt)
                                         .font(.subheadline)
-                                        .foregroundStyle(.white.opacity(0.9))
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                         .lineSpacing(3)
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(CinemaTheme.dangerFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
 
                             if let call = parsed.finalCall {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("FINAL CALL")
                                         .font(.caption2.weight(.black))
-                                        .foregroundStyle(CinemaTheme.gold)
+                                        .foregroundStyle(CinemaTheme.goldText)
                                     Text(call)
                                         .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                         .lineSpacing(3)
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(CinemaTheme.gold.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                         }
                         .padding(16)
-                        .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.gold)
+                        .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.goldText)
                     }
                 }
                 .padding(20)
@@ -324,16 +325,16 @@ struct FoundersCutReaderSheet: View {
                     } label: {
                         Label("Card", systemImage: "photo.on.rectangle.angled")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
     }
 }

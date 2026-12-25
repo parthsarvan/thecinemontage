@@ -22,10 +22,10 @@ struct TrailerPlayerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Official Trailer", systemImage: "film.fill")
                         .font(.title3.weight(.heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("Watch the official preview for \(title) in HD")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(CinemaTheme.textMuted)
                         .lineLimit(1)
                 }
 
@@ -38,7 +38,7 @@ struct TrailerPlayerView: View {
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 9, weight: .bold))
                     }
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(CinemaTheme.textPrimary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .liquidGlassPill(interactive: true)

@@ -7,13 +7,13 @@ struct PrivacyPolicyView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("PRIVACY POLICY", systemImage: "shield.checkered")
                         .font(.caption2.weight(.heavy))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Text("Your Privacy on theCineMontage")
                         .font(.title2.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("Applies to theCineMontage Web & iOS App • Zero Ads & Zero Trackers")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
 
                 section(
@@ -45,10 +45,10 @@ struct PrivacyPolicyView: View {
                     Link(destination: url) {
                         Label("View Full Policy on thecinemontage.com", systemImage: "safari")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
-                            .cinemaCard(cornerRadius: 14, accentBorder: CinemaTheme.gold)
+                            .cinemaCard(cornerRadius: 14, accentBorder: CinemaTheme.goldText)
                     }
                 }
             }
@@ -63,10 +63,10 @@ struct PrivacyPolicyView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.subheadline.weight(.heavy))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(CinemaTheme.textSecondary)
                 .lineSpacing(3)
         }
         .padding(16)

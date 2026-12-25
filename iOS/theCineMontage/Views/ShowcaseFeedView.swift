@@ -45,19 +45,19 @@ struct ShowcaseFeedView: View {
                             .tint(CinemaTheme.gold)
                         Text("Loading \(mode.navTitle)…")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(CinemaTheme.textMuted)
                     }
                 } else if let errorMessage, feed == nil {
                     VStack(spacing: 14) {
                         Image(systemName: "wifi.exclamationmark")
                             .font(.largeTitle)
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                         Text("Couldn't load catalog")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                         Text(errorMessage)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(CinemaTheme.textSecondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
                         Button("Try Again") {
@@ -238,7 +238,8 @@ struct ShowcaseFeedView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    ThemeToggleToolbarButton()
                     NotificationBellToolbarButton()
                 }
             }
@@ -274,10 +275,10 @@ struct ShowcaseFeedView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("THE CINEMONTAGE GUIDE", systemImage: "sparkles")
                         .font(.caption2.weight(.heavy))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Text("Two Perspectives. One Honest Scale.")
                         .font(.title3.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
                 Spacer()
             }
@@ -306,7 +307,7 @@ struct ShowcaseFeedView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: icon)
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
                 .padding(.bottom, 2)
 
             ForEach(rows, id: \.0) { range, score in
@@ -324,13 +325,13 @@ struct ShowcaseFeedView: View {
                         )
                     Text(v.message)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 5)
             }
         }
         .padding(14)
-        .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

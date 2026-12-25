@@ -30,7 +30,7 @@ struct PosterCardView: View {
                     CinemaTheme.elevated
                     Image(systemName: title.type == .tvSeries ? "tv" : "film")
                         .font(.title2)
-                        .foregroundStyle(.white.opacity(0.2))
+                        .foregroundStyle(CinemaTheme.textMuted.opacity(0.4))
                 }
             }
             .aspectRatio(2.0 / 3.0, contentMode: .fill)
@@ -42,12 +42,12 @@ struct PosterCardView: View {
                 HStack(spacing: 4) {
                     Text("\(title.type == .tvSeries ? "TV" : "MOVIE") • \(title.formattedReleaseBadge.uppercased())")
                         .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(CinemaTheme.textMuted)
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     Text(title.language)
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(CinemaTheme.textMuted.opacity(0.85))
                         .lineLimit(1)
                 }
 
@@ -55,7 +55,7 @@ struct PosterCardView: View {
                 HStack(spacing: 6) {
                     Text(title.title)
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -65,7 +65,7 @@ struct PosterCardView: View {
                     } label: {
                         Image(systemName: inWatchlist ? "heart.fill" : "heart")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(inWatchlist ? Color.red : Color.white.opacity(0.45))
+                            .foregroundStyle(inWatchlist ? Color.red : CinemaTheme.textMuted)
                             .frame(width: 24, height: 24)
                             .contentShape(Rectangle())
                     }
@@ -80,7 +80,7 @@ struct PosterCardView: View {
                             if provider.isTheater {
                                 Image(systemName: "ticket.fill")
                                     .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(CinemaTheme.gold)
+                                    .foregroundStyle(CinemaTheme.goldText)
                             } else if let logo = provider.logoUrl {
                                 CachedAsyncImage(urlString: logo) {
                                     RoundedRectangle(cornerRadius: 3).fill(CinemaTheme.elevated)
@@ -90,23 +90,23 @@ struct PosterCardView: View {
                             } else {
                                 Image(systemName: "tv")
                                     .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.65))
+                                    .foregroundStyle(CinemaTheme.textSecondary)
                             }
                             Text(provider.name)
                                 .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(provider.isTheater ? Color(red: 0.99, green: 0.88, blue: 0.45) : .white.opacity(0.82))
+                                .foregroundStyle(provider.isTheater ? CinemaTheme.goldText : CinemaTheme.textSecondary)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(
-                            provider.isTheater ? CinemaTheme.gold.opacity(0.12) : Color.white.opacity(0.05),
+                            provider.isTheater ? CinemaTheme.gold.opacity(0.14) : CinemaTheme.subtleFill,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(
-                                    provider.isTheater ? CinemaTheme.gold.opacity(0.35) : Color.white.opacity(0.12),
+                                    provider.isTheater ? CinemaTheme.goldText.opacity(0.35) : CinemaTheme.subtleBorder,
                                     lineWidth: 0.7
                                 )
                         )
@@ -114,13 +114,13 @@ struct PosterCardView: View {
                         if extraProviderCount > 0 {
                             Text("+\(extraProviderCount)")
                                 .font(.system(size: 9, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.58))
+                                .foregroundStyle(CinemaTheme.textMuted)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 3)
-                                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.7)
+                                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.7)
                                 )
                         }
                         Spacer(minLength: 0)
@@ -136,13 +136,13 @@ struct PosterCardView: View {
                             .font(.system(size: 10, weight: .bold))
                             .lineLimit(1)
                     }
-                    .foregroundStyle(Color(red: 0.99, green: 0.85, blue: 0.48))
+                    .foregroundStyle(CinemaTheme.goldText)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3.5)
                     .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(CinemaTheme.gold.opacity(0.32), lineWidth: 0.8)
+                            .strokeBorder(CinemaTheme.goldText.opacity(0.32), lineWidth: 0.8)
                     )
 
                     Button {
@@ -156,17 +156,17 @@ struct PosterCardView: View {
                                 .font(.system(size: 10.5, weight: .heavy))
                                 .lineLimit(1)
                         }
-                        .foregroundStyle(isNotifying ? .black : CinemaTheme.gold)
+                        .foregroundStyle(isNotifying ? .black : CinemaTheme.goldText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5.5)
                         .padding(.horizontal, 6)
                         .background(
-                            isNotifying ? CinemaTheme.gold : CinemaTheme.gold.opacity(0.12),
+                            isNotifying ? CinemaTheme.gold : CinemaTheme.gold.opacity(0.14),
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(CinemaTheme.gold.opacity(isNotifying ? 1.0 : 0.38), lineWidth: 0.8)
+                                .strokeBorder(CinemaTheme.goldText.opacity(isNotifying ? 0.9 : 0.38), lineWidth: 0.8)
                         )
                     }
                     .buttonStyle(.plain)
@@ -209,7 +209,7 @@ struct PosterCardView: View {
                         } else {
                             Text("No Room score")
                                 .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.38))
+                                .foregroundStyle(CinemaTheme.textMuted)
                         }
                     }
 
@@ -238,11 +238,11 @@ struct PosterCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(
-                    title.isUpcomingRelease ? CinemaTheme.gold.opacity(0.28) : CinemaTheme.subtleBorder,
+                    title.isUpcomingRelease ? CinemaTheme.goldText.opacity(0.32) : CinemaTheme.subtleBorder,
                     lineWidth: 0.8
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.38), radius: 10, y: 5)
+        .shadow(color: CinemaTheme.cardShadow, radius: 10, y: 5)
     }
 }

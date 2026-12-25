@@ -22,15 +22,15 @@ struct SteppedScorePickerView: View {
             HStack {
                 Text("YOUR ROOM SCORE")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(CinemaTheme.textMuted)
                 Spacer()
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(CineScoring.format(selectedScore))
                         .font(.title.weight(.black).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("/ 5")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
             }
 
@@ -63,11 +63,11 @@ struct SteppedScorePickerView: View {
                     } label: {
                         Text(CineScoring.format(step))
                             .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(isSelected ? stepTier.scoreBadgeText : .white.opacity(0.85))
+                            .foregroundStyle(isSelected ? stepTier.scoreBadgeText : CinemaTheme.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                             .background(
-                                isSelected ? stepTier.scoreBadgeFill : Color.white.opacity(0.07),
+                                isSelected ? stepTier.scoreBadgeFill : CinemaTheme.subtleFill,
                                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                             )
                             .overlay(
@@ -90,7 +90,7 @@ struct SteppedScorePickerView: View {
                     .foregroundStyle(verdict.tier.badgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color.black.opacity(0.32), in: Capsule())
+                    .background(CinemaTheme.subtleFill, in: Capsule())
             }
             .padding(11)
             .background(verdict.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -100,7 +100,7 @@ struct SteppedScorePickerView: View {
             )
         }
         .padding(14)
-        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)

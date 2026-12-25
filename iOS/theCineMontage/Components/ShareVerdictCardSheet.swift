@@ -33,6 +33,7 @@ struct ShareVerdictCardSheet: View {
     let primary: VerdictCardPayload
     let alternate: VerdictCardPayload?
 
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
     @State private var useAlternate = false
@@ -79,19 +80,19 @@ struct ShareVerdictCardSheet: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                                 )
-                                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+                                .shadow(color: CinemaTheme.cardShadow, radius: 18, y: 10)
                         } else {
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .fill(CinemaTheme.surface)
                                 .frame(height: 360)
                                 .overlay {
                                     VStack(spacing: 10) {
-                                        ProgressView().tint(CinemaTheme.gold)
+                                        ProgressView().tint(CinemaTheme.goldText)
                                         Text("Rendering HD Verdict Card…")
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.white.opacity(0.65))
+                                            .foregroundStyle(CinemaTheme.textMuted)
                                     }
                                 }
                         }
@@ -122,7 +123,7 @@ struct ShareVerdictCardSheet: View {
 
                         Text("Tap above to post to Instagram Stories, WhatsApp, Messages, or choose Save Image.")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(CinemaTheme.textMuted)
                             .multilineTextAlignment(.center)
                     }
                 }
@@ -135,11 +136,11 @@ struct ShareVerdictCardSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
         .task(id: activeCard.posterUrl) {
             await loadPosterImage()
             renderCard()
@@ -176,6 +177,7 @@ struct ShareVerdictCardSheet: View {
             aspect: aspect,
             poster: posterUIImage
         )
+        .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 2.0 // 1080x1920 or 1080x1080 crisp retina PNG
         self.renderedUIImage = renderer.uiImage

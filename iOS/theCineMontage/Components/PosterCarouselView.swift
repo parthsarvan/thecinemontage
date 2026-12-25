@@ -18,11 +18,11 @@ struct PosterCarouselView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(heading)
                         .font(.title3.weight(.heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     if let subtitle {
                         Text(subtitle)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.58))
+                            .foregroundStyle(CinemaTheme.textMuted)
                     }
                 }
                 .padding(.horizontal, sizeClass == .regular ? 28 : 16)

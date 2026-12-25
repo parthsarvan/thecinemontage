@@ -134,32 +134,32 @@ struct WhyCineMontageView: View {
                 VStack(spacing: 12) {
                     Label("100% AD-FREE • ZERO TRACKERS • ZERO PAYWALLS", systemImage: "eye.slash.fill")
                         .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
-                        .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.9))
+                        .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.9))
 
                     Text("Built for Cinema.\nNot Ad Networks.")
                         .font(.largeTitle.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .multilineTextAlignment(.center)
 
                     Text("Instead of pop-ups and vague percentages, theCineMontage tells you honestly whether a title deserves IMAX, a regular theater, your couch, or a hard pass.")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.76))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .multilineTextAlignment(.center)
                         .lineSpacing(3)
                 }
                 .padding(22)
                 .frame(maxWidth: .infinity)
-                .cinemaCard(cornerRadius: 24, accentBorder: CinemaTheme.gold)
+                .cinemaCard(cornerRadius: 24, accentBorder: CinemaTheme.goldText)
 
                 // Comparison Table
                 VStack(alignment: .leading, spacing: 12) {
                     Text("How theCineMontage Stacks Up")
                         .font(.title3.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     Picker("Platforms", selection: $selectedGroup) {
                         ForEach(PlatformGroup.allCases) { group in
@@ -170,7 +170,7 @@ struct WhyCineMontageView: View {
 
                     Text("Swipe horizontally to compare platforms →")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(CinemaTheme.textMuted)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         VStack(spacing: 0) {
@@ -178,33 +178,33 @@ struct WhyCineMontageView: View {
                             HStack(spacing: 0) {
                                 Text("FEATURE")
                                     .font(.system(size: 10, weight: .black))
-                                    .foregroundStyle(.white.opacity(0.5))
+                                    .foregroundStyle(CinemaTheme.textMuted)
                                     .frame(width: 156, alignment: .leading)
                                     .padding(.horizontal, 12)
 
                                 Text("CineMontage")
                                     .font(.caption2.weight(.black))
-                                    .foregroundStyle(CinemaTheme.gold)
+                                    .foregroundStyle(CinemaTheme.goldText)
                                     .frame(width: 86)
                                     .padding(.vertical, 12)
-                                    .background(CinemaTheme.gold.opacity(0.12))
+                                    .background(CinemaTheme.gold.opacity(0.14))
 
                                 ForEach(platforms, id: \.self) { name in
                                     Text(name)
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white.opacity(0.78))
+                                        .foregroundStyle(CinemaTheme.textSecondary)
                                         .frame(width: 78)
                                         .multilineTextAlignment(.center)
                                 }
                             }
-                            .background(Color.white.opacity(0.05))
+                            .background(CinemaTheme.elevated)
 
                             ForEach(rows) { row in
-                                Divider().overlay(Color.white.opacity(0.08))
+                                Divider().overlay(CinemaTheme.subtleBorder)
                                 HStack(spacing: 0) {
                                     Text(row.feature)
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                         .frame(width: 156, alignment: .leading)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 11)
@@ -212,7 +212,7 @@ struct WhyCineMontageView: View {
                                     statusCell(row.cm, highlight: true)
                                         .frame(width: 86)
                                         .padding(.vertical, 10)
-                                        .background(CinemaTheme.gold.opacity(0.06))
+                                        .background(CinemaTheme.gold.opacity(0.08))
 
                                     ForEach(Array(row.others.enumerated()), id: \.offset) { _, status in
                                         statusCell(status, highlight: false)
@@ -235,7 +235,7 @@ struct WhyCineMontageView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("The 5-Tier Color Verdict Scale")
                         .font(.title3.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     let tiers: [(String, Double)] = [
                         ("4.0 – 5.0", 4.5),
@@ -262,10 +262,10 @@ struct WhyCineMontageView: View {
                             }
                             Text("Movie: \(mv.message)")
                                 .font(.caption)
-                                .foregroundStyle(.white.opacity(0.86))
+                                .foregroundStyle(CinemaTheme.textPrimary)
                             Text("Series: \(tv.message)")
                                 .font(.caption)
-                                .foregroundStyle(.white.opacity(0.72))
+                                .foregroundStyle(CinemaTheme.textSecondary)
                         }
                         .padding(14)
                         .cinemaCard(cornerRadius: 16, accentBorder: mv.tier.badgeBorder)
@@ -277,10 +277,10 @@ struct WhyCineMontageView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Label("BUILT FOR MODERN MOVIE LOVERS", systemImage: "checkmark.shield.fill")
                             .font(.caption2.weight(.black))
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                         Text("Everything You Need — Zero Clutter")
                             .font(.title3.weight(.black))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                     }
 
                     let columns = sizeClass == .regular
@@ -315,15 +315,15 @@ struct WhyCineMontageView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Label("HOLLYWOOD • BOLLYWOOD • SOUTH INDIAN • KOREAN • JAPANESE", systemImage: "globe")
                         .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
 
                     Text("Ready to Ditch Pop-Ups Forever?")
                         .font(.title2.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     Text("Join The Room in 1 tap with Apple, Google, or Email — completely free, forever ad-free.")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .lineSpacing(3)
 
                     HStack(spacing: 10) {
@@ -359,7 +359,7 @@ struct WhyCineMontageView: View {
                         } label: {
                             Text("Meet The Founders")
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                                 .liquidGlassPill(interactive: true)
@@ -370,7 +370,7 @@ struct WhyCineMontageView: View {
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.gold.opacity(0.45))
+                .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.goldText.opacity(0.45))
             }
             .padding(16)
             .padding(.bottom, 32)
@@ -378,6 +378,11 @@ struct WhyCineMontageView: View {
         .background(CinemaTheme.background.ignoresSafeArea())
         .navigationTitle("Why CineMontage")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ThemeToggleToolbarButton()
+            }
+        }
     }
 
     private func featureCardBody(_ card: FeatureHighlight) -> some View {
@@ -386,20 +391,20 @@ struct WhyCineMontageView: View {
                 .font(.headline.weight(.bold))
                 .foregroundStyle(card.accent)
                 .frame(width: 40, height: 40)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8)
+                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
                 )
 
             Text(card.title)
                 .font(.headline.weight(.black))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
                 .multilineTextAlignment(.leading)
 
             Text(card.desc)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.72))
+                .foregroundStyle(CinemaTheme.textSecondary)
                 .multilineTextAlignment(.leading)
                 .lineSpacing(3)
 
@@ -407,7 +412,7 @@ struct WhyCineMontageView: View {
 
             Text(card.cta)
                 .font(.caption2.weight(.black))
-                .foregroundStyle(CinemaTheme.gold)
+                .foregroundStyle(CinemaTheme.goldText)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -421,27 +426,27 @@ struct WhyCineMontageView: View {
             VStack(spacing: 3) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.subheadline)
-                    .foregroundStyle(highlight ? Color.green : Color.green.opacity(0.75))
+                    .foregroundStyle(highlight ? CinemaTheme.emeraldText : CinemaTheme.emeraldText.opacity(0.8))
                 if let note {
                     Text(note)
                         .font(.system(size: 9, weight: .black))
-                        .foregroundStyle(highlight ? CinemaTheme.gold : .white.opacity(0.55))
+                        .foregroundStyle(highlight ? CinemaTheme.goldText : CinemaTheme.textMuted)
                 }
             }
         case .partial(let label):
             VStack(spacing: 2) {
                 Image(systemName: "minus.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(CinemaTheme.textMuted.opacity(0.75))
                 Text(label)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(CinemaTheme.textMuted)
                     .multilineTextAlignment(.center)
             }
         case .no:
             Image(systemName: "xmark.circle.fill")
                 .font(.caption)
-                .foregroundStyle(.red.opacity(0.55))
+                .foregroundStyle(CinemaTheme.dangerRed)
         }
     }
 }

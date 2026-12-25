@@ -94,7 +94,7 @@ struct HeroSpotlightView: View {
                     .foregroundStyle(CinemaTheme.gold)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(CinemaTheme.surface.opacity(0.88), in: Capsule())
+                    .background(CinemaTheme.heroSurface.opacity(0.88), in: Capsule())
                     .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.45), lineWidth: 1))
 
                 Text("\(item.formattedReleaseBadge) • \(item.language)")
@@ -186,7 +186,7 @@ struct HeroSpotlightView: View {
             Color.clear
                 .overlay {
                     CachedAsyncImage(urlString: item.backdropUrl ?? item.posterUrl) {
-                        Rectangle().fill(CinemaTheme.elevated)
+                        Rectangle().fill(CinemaTheme.heroSurface)
                     }
                     .scaledToFill()
                 }
@@ -194,10 +194,10 @@ struct HeroSpotlightView: View {
                 .overlay {
                     LinearGradient(
                         colors: [
-                            CinemaTheme.background.opacity(0.22),
-                            CinemaTheme.background.opacity(0.5),
-                            CinemaTheme.background.opacity(0.92),
-                            CinemaTheme.background
+                            CinemaTheme.heroBackground.opacity(0.28),
+                            CinemaTheme.heroBackground.opacity(0.56),
+                            CinemaTheme.heroBackground.opacity(0.92),
+                            CinemaTheme.heroBackground
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -206,8 +206,8 @@ struct HeroSpotlightView: View {
                 .overlay {
                     LinearGradient(
                         colors: [
-                            CinemaTheme.background.opacity(0.72),
-                            CinemaTheme.background.opacity(0.2),
+                            CinemaTheme.heroBackground.opacity(0.72),
+                            CinemaTheme.heroBackground.opacity(0.22),
                             Color.clear
                         ],
                         startPoint: .leading,
@@ -216,6 +216,7 @@ struct HeroSpotlightView: View {
                 }
         }
         .clipped()
+        .environment(\.colorScheme, .dark)
         .contentShape(Rectangle())
         .onTapGesture {
             onSelect(item)

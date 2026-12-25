@@ -33,7 +33,7 @@ struct AuthSheetView: View {
 
                         Text(mode == .login ? "Sign in to theCineMontage" : "Join The Room")
                             .font(.title2.weight(.black))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
 
                         Text(
                             mode == .login
@@ -41,7 +41,7 @@ struct AuthSheetView: View {
                                 : "Create a free account to rate movies & TV shows in The Room."
                         )
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .multilineTextAlignment(.center)
                     }
                     .padding(.top, 6)
@@ -53,7 +53,7 @@ struct AuthSheetView: View {
                         } onCompletion: { result in
                             Task { await handleAppleResult(result) }
                         }
-                        .signInWithAppleButtonStyle(.white)
+                        .signInWithAppleButtonStyle(appState.theme == .light ? .black : .white)
                         .frame(height: 48)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .disabled(isSubmitting)
@@ -64,17 +64,17 @@ struct AuthSheetView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: "g.circle.fill")
                                     .font(.title3)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
                                 Text("Continue with Google")
                                     .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
                             .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                             )
                         }
                         .disabled(isSubmitting)
@@ -83,11 +83,11 @@ struct AuthSheetView: View {
 
                     // Divider
                     HStack(spacing: 10) {
-                        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                        Rectangle().fill(CinemaTheme.subtleBorder).frame(height: 1)
                         Text("OR WITH EMAIL")
                             .font(.system(size: 10, weight: .heavy))
-                            .foregroundStyle(.white.opacity(0.45))
-                        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                            .foregroundStyle(CinemaTheme.textMuted)
+                        Rectangle().fill(CinemaTheme.subtleBorder).frame(height: 1)
                     }
 
                     // Segmented Switch
@@ -123,10 +123,10 @@ struct AuthSheetView: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.red.opacity(0.95))
+                            .foregroundStyle(CinemaTheme.dangerText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(CinemaTheme.dangerFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     Button {
@@ -150,13 +150,13 @@ struct AuthSheetView: View {
                     VStack(spacing: 6) {
                         Text("100% ad-free. You can permanently delete your account anytime in Account Settings.")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(CinemaTheme.textMuted)
                             .multilineTextAlignment(.center)
                         Button("Read Privacy Policy") {
                             showPrivacy = true
                         }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     }
                 }
                 .padding(22)
@@ -165,7 +165,7 @@ struct AuthSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
             .sheet(isPresented: $showPrivacy) {
@@ -177,12 +177,13 @@ struct AuthSheetView: View {
                             }
                         }
                 }
+                .preferredColorScheme(appState.theme.colorScheme)
             }
             .onAppear {
                 mode = appState.authSheetInitialMode
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
     }
 
     @ViewBuilder
@@ -194,13 +195,13 @@ struct AuthSheetView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.72))
+                .foregroundStyle(CinemaTheme.textSecondary)
             HStack(spacing: 10) {
                 Image(systemName: icon)
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(CinemaTheme.textMuted)
                     .frame(width: 18)
                 field()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
             }
             .padding(13)
             .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

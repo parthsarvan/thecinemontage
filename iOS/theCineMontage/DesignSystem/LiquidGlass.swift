@@ -1,15 +1,97 @@
 import SwiftUI
+import UIKit
 
 enum CinemaTheme {
-    static let background = Color(red: 0.031, green: 0.035, blue: 0.051)      // #08090D
-    static let surface = Color(red: 0.067, green: 0.078, blue: 0.118)         // #11141E
-    static let elevated = Color(red: 0.098, green: 0.114, blue: 0.169)        // #191D2B
-    static let gold = Color(red: 0.961, green: 0.773, blue: 0.094)            // #F5C518
-    static let indigo = Color(red: 0.506, green: 0.549, blue: 0.973)          // #818CF8
-    static let subtleBorder = Color.white.opacity(0.11)
+    /// Helper for dynamic Dark / Cool Slate Light colors matching thecinemontage.com
+    static func adaptive(dark: UIColor, light: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .light ? light : dark
+        })
+    }
+
+    // Core Surfaces (Dark Cinema vs. Cool Slate Light #E2E5EC / #F1F3F7)
+    static let background = adaptive(
+        dark: UIColor(red: 0.031, green: 0.035, blue: 0.051, alpha: 1),   // #08090D
+        light: UIColor(red: 0.886, green: 0.898, blue: 0.925, alpha: 1)   // #E2E5EC
+    )
+    static let surface = adaptive(
+        dark: UIColor(red: 0.067, green: 0.078, blue: 0.118, alpha: 1),   // #11141E
+        light: UIColor(red: 0.945, green: 0.953, blue: 0.969, alpha: 1)   // #F1F3F7
+    )
+    static let elevated = adaptive(
+        dark: UIColor(red: 0.098, green: 0.114, blue: 0.169, alpha: 1),   // #191D2B
+        light: UIColor(red: 0.906, green: 0.922, blue: 0.949, alpha: 1)   // #E7EBF2
+    )
+    static let inputFill = adaptive(
+        dark: UIColor(white: 1.0, alpha: 0.06),
+        light: UIColor(red: 0.890, green: 0.906, blue: 0.941, alpha: 1)   // #E3E7F0
+    )
+
+    // Always-Dark Cinematic Surfaces (for full-bleed Hero banners & Trailer overlays)
+    static let heroBackground = Color(red: 0.031, green: 0.035, blue: 0.051) // #08090D
+    static let heroSurface = Color(red: 0.067, green: 0.078, blue: 0.118)    // #11141E
+
+    // Typography Ink
+    static let textPrimary = adaptive(
+        dark: .white,
+        light: UIColor(red: 0.059, green: 0.090, blue: 0.165, alpha: 1)   // #0F172A
+    )
+    static let textSecondary = adaptive(
+        dark: UIColor(white: 1.0, alpha: 0.74),
+        light: UIColor(red: 0.200, green: 0.255, blue: 0.333, alpha: 1)   // #334155
+    )
+    static let textMuted = adaptive(
+        dark: UIColor(white: 1.0, alpha: 0.52),
+        light: UIColor(red: 0.278, green: 0.333, blue: 0.412, alpha: 1)   // #475569
+    )
+
+    // Borders & Subtle Fills
+    static let subtleBorder = adaptive(
+        dark: UIColor(white: 1.0, alpha: 0.11),
+        light: UIColor(red: 0.059, green: 0.090, blue: 0.165, alpha: 0.12)
+    )
+    static let subtleFill = adaptive(
+        dark: UIColor(white: 1.0, alpha: 0.06),
+        light: UIColor(red: 0.059, green: 0.090, blue: 0.165, alpha: 0.055)
+    )
+    static let cardShadow = adaptive(
+        dark: UIColor.black.withAlphaComponent(0.32),
+        light: UIColor(red: 0.059, green: 0.090, blue: 0.165, alpha: 0.08)
+    )
+
+    // Brand & Semantic Accents
+    static let gold = Color(red: 0.961, green: 0.773, blue: 0.094)            // #F5C518 (buttons & hero icons)
+    static let goldText = adaptive(
+        dark: UIColor(red: 0.961, green: 0.773, blue: 0.094, alpha: 1),   // #F5C518
+        light: UIColor(red: 0.631, green: 0.384, blue: 0.027, alpha: 1)   // #A16207 (WCAG-AA amber-700)
+    )
+    static let indigo = adaptive(
+        dark: UIColor(red: 0.506, green: 0.549, blue: 0.973, alpha: 1),   // #818CF8
+        light: UIColor(red: 0.310, green: 0.275, blue: 0.898, alpha: 1)   // #4F46E5
+    )
+    static let emeraldText = adaptive(
+        dark: UIColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1),   // #34D399
+        light: UIColor(red: 0.020, green: 0.471, blue: 0.341, alpha: 1)   // #057857
+    )
+    static let dangerRed = adaptive(
+        dark: UIColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1),   // #F87171
+        light: UIColor(red: 0.863, green: 0.149, blue: 0.149, alpha: 1)   // #DC2626 true crimson
+    )
+    static let dangerText = adaptive(
+        dark: UIColor(red: 0.988, green: 0.647, blue: 0.647, alpha: 1),   // #FCA5A5
+        light: UIColor(red: 0.725, green: 0.110, blue: 0.110, alpha: 1)   // #B91C1C deep crimson
+    )
+    static let dangerFill = adaptive(
+        dark: UIColor(red: 0.937, green: 0.267, blue: 0.267, alpha: 0.14),
+        light: UIColor(red: 0.863, green: 0.149, blue: 0.149, alpha: 0.09)
+    )
+    static let dangerBorder = adaptive(
+        dark: UIColor(red: 0.937, green: 0.267, blue: 0.267, alpha: 0.38),
+        light: UIColor(red: 0.863, green: 0.149, blue: 0.149, alpha: 0.36)
+    )
 }
 
-// MARK: - Refined Dark Cinema Liquid Glass (Neutral clear glass + subtle accent rims — zero harsh solid tints)
+// MARK: - Refined Liquid Glass + Adaptive Cinema Card
 extension View {
     @ViewBuilder
     func liquidGlassSurface<S: InsettableShape>(
@@ -35,7 +117,7 @@ extension View {
                         .fill(.ultraThinMaterial)
                         .overlay {
                             shape.strokeBorder(
-                                borderTint?.opacity(0.45) ?? Color.white.opacity(0.18),
+                                borderTint?.opacity(0.45) ?? CinemaTheme.subtleBorder,
                                 lineWidth: 1
                             )
                         }
@@ -44,15 +126,14 @@ extension View {
         }
     }
 
-    /// Sleek dark obsidian cinema card with optional refined 1pt colored accent border.
-    /// Guarantees high contrast and zero eye strain on OLED screens.
+    /// Adaptive cinema card: sleek dark obsidian in Dark Mode, crisp elevated slate in Light Mode.
     @ViewBuilder
     func cinemaCard(cornerRadius: CGFloat = 20, accentBorder: Color? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         self
             .background {
                 shape
-                    .fill(CinemaTheme.surface.opacity(0.92))
+                    .fill(CinemaTheme.surface.opacity(0.96))
                     .overlay {
                         if let accentBorder {
                             shape.fill(
@@ -75,10 +156,10 @@ extension View {
                 )
             }
             .clipShape(shape)
-            .shadow(color: .black.opacity(0.32), radius: 12, y: 6)
+            .shadow(color: CinemaTheme.cardShadow, radius: 12, y: 6)
     }
 
-    /// Pure neutral Liquid Glass capsule pill (clean smoked glass, optional subtle border accent).
+    /// Pure neutral Liquid Glass capsule pill.
     @ViewBuilder
     func liquidGlassPill(borderTint: Color? = nil, interactive: Bool = true) -> some View {
         liquidGlassSurface(in: Capsule(), borderTint: borderTint, interactive: interactive)
@@ -102,6 +183,25 @@ struct LiquidGlassGroup<Content: View>: View {
         } else {
             content()
         }
+    }
+}
+
+/// Reusable 1-tap Sun / Moon toolbar toggle matching the website Navbar
+struct ThemeToggleToolbarButton: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        Button {
+            Haptics.light()
+            withAnimation(.easeInOut(duration: 0.2)) {
+                appState.toggleTheme()
+            }
+        } label: {
+            Image(systemName: appState.theme.toggleSymbol)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(appState.theme == .light ? CinemaTheme.indigo : CinemaTheme.gold)
+        }
+        .accessibilityLabel(appState.theme.toggleAccessibilityLabel)
     }
 }
 

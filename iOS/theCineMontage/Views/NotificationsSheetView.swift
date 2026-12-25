@@ -13,7 +13,7 @@ struct NotificationBellToolbarButton: View {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: appState.unreadNotificationCount > 0 ? "bell.badge.fill" : "bell.fill")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(appState.unreadNotificationCount > 0 ? CinemaTheme.gold : .white.opacity(0.9))
+                        .foregroundStyle(appState.unreadNotificationCount > 0 ? CinemaTheme.goldText : CinemaTheme.textPrimary)
 
                     if appState.unreadNotificationCount > 0 {
                         Text(appState.unreadNotificationCount > 9 ? "9+" : "\(appState.unreadNotificationCount)")
@@ -44,13 +44,13 @@ struct NotificationsSheetView: View {
                     VStack(spacing: 14) {
                         Image(systemName: "bell.slash")
                             .font(.system(size: 40))
-                            .foregroundStyle(.white.opacity(0.25))
+                            .foregroundStyle(CinemaTheme.textMuted.opacity(0.5))
                         Text("No Alerts Yet")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                         Text("Tap Notify Me on any Coming Soon movie or TV series and we'll alert you the moment The Founder's Cut verdict drops.")
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(CinemaTheme.textSecondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 28)
                     }
@@ -78,7 +78,7 @@ struct NotificationsSheetView: View {
                                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                                 .fill(CinemaTheme.gold.opacity(0.16))
                                             Image(systemName: "bell.badge.fill")
-                                                .foregroundStyle(CinemaTheme.gold)
+                                                .foregroundStyle(CinemaTheme.goldText)
                                         }
                                         .frame(width: 42, height: 42)
                                     }
@@ -87,7 +87,7 @@ struct NotificationsSheetView: View {
                                         HStack {
                                             Text(item.heading)
                                                 .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(CinemaTheme.textPrimary)
                                                 .lineLimit(1)
                                             Spacer()
                                             if !item.read {
@@ -99,12 +99,12 @@ struct NotificationsSheetView: View {
 
                                         Text(item.message)
                                             .font(.caption)
-                                            .foregroundStyle(.white.opacity(0.76))
+                                            .foregroundStyle(CinemaTheme.textSecondary)
                                             .lineLimit(3)
 
                                         Text(item.relativeTime)
                                             .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.white.opacity(0.42))
+                                            .foregroundStyle(CinemaTheme.textMuted)
                                     }
                                 }
                                 .padding(.vertical, 4)
@@ -113,7 +113,7 @@ struct NotificationsSheetView: View {
                             .listRowBackground(
                                 item.read
                                     ? CinemaTheme.surface
-                                    : CinemaTheme.gold.opacity(0.08)
+                                    : CinemaTheme.gold.opacity(0.10)
                             )
                         }
                     }
@@ -133,7 +133,7 @@ struct NotificationsSheetView: View {
                             Task { await appState.markAllNotificationsRead() }
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -141,11 +141,11 @@ struct NotificationsSheetView: View {
                         dismiss()
                     }
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
         .task {
             await appState.refreshNotifications()
         }

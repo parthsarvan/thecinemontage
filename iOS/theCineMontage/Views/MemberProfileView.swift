@@ -27,19 +27,19 @@ struct MemberProfileView: View {
 
             if isLoading && profile == nil {
                 VStack(spacing: 12) {
-                    ProgressView().tint(CinemaTheme.gold)
+                    ProgressView().tint(CinemaTheme.goldText)
                     Text("Loading member profile…")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
             } else if let errorMessage, profile == nil {
                 VStack(spacing: 12) {
                     Image(systemName: "person.crop.circle.badge.exclamationmark")
                         .font(.largeTitle)
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Text(errorMessage)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                     Button("Retry") {
                         Task { await loadProfile() }
                     }
@@ -61,13 +61,13 @@ struct MemberProfileView: View {
                             VStack(spacing: 10) {
                                 Image(systemName: "film")
                                     .font(.title2)
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(CinemaTheme.textMuted)
                                 Text("No reviews in The Room yet")
                                     .font(.headline.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
                                 Text("Ratings posted by \(profile.name) will appear here.")
                                     .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.55))
+                                    .foregroundStyle(CinemaTheme.textMuted)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(28)
@@ -76,7 +76,7 @@ struct MemberProfileView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("Reviews in The Room (\(profile.reviewCount))")
                                     .font(.title3.weight(.black))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
 
                                 ForEach(profile.reviews) { review in
                                     reviewRow(review)
@@ -142,11 +142,11 @@ struct MemberProfileView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(profile.name)
                         .font(.title3.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     Text("Member since \(formattedMonthYear(profile.memberSince))")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(CinemaTheme.textMuted)
 
                     if let match = profile.tasteMatch {
                         HStack(spacing: 5) {
@@ -156,13 +156,13 @@ struct MemberProfileView: View {
                                 .font(.caption.weight(.black))
                             Text("(\(match.sharedCount) shared)")
                                 .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.7))
+                                .foregroundStyle(CinemaTheme.textSecondary)
                         }
-                        .foregroundStyle(Color.green)
+                        .foregroundStyle(CinemaTheme.emeraldText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color.green.opacity(0.14), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.green.opacity(0.35), lineWidth: 0.8))
+                        .background(CinemaTheme.emeraldText.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.emeraldText.opacity(0.35), lineWidth: 0.8))
                         .padding(.top, 2)
                     }
                 }
@@ -183,7 +183,7 @@ struct MemberProfileView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .font(.title3)
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(CinemaTheme.textSecondary)
                     }
                 }
             }
@@ -197,23 +197,23 @@ struct MemberProfileView: View {
                 } label: {
                     HStack(spacing: 6) {
                         if isTogglingFollow {
-                            ProgressView().tint(following ? .white : .black)
+                            ProgressView().tint(following ? CinemaTheme.textPrimary : .black)
                         } else {
                             Image(systemName: following ? "checkmark" : "person.badge.plus")
                         }
                         Text(following ? "Following" : "Follow Reviewer")
                             .font(.subheadline.weight(.black))
                     }
-                    .foregroundStyle(following ? .white : .black)
+                    .foregroundStyle(following ? CinemaTheme.textPrimary : .black)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
                     .background(
-                        following ? Color.white.opacity(0.1) : CinemaTheme.gold,
+                        following ? CinemaTheme.subtleFill : CinemaTheme.gold,
                         in: Capsule()
                     )
                     .overlay(
                         Capsule().strokeBorder(
-                            following ? Color.white.opacity(0.22) : Color.clear,
+                            following ? CinemaTheme.subtleBorder : Color.clear,
                             lineWidth: 1
                         )
                     )
@@ -262,17 +262,17 @@ struct MemberProfileView: View {
         VStack(spacing: 3) {
             Text(value)
                 .font(.headline.weight(.black).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
             Text(label)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(tappable ? CinemaTheme.gold : .white.opacity(0.55))
+                .foregroundStyle(tappable ? CinemaTheme.goldText : CinemaTheme.textMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(tappable ? CinemaTheme.gold.opacity(0.25) : Color.white.opacity(0.08), lineWidth: 0.8)
+                .strokeBorder(tappable ? CinemaTheme.goldText.opacity(0.32) : CinemaTheme.subtleBorder, lineWidth: 0.8)
         )
     }
 
@@ -280,23 +280,23 @@ struct MemberProfileView: View {
         VStack(spacing: 12) {
             Image(systemName: "hand.raised.slash.fill")
                 .font(.title2)
-                .foregroundStyle(.red)
+                .foregroundStyle(CinemaTheme.dangerRed)
             Text("You blocked \(profile.name)")
                 .font(.headline.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
             Text("Their reviews are hidden from your Room feed and they cannot follow you.")
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(CinemaTheme.textSecondary)
                 .multilineTextAlignment(.center)
             Button {
                 Task { await performUnblock() }
             } label: {
                 Text(isTogglingBlock ? "Unblocking…" : "Unblock User")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)
-                    .background(Color.white.opacity(0.12), in: Capsule())
+                    .background(CinemaTheme.subtleFill, in: Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -321,12 +321,12 @@ struct MemberProfileView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(review.title.title)
                             .font(.subheadline.weight(.black))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                             .multilineTextAlignment(.leading)
 
                         Text("\(review.title.type.displayName) • \(review.title.releaseYear) • \(review.title.language)")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(CinemaTheme.textMuted)
 
                         HStack(spacing: 6) {
                             Text("\(CineScoring.format(review.score)) / 5")
@@ -349,13 +349,13 @@ struct MemberProfileView: View {
 
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
 
                 if let comment = review.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
                     Text(comment)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .multilineTextAlignment(.leading)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -470,13 +470,13 @@ private struct MemberConnectionsSheet: View {
 
                 if isLoading {
                     Spacer()
-                    ProgressView().tint(CinemaTheme.gold)
+                    ProgressView().tint(CinemaTheme.goldText)
                     Spacer()
                 } else if users.isEmpty {
                     Spacer()
                     Text(tab == .followers ? "No followers yet." : "Not following anyone yet.")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(CinemaTheme.textMuted)
                     Spacer()
                 } else {
                     ScrollView {
@@ -489,17 +489,17 @@ private struct MemberConnectionsSheet: View {
                                         HStack(spacing: 10) {
                                             Text(String(u.name.prefix(2)).uppercased())
                                                 .font(.caption.weight(.black))
-                                                .foregroundStyle(.black)
+                                                .foregroundStyle(.white)
                                                 .frame(width: 38, height: 38)
                                                 .background(CinemaTheme.indigo, in: Circle())
 
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(u.name)
                                                     .font(.subheadline.weight(.bold))
-                                                    .foregroundStyle(.white)
+                                                    .foregroundStyle(CinemaTheme.textPrimary)
                                                 Text("\(u.reviewCount) \(u.reviewCount == 1 ? "review" : "reviews")")
                                                     .font(.caption2)
-                                                    .foregroundStyle(.white.opacity(0.55))
+                                                    .foregroundStyle(CinemaTheme.textMuted)
                                             }
                                         }
                                     }
@@ -518,10 +518,10 @@ private struct MemberConnectionsSheet: View {
                                                 }
                                             }
                                             .font(.caption2.weight(.bold))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(CinemaTheme.textPrimary)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(Color.white.opacity(0.1), in: Capsule())
+                                            .background(CinemaTheme.subtleFill, in: Capsule())
 
                                             Button("Block") {
                                                 Task {
@@ -532,10 +532,10 @@ private struct MemberConnectionsSheet: View {
                                                 }
                                             }
                                             .font(.caption2.weight(.bold))
-                                            .foregroundStyle(.red)
+                                            .foregroundStyle(CinemaTheme.dangerRed)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(Color.red.opacity(0.15), in: Capsule())
+                                            .background(CinemaTheme.dangerFill, in: Capsule())
                                         }
                                         .buttonStyle(.plain)
                                     } else if !u.isSelf && appState.user != nil {
@@ -548,11 +548,11 @@ private struct MemberConnectionsSheet: View {
                                             }
                                         }
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(following ? .white : .black)
+                                        .foregroundStyle(following ? CinemaTheme.textPrimary : .black)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
                                         .background(
-                                            following ? Color.white.opacity(0.12) : CinemaTheme.gold,
+                                            following ? CinemaTheme.subtleFill : CinemaTheme.gold,
                                             in: Capsule()
                                         )
                                         .buttonStyle(.plain)
@@ -576,11 +576,11 @@ private struct MemberConnectionsSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
         .task(id: tab) {
             await loadList()
         }

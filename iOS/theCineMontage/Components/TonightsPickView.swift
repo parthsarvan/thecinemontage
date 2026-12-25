@@ -68,10 +68,10 @@ struct TonightsPickView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Label("10-SECOND FINDER", systemImage: "sparkles")
                         .font(.caption2.weight(.black))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Text("Tonight's Pick")
                         .font(.title3.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
 
                 Spacer()
@@ -88,7 +88,7 @@ struct TonightsPickView: View {
                         Text(isExpanded ? "Hide Filters" : "Filters")
                             .font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .liquidGlassPill(interactive: true)
@@ -135,20 +135,20 @@ struct TonightsPickView: View {
             // Results strip
             if isLoading && !hasLoadedOnce {
                 HStack(spacing: 10) {
-                    ProgressView().tint(CinemaTheme.gold)
+                    ProgressView().tint(CinemaTheme.goldText)
                     Text("Finding tonight's best watches…")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
                 .frame(maxWidth: .infinity, minHeight: 120)
             } else if displayedPicks.isEmpty {
                 VStack(spacing: 8) {
                     Text("No exact matches for that combo")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("Try loosening the platform or minimum verdict filter.")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                     Button("Reset Filters") {
                         Haptics.light()
                         selectedPlatform = "all"
@@ -169,10 +169,10 @@ struct TonightsPickView: View {
                 HStack {
                     Text("\(totalMatches) curated \(totalMatches == 1 ? "match" : "matches")")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(CinemaTheme.textMuted)
                     Spacer()
                     if isLoading {
-                        ProgressView().scaleEffect(0.7).tint(CinemaTheme.gold)
+                        ProgressView().scaleEffect(0.7).tint(CinemaTheme.goldText)
                     }
                 }
 
@@ -207,7 +207,7 @@ struct TonightsPickView: View {
             if let title {
                 Text(title)
                     .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(.white.opacity(0.48))
+                    .foregroundStyle(CinemaTheme.textMuted)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
@@ -219,17 +219,17 @@ struct TonightsPickView: View {
                         } label: {
                             Text(option.label)
                                 .font(.caption.weight(active ? .black : .semibold))
-                                .foregroundStyle(active ? .black : .white.opacity(0.82))
+                                .foregroundStyle(active ? .black : CinemaTheme.textPrimary)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
                                 .background(
-                                    active ? CinemaTheme.gold : Color.white.opacity(0.07),
+                                    active ? CinemaTheme.gold : CinemaTheme.subtleFill,
                                     in: Capsule()
                                 )
                                 .overlay(
                                     Capsule()
                                         .strokeBorder(
-                                            active ? Color.clear : Color.white.opacity(0.12),
+                                            active ? Color.clear : CinemaTheme.subtleBorder,
                                             lineWidth: 0.8
                                         )
                                 )

@@ -32,15 +32,56 @@ enum VerdictTier: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// 5-Tier Semantic Color Scale:
+    /// 5-Tier Semantic Color Scale (Adaptive Dark & Cool Slate Light):
     /// 4–5 Dark Emerald Green | 3.5–3.7 Bright Lime Green | 3–3.3 Golden Yellow | 2–2.7 Warm Coral | 0–1.7 Deep Crimson Red
     var accentColor: Color {
         switch self {
-        case .premium: return Color(red: 0.20, green: 0.83, blue: 0.56) // Emerald-400 text/accent
-        case .theater: return Color(red: 0.74, green: 0.95, blue: 0.38) // Lime-300 text/accent
-        case .flex:    return Color(red: 0.99, green: 0.88, blue: 0.28) // Yellow-300 text/accent
-        case .home:    return Color(red: 0.99, green: 0.68, blue: 0.36) // Orange-300 coral text/accent
-        case .skip:    return Color(red: 0.97, green: 0.44, blue: 0.44) // Red-400 text/accent
+        case .premium:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.20, green: 0.83, blue: 0.56, alpha: 1),
+                light: UIColor(red: 0.02, green: 0.47, blue: 0.34, alpha: 1)
+            )
+        case .theater:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.74, green: 0.95, blue: 0.38, alpha: 1),
+                light: UIColor(red: 0.30, green: 0.49, blue: 0.06, alpha: 1)
+            )
+        case .flex:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.99, green: 0.88, blue: 0.28, alpha: 1),
+                light: UIColor(red: 0.63, green: 0.38, blue: 0.03, alpha: 1)
+            )
+        case .home:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.99, green: 0.68, blue: 0.36, alpha: 1),
+                light: UIColor(red: 0.76, green: 0.25, blue: 0.05, alpha: 1)
+            )
+        case .skip:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.97, green: 0.44, blue: 0.44, alpha: 1),
+                light: UIColor(red: 0.73, green: 0.11, blue: 0.11, alpha: 1)
+            )
+        }
+    }
+
+    /// Always-dark-hero-optimized badge colors (for TitleDetail Hero Scoreboard & Home Hero Spotlight)
+    var heroBadgeBackground: Color {
+        switch self {
+        case .premium: return Color(red: 0.02, green: 0.37, blue: 0.25).opacity(0.90)
+        case .theater: return Color(red: 0.64, green: 0.90, blue: 0.21).opacity(0.20)
+        case .flex:    return Color(red: 0.98, green: 0.80, blue: 0.08).opacity(0.20)
+        case .home:    return Color(red: 0.98, green: 0.45, blue: 0.09).opacity(0.25)
+        case .skip:    return Color(red: 0.73, green: 0.11, blue: 0.11).opacity(0.80)
+        }
+    }
+
+    var heroBadgeForeground: Color {
+        switch self {
+        case .premium: return Color(red: 0.92, green: 0.99, blue: 0.96)
+        case .theater: return Color(red: 0.85, green: 0.98, blue: 0.62)
+        case .flex:    return Color(red: 0.99, green: 0.94, blue: 0.54)
+        case .home:    return Color(red: 1.00, green: 0.84, blue: 0.67)
+        case .skip:    return Color(red: 1.00, green: 0.95, blue: 0.95)
         }
     }
 
@@ -49,7 +90,7 @@ enum VerdictTier: String, Codable, CaseIterable, Identifiable {
         case .premium: return Color(red: 0.02, green: 0.37, blue: 0.25) // Emerald-800 dark green
         case .theater: return Color(red: 0.64, green: 0.90, blue: 0.21) // Lime-400 bright light green
         case .flex:    return Color(red: 0.98, green: 0.80, blue: 0.08) // Yellow-400
-        case .home:    return Color(red: 0.98, green: 0.57, blue: 0.24) // Orange-400 warm light red
+        case .home:    return Color(red: 0.98, green: 0.57, blue: 0.24) // Orange-400 warm coral
         case .skip:    return Color(red: 0.73, green: 0.11, blue: 0.11) // Red-700 deep crimson red
         }
     }
@@ -64,31 +105,91 @@ enum VerdictTier: String, Codable, CaseIterable, Identifiable {
 
     var badgeBackground: Color {
         switch self {
-        case .premium: return Color(red: 0.02, green: 0.37, blue: 0.25).opacity(0.90)
-        case .theater: return Color(red: 0.64, green: 0.90, blue: 0.21).opacity(0.20)
-        case .flex:    return Color(red: 0.98, green: 0.80, blue: 0.08).opacity(0.20)
-        case .home:    return Color(red: 0.98, green: 0.45, blue: 0.09).opacity(0.25)
-        case .skip:    return Color(red: 0.73, green: 0.11, blue: 0.11).opacity(0.80)
+        case .premium:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.02, green: 0.37, blue: 0.25, alpha: 0.90),
+                light: UIColor(red: 0.02, green: 0.47, blue: 0.34, alpha: 0.14)
+            )
+        case .theater:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.64, green: 0.90, blue: 0.21, alpha: 0.20),
+                light: UIColor(red: 0.40, green: 0.64, blue: 0.05, alpha: 0.15)
+            )
+        case .flex:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.98, green: 0.80, blue: 0.08, alpha: 0.20),
+                light: UIColor(red: 0.85, green: 0.55, blue: 0.02, alpha: 0.15)
+            )
+        case .home:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.98, green: 0.45, blue: 0.09, alpha: 0.25),
+                light: UIColor(red: 0.92, green: 0.35, blue: 0.05, alpha: 0.14)
+            )
+        case .skip:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.73, green: 0.11, blue: 0.11, alpha: 0.80),
+                light: UIColor(red: 0.86, green: 0.15, blue: 0.15, alpha: 0.12)
+            )
         }
     }
 
     var badgeForeground: Color {
         switch self {
-        case .premium: return Color(red: 0.92, green: 0.99, blue: 0.96)
-        case .theater: return Color(red: 0.85, green: 0.98, blue: 0.62)
-        case .flex:    return Color(red: 0.99, green: 0.94, blue: 0.54)
-        case .home:    return Color(red: 1.00, green: 0.84, blue: 0.67)
-        case .skip:    return Color(red: 1.00, green: 0.95, blue: 0.95)
+        case .premium:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.92, green: 0.99, blue: 0.96, alpha: 1),
+                light: UIColor(red: 0.02, green: 0.37, blue: 0.27, alpha: 1)
+            )
+        case .theater:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.85, green: 0.98, blue: 0.62, alpha: 1),
+                light: UIColor(red: 0.25, green: 0.38, blue: 0.07, alpha: 1)
+            )
+        case .flex:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.99, green: 0.94, blue: 0.54, alpha: 1),
+                light: UIColor(red: 0.52, green: 0.30, blue: 0.05, alpha: 1)
+            )
+        case .home:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 1.00, green: 0.84, blue: 0.67, alpha: 1),
+                light: UIColor(red: 0.60, green: 0.20, blue: 0.07, alpha: 1)
+            )
+        case .skip:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 1.00, green: 0.95, blue: 0.95, alpha: 1),
+                light: UIColor(red: 0.73, green: 0.11, blue: 0.11, alpha: 1)
+            )
         }
     }
 
     var badgeBorder: Color {
         switch self {
-        case .premium: return Color(red: 0.06, green: 0.73, blue: 0.51).opacity(0.75)
-        case .theater: return Color(red: 0.64, green: 0.90, blue: 0.21).opacity(0.55)
-        case .flex:    return Color(red: 0.98, green: 0.80, blue: 0.08).opacity(0.55)
-        case .home:    return Color(red: 0.98, green: 0.57, blue: 0.24).opacity(0.55)
-        case .skip:    return Color(red: 0.94, green: 0.27, blue: 0.27).opacity(0.75)
+        case .premium:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.06, green: 0.73, blue: 0.51, alpha: 0.75),
+                light: UIColor(red: 0.02, green: 0.47, blue: 0.34, alpha: 0.35)
+            )
+        case .theater:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.64, green: 0.90, blue: 0.21, alpha: 0.55),
+                light: UIColor(red: 0.30, green: 0.49, blue: 0.06, alpha: 0.35)
+            )
+        case .flex:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.98, green: 0.80, blue: 0.08, alpha: 0.55),
+                light: UIColor(red: 0.63, green: 0.38, blue: 0.03, alpha: 0.35)
+            )
+        case .home:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.98, green: 0.57, blue: 0.24, alpha: 0.55),
+                light: UIColor(red: 0.76, green: 0.25, blue: 0.05, alpha: 0.35)
+            )
+        case .skip:
+            return CinemaTheme.adaptive(
+                dark: UIColor(red: 0.94, green: 0.27, blue: 0.27, alpha: 0.75),
+                light: UIColor(red: 0.86, green: 0.15, blue: 0.15, alpha: 0.35)
+            )
         }
     }
 

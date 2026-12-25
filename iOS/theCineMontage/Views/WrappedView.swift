@@ -25,16 +25,16 @@ struct WrappedView: View {
                 guestPrompt
             } else if isLoading && wrapped == nil {
                 VStack(spacing: 12) {
-                    ProgressView().tint(CinemaTheme.gold)
+                    ProgressView().tint(CinemaTheme.goldText)
                     Text("Building your CineMontage Wrapped…")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
             } else if let errorMessage, wrapped == nil {
                 VStack(spacing: 12) {
                     Text(errorMessage)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                     Button("Try Again") {
                         Task { await loadWrapped() }
                     }
@@ -125,13 +125,13 @@ struct WrappedView: View {
         VStack(spacing: 14) {
             Image(systemName: "sparkles.tv.fill")
                 .font(.system(size: 48))
-                .foregroundStyle(CinemaTheme.gold)
+                .foregroundStyle(CinemaTheme.goldText)
             Text("Watch Diary & Wrapped")
                 .font(.title2.weight(.black))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
             Text("Log every movie and series you watch by venue — IMAX, Theater, or Couch — and export your yearly CineMontage Wrapped card for free.")
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.68))
+                .foregroundStyle(CinemaTheme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
             Button("Sign In or Join Free") {
@@ -152,20 +152,20 @@ struct WrappedView: View {
             HStack {
                 Label("CINEMONTAGE WRAPPED \(String(w.year))", systemImage: "sparkles")
                     .font(.caption2.weight(.black))
-                    .foregroundStyle(CinemaTheme.gold)
+                    .foregroundStyle(CinemaTheme.goldText)
                 Spacer()
                 Text("\(w.movieCount)M • \(w.seriesCount)TV")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(CinemaTheme.textMuted)
             }
 
             Text(w.persona)
                 .font(.title.weight(.black))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
 
             Text("\(w.memberName) • \(w.totalTitles) titles logged in \(String(w.year))")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(CinemaTheme.textSecondary)
 
             Button {
                 Haptics.light()
@@ -194,10 +194,10 @@ struct WrappedView: View {
                 .foregroundStyle(accent)
             Text(value)
                 .font(.title2.weight(.black).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
             Text(label)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.58))
+                .foregroundStyle(CinemaTheme.textMuted)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -207,22 +207,22 @@ struct WrappedView: View {
     private func venueBreakdownCard(_ w: WrappedDTO) -> some View {
         let total = max(1, w.venueCounts.IMAX + w.venueCounts.THEATER + w.venueCounts.COUCH)
         let rows: [(WatchVenue, Int, Color)] = [
-            (.imax, w.venueCounts.IMAX, Color(red: 0.06, green: 0.73, blue: 0.51)),
-            (.theater, w.venueCounts.THEATER, CinemaTheme.gold),
+            (.imax, w.venueCounts.IMAX, CinemaTheme.emeraldText),
+            (.theater, w.venueCounts.THEATER, CinemaTheme.goldText),
             (.couch, w.venueCounts.COUCH, CinemaTheme.indigo),
         ]
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Where You Watched")
                 .font(.headline.weight(.black))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
 
             ForEach(rows, id: \.0) { venue, count, color in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Label(venue.label, systemImage: venue.sfSymbol)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.white.opacity(0.88))
+                            .foregroundStyle(CinemaTheme.textPrimary)
                         Spacer()
                         Text("\(count)")
                             .font(.caption.weight(.black).monospacedDigit())
@@ -230,7 +230,7 @@ struct WrappedView: View {
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.08))
+                            Capsule().fill(CinemaTheme.subtleFill)
                             Capsule()
                                 .fill(color)
                                 .frame(width: max(count > 0 ? 12 : 0, geo.size.width * CGFloat(count) / CGFloat(total)))
@@ -249,17 +249,17 @@ struct WrappedView: View {
             if !w.topGenres.isEmpty {
                 Text("TOP GENRES")
                     .font(.caption2.weight(.black))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(CinemaTheme.textMuted)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(w.topGenres) { g in
                             Text("\(g.name) • \(g.count)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
-                                .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
-                                .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8))
+                                .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                                .overlay(Capsule().strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.8))
                         }
                     }
                 }
@@ -268,16 +268,16 @@ struct WrappedView: View {
             if !w.topLanguages.isEmpty {
                 Text("CINEMA LANGUAGES")
                     .font(.caption2.weight(.black))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(CinemaTheme.textMuted)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(w.topLanguages) { lang in
                             Text("\(lang.name) • \(lang.count)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
-                                .background(CinemaTheme.indigo.opacity(0.16), in: Capsule())
+                                .background(CinemaTheme.indigo.opacity(0.14), in: Capsule())
                                 .overlay(Capsule().strokeBorder(CinemaTheme.indigo.opacity(0.38), lineWidth: 0.8))
                         }
                     }
@@ -303,10 +303,10 @@ struct WrappedView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Label("YOUR #1 TITLE OF THE YEAR", systemImage: "crown.fill")
                         .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Text(top.title)
                         .font(.headline.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("\(CineScoring.format(top.score)) / 5 • \(top.verdict.shortTag)")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(top.verdict.tier.accentColor)
@@ -314,10 +314,10 @@ struct WrappedView: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(CinemaTheme.textMuted)
             }
             .padding(14)
-            .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.gold)
+            .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.goldText)
         }
         .buttonStyle(.plain)
     }
@@ -326,12 +326,12 @@ struct WrappedView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Watch Diary (\(w.diaryTimeline.count))")
                 .font(.title3.weight(.black))
-                .foregroundStyle(.white)
+                .foregroundStyle(CinemaTheme.textPrimary)
 
             if w.diaryTimeline.isEmpty {
                 Text("Tap Log Watched (IMAX, Theater, or Couch) on any movie or TV series to start building your Watch Diary.")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(CinemaTheme.textMuted)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .cinemaCard(cornerRadius: 16)
@@ -347,20 +347,20 @@ struct WrappedView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.title.title)
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                                 .lineLimit(1)
                             HStack(spacing: 6) {
                                 Label(entry.venue.shortLabel, systemImage: entry.venue.sfSymbol)
                                     .font(.caption2.weight(.bold))
-                                    .foregroundStyle(CinemaTheme.gold)
+                                    .foregroundStyle(CinemaTheme.goldText)
                                 Text("• \(formattedDate(entry.watchedOn))")
                                     .font(.caption2)
-                                    .foregroundStyle(.white.opacity(0.55))
+                                    .foregroundStyle(CinemaTheme.textMuted)
                             }
                             if let myScore = entry.myScore {
                                 Text("Your rating: \(CineScoring.format(myScore)) / 5")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.75))
+                                    .foregroundStyle(CinemaTheme.textSecondary)
                             }
                         }
                         .contentShape(Rectangle())
@@ -379,7 +379,7 @@ struct WrappedView: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.caption)
-                                .foregroundStyle(.white.opacity(0.45))
+                                .foregroundStyle(CinemaTheme.textMuted)
                                 .padding(8)
                         }
                         .buttonStyle(.plain)
@@ -413,6 +413,7 @@ struct WrappedView: View {
     @MainActor
     private func renderWrappedStory(_ w: WrappedDTO) {
         let canvas = WrappedStoryCardCanvas(wrapped: w)
+            .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 2.0
         if let img = renderer.uiImage {
@@ -430,6 +431,7 @@ struct WrappedView: View {
 private struct WrappedStoryPreviewSheet: View {
     let image: UIImage
     let year: Int
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -442,7 +444,7 @@ private struct WrappedStoryPreviewSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                            .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                     )
 
                 let transferable = Image(uiImage: image)
@@ -470,11 +472,11 @@ private struct WrappedStoryPreviewSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appState.theme.colorScheme)
     }
 }
 

@@ -137,8 +137,8 @@ struct ExploreView: View {
 
                 if isLoading && allTitles.isEmpty {
                     ProgressView("Loading catalog…")
-                        .tint(CinemaTheme.gold)
-                        .foregroundStyle(.white.opacity(0.7))
+                        .tint(CinemaTheme.goldText)
+                        .foregroundStyle(CinemaTheme.textSecondary)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
@@ -149,13 +149,13 @@ struct ExploreView: View {
                                 VStack(spacing: 12) {
                                     Image(systemName: "film.stack")
                                         .font(.largeTitle)
-                                        .foregroundStyle(.white.opacity(0.35))
+                                        .foregroundStyle(CinemaTheme.textMuted)
                                     Text("No matching titles")
                                         .font(.headline.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                     Text("Try clearing a filter or broadening your search.")
                                         .font(.caption)
-                                        .foregroundStyle(.white.opacity(0.6))
+                                        .foregroundStyle(CinemaTheme.textSecondary)
                                     Button("Reset All Filters") {
                                         resetFilters()
                                     }
@@ -192,7 +192,8 @@ struct ExploreView: View {
             .navigationTitle("Explore")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    ThemeToggleToolbarButton()
                     NotificationBellToolbarButton()
                 }
             }
@@ -237,7 +238,7 @@ struct ExploreView: View {
 
                         Divider()
                             .frame(height: 18)
-                            .overlay(Color.white.opacity(0.15))
+                            .overlay(CinemaTheme.subtleBorder)
 
                         filterPill("All", active: selectedType == nil, accent: CinemaTheme.gold) {
                             selectedType = nil
@@ -252,7 +253,7 @@ struct ExploreView: View {
                         if releaseStatus != .upcoming {
                             Divider()
                                 .frame(height: 18)
-                                .overlay(Color.white.opacity(0.15))
+                                .overlay(CinemaTheme.subtleBorder)
 
                             ForEach(VerdictTier.allCases) { tier in
                                 filterPill(
@@ -339,7 +340,7 @@ struct ExploreView: View {
         HStack {
             Text("Showing \(filteredTitles.count) of \(allTitles.count) titles")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(CinemaTheme.textMuted)
             Spacer()
             if hasActiveFilters {
                 Button {
@@ -348,7 +349,7 @@ struct ExploreView: View {
                 } label: {
                     Label("Reset", systemImage: "arrow.counterclockwise")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                 }
                 .buttonStyle(.plain)
             }
@@ -367,7 +368,7 @@ struct ExploreView: View {
         } label: {
             Text(label)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(active ? .black : .white.opacity(0.85))
+                .foregroundStyle(active ? .black : CinemaTheme.textPrimary)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 7.5)
                 .background {
@@ -391,10 +392,10 @@ struct ExploreView: View {
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .bold))
         }
-        .foregroundStyle(active ? CinemaTheme.gold : .white.opacity(0.85))
+        .foregroundStyle(active ? CinemaTheme.goldText : CinemaTheme.textPrimary)
         .padding(.horizontal, 11)
         .padding(.vertical, 7)
-        .liquidGlassPill(borderTint: active ? CinemaTheme.gold : nil, interactive: true)
+        .liquidGlassPill(borderTint: active ? CinemaTheme.goldText : nil, interactive: true)
     }
 
     private func resetFilters() {

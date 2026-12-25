@@ -36,6 +36,11 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ThemeToggleToolbarButton()
+                }
+            }
             .navigationDestination(item: $selectedWatchlistTitle) { title in
                 TitleDetailView(initialTitle: title)
             }
@@ -69,13 +74,13 @@ struct AccountView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "person.crop.circle.badge.plus")
                         .font(.system(size: 52))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Text("Your theCineMontage Account")
                         .font(.title2.weight(.black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Text("Sign in or create a free account to build your Watchlist, rate titles in The Room, and manage your data.")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                         .multilineTextAlignment(.center)
 
                     HStack(spacing: 12) {
@@ -92,7 +97,7 @@ struct AccountView: View {
                             appState.presentAuth(.login)
                         }
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
                         .liquidGlassPill(interactive: true)
@@ -102,6 +107,8 @@ struct AccountView: View {
                 }
                 .padding(22)
                 .cinemaCard(cornerRadius: 22)
+
+                appearanceCard
 
                 infoLinksCard
             }
@@ -124,10 +131,10 @@ struct AccountView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(appState.user?.name ?? "")
                                 .font(.headline.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                             Text(appState.user?.email ?? "")
                                 .font(.caption)
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(CinemaTheme.textMuted)
                         }
                         Spacer()
                         Button {
@@ -140,37 +147,37 @@ struct AccountView: View {
                                 Text("Sign Out")
                                     .font(.caption.weight(.bold))
                             }
-                            .foregroundStyle(.white.opacity(0.92))
+                            .foregroundStyle(CinemaTheme.dangerText)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color.red.opacity(0.16), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.red.opacity(0.4), lineWidth: 0.9))
+                            .background(CinemaTheme.dangerFill, in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.dangerBorder, lineWidth: 0.9))
                         }
                         .buttonStyle(.plain)
                     }
 
-                    Divider().overlay(Color.white.opacity(0.1))
+                    Divider().overlay(CinemaTheme.subtleBorder)
 
                     HStack(spacing: 10) {
                         TextField("Display Name", text: $displayName)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                             .padding(11)
-                            .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         Button("Save") {
                             Task { await updateName() }
                         }
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(appState.theme == .light ? .white : .black)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(appState.theme == .light ? CinemaTheme.textPrimary : Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .buttonStyle(.plain)
                     }
                     if let nameFeedback {
-                        Text(nameFeedback).font(.caption).foregroundStyle(.green)
+                        Text(nameFeedback).font(.caption).foregroundStyle(CinemaTheme.emeraldText)
                     }
                     if let nameError {
-                        Text(nameError).font(.caption).foregroundStyle(.red)
+                        Text(nameError).font(.caption).foregroundStyle(CinemaTheme.dangerRed)
                     }
 
                     // Quick Links: My Public Profile + Watch Diary & Wrapped
@@ -182,17 +189,17 @@ struct AccountView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "person.2.fill")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(CinemaTheme.gold)
+                                        .foregroundStyle(CinemaTheme.goldText)
                                     Text("Profile & Followers")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(CinemaTheme.gold.opacity(0.3), lineWidth: 0.8)
+                                        .strokeBorder(CinemaTheme.goldText.opacity(0.32), lineWidth: 0.8)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -204,17 +211,17 @@ struct AccountView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "book.pages.fill")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(CinemaTheme.gold)
+                                    .foregroundStyle(CinemaTheme.goldText)
                                 Text("Diary & Wrapped")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(CinemaTheme.indigo.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(CinemaTheme.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(CinemaTheme.indigo.opacity(0.4), lineWidth: 0.8)
+                                    .strokeBorder(CinemaTheme.indigo.opacity(0.38), lineWidth: 0.8)
                             )
                         }
                         .buttonStyle(.plain)
@@ -227,16 +234,19 @@ struct AccountView: View {
                         .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                 )
 
+                // Appearance (Dark Default / Optional Cool Slate Light)
+                appearanceCard
+
                 // My Watchlist
                 VStack(alignment: .leading, spacing: 12) {
                     Label("My Watchlist (\(appState.watchlistTitles.count))", systemImage: "bookmark.fill")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     if appState.watchlistTitles.isEmpty {
                         Text("Tap Add to Watchlist on any movie or TV series to save it here.")
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(CinemaTheme.textMuted)
                     } else {
                         ForEach(appState.watchlistTitles) { item in
                             HStack(spacing: 12) {
@@ -249,15 +259,15 @@ struct AccountView: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.title)
                                         .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(CinemaTheme.textPrimary)
                                         .lineLimit(1)
                                     Text("\(item.type.displayName) • \(item.formattedReleaseBadge)")
                                         .font(.caption2)
-                                        .foregroundStyle(.white.opacity(0.55))
+                                        .foregroundStyle(CinemaTheme.textMuted)
                                     if item.isUpcomingRelease {
                                         Text("Coming Soon • \(item.countdownBadge)")
                                             .font(.caption2.weight(.bold))
-                                            .foregroundStyle(CinemaTheme.gold)
+                                            .foregroundStyle(CinemaTheme.goldText)
                                     } else {
                                         Text("\(CineScoring.format(item.foundersCutScore)) / 5 • \(item.foundersCutVerdict.shortTag)")
                                             .font(.caption2.weight(.bold))
@@ -276,14 +286,14 @@ struct AccountView: View {
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white.opacity(0.6))
+                                        .foregroundStyle(CinemaTheme.textSecondary)
                                         .padding(8)
-                                        .background(Color.white.opacity(0.08), in: Circle())
+                                        .background(CinemaTheme.subtleFill, in: Circle())
                                 }
                                 .buttonStyle(.plain)
                             }
                             .padding(10)
-                            .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                 }
@@ -299,26 +309,26 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Change Password", systemImage: "key.fill")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     SecureField("Current Password", text: $currentPassword)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .padding(11)
-                        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                     SecureField("New Password (min 6 chars)", text: $newPassword)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .padding(11)
-                        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                    if let passFeedback { Text(passFeedback).font(.caption).foregroundStyle(.green) }
-                    if let passError { Text(passError).font(.caption).foregroundStyle(.red) }
+                    if let passFeedback { Text(passFeedback).font(.caption).foregroundStyle(CinemaTheme.emeraldText) }
+                    if let passError { Text(passError).font(.caption).foregroundStyle(CinemaTheme.dangerRed) }
 
                     Button("Update Password") {
                         Task { await updatePassword() }
                     }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CinemaTheme.textPrimary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .liquidGlassPill(interactive: true)
@@ -336,24 +346,24 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Blocked Users (\(appState.blockedUsers.count))", systemImage: "hand.raised.slash.fill")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                     if appState.blockedUsers.isEmpty {
                         Text("You haven't blocked anyone. You can block a user from their profile or any Room review.")
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(CinemaTheme.textMuted)
                     } else {
                         ForEach(appState.blockedUsers) { blocked in
                             HStack(spacing: 12) {
                                 Text(String(blocked.name.prefix(2)).uppercased())
                                     .font(.caption.weight(.black))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.dangerText)
                                     .frame(width: 34, height: 34)
-                                    .background(Color.red.opacity(0.28), in: Circle())
+                                    .background(CinemaTheme.dangerFill, in: Circle())
 
                                 Text(blocked.name)
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
 
                                 Spacer()
 
@@ -362,14 +372,14 @@ struct AccountView: View {
                                     Task { _ = await appState.unblockUser(memberId: blocked.id) }
                                 }
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(CinemaTheme.textPrimary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.12), in: Capsule())
+                                .background(CinemaTheme.subtleFill, in: Capsule())
                                 .buttonStyle(.plain)
                             }
                             .padding(10)
-                            .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                 }
@@ -388,32 +398,32 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Delete Account Permanently", systemImage: "exclamationmark.triangle.fill")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(CinemaTheme.dangerRed)
 
                     Text("Permanently deletes your profile, credentials, Watchlist, Watch Diary, and all \(account?.reviewCount ?? 0) of your reviews in The Room. This cannot be undone.")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(CinemaTheme.dangerText)
 
                     if !(account?.isOAuthUser ?? false) {
                         SecureField("Enter your password", text: $deletePassword)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CinemaTheme.textPrimary)
                             .padding(11)
-                            .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     } else {
                         Text("Signed in via Apple or Google — just type DELETE below to confirm.")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(CinemaTheme.gold)
+                            .foregroundStyle(CinemaTheme.goldText)
                     }
 
                     TextField("Type DELETE to confirm", text: $deleteConfirm)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                         .padding(11)
-                        .background(CinemaTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                     if let deleteError {
-                        Text(deleteError).font(.caption.weight(.semibold)).foregroundStyle(.red)
+                        Text(deleteError).font(.caption.weight(.semibold)).foregroundStyle(CinemaTheme.dangerRed)
                     }
 
                     Button {
@@ -428,17 +438,20 @@ struct AccountView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Color.red.opacity(deleteConfirm.uppercased() == "DELETE" ? 0.9 : 0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(
+                            Color(red: 0.863, green: 0.149, blue: 0.149).opacity(deleteConfirm.uppercased() == "DELETE" ? 1.0 : 0.45),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
                     }
                     .disabled(isDeleting || deleteConfirm.trimmingCharacters(in: .whitespaces).uppercased() != "DELETE")
                     .buttonStyle(.plain)
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(CinemaTheme.dangerFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Color.red.opacity(0.32), lineWidth: 1)
+                        .strokeBorder(CinemaTheme.dangerBorder, lineWidth: 1)
                 )
             }
             .padding(16)
@@ -450,6 +463,67 @@ struct AccountView: View {
         }
     }
 
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Appearance", systemImage: appState.theme == .light ? "sun.max.fill" : "moon.stars.fill")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.textPrimary)
+                Spacer()
+                Text(appState.theme == .dark ? "Dark (Default)" : "Cool Slate Light")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CinemaTheme.textMuted)
+            }
+
+            HStack(spacing: 10) {
+                ForEach(AppTheme.allCases) { option in
+                    let isSelected = appState.theme == option
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            appState.setTheme(option)
+                        }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: option == .dark ? "moon.fill" : "sun.max.fill")
+                                .font(.caption.weight(.bold))
+                            Text(option == .dark ? "Dark Mode" : "Light Mode")
+                                .font(.subheadline.weight(.bold))
+                        }
+                        .foregroundStyle(
+                            isSelected
+                                ? (option == .dark ? Color.black : Color.white)
+                                : CinemaTheme.textPrimary
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            isSelected
+                                ? (option == .dark ? CinemaTheme.gold : CinemaTheme.indigo)
+                                : CinemaTheme.elevated,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? Color.clear : CinemaTheme.subtleBorder,
+                                    lineWidth: 1
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+        )
+    }
+
     private var infoLinksCard: some View {
         VStack(spacing: 0) {
             NavigationLink {
@@ -458,16 +532,16 @@ struct AccountView: View {
                 HStack {
                     Label("Why CineMontage — Compare Platforms", systemImage: "crown.fill")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(CinemaTheme.gold)
+                        .foregroundStyle(CinemaTheme.goldText)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(CinemaTheme.gold.opacity(0.65))
+                        .foregroundStyle(CinemaTheme.goldText.opacity(0.65))
                 }
                 .padding(16)
             }
 
-            Divider().overlay(Color.white.opacity(0.08))
+            Divider().overlay(CinemaTheme.subtleBorder)
 
             NavigationLink {
                 FounderView()
@@ -475,16 +549,16 @@ struct AccountView: View {
                 HStack {
                     Label("About the Founders — The Sarvan Brothers", systemImage: "film.stack")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
                 .padding(16)
             }
 
-            Divider().overlay(Color.white.opacity(0.08))
+            Divider().overlay(CinemaTheme.subtleBorder)
 
             NavigationLink {
                 PrivacyPolicyView()
@@ -492,11 +566,11 @@ struct AccountView: View {
                 HStack {
                     Label("Privacy Policy", systemImage: "hand.raised.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CinemaTheme.textPrimary)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(CinemaTheme.textMuted)
                 }
                 .padding(16)
             }
