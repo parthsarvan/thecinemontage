@@ -108,12 +108,14 @@ struct TitleDetailView: View {
                         }
                     }
 
-                    // 4. Unified Verdicts Hub (Dual Scores + Row 1 Founder's Cut + Row 2 Room Carousel)
+                    // 4. Unified Reviews Hub (Scores live in Hero Scoreboard above)
                     VStack(alignment: .leading, spacing: 20) {
-                        if !title.isUpcomingRelease {
-                            dualScoreCardsSection
-                                .padding(.horizontal, horizontalPadding)
+                        Rectangle()
+                            .fill(Color.white.opacity(0.08))
+                            .frame(height: 1)
+                            .padding(.horizontal, horizontalPadding)
 
+                        if !title.isUpcomingRelease {
                             // Row 1: Founder's Cut Editorial Card -> Dark Reader Sheet
                             if let note = title.foundersCutReview?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !note.isEmpty {
@@ -513,98 +515,188 @@ struct TitleDetailView: View {
                 )
             }
 
-            // 5. Compact 1-Line Clickable Verdict Strip (Right below Where to Watch — exact Website match!)
+            // 5. Flagship Hero Dual-Score Scoreboard (Exact Website Option A Match!)
             if !title.isUpcomingRelease {
+                let hasWrittenReview = !(title.foundersCutReview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                let scoreGridLayout = sizeClass == .regular
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+
                 Button {
                     Haptics.light()
                     withAnimation(.easeInOut(duration: 0.35)) {
                         scrollProxy.scrollTo("verdicts-hub", anchor: .top)
                     }
                 } label: {
-                    HStack(spacing: 12) {
-                        HStack(spacing: 8) {
-                            HStack(spacing: 1) {
-                                Text(CineScoring.format(title.foundersCutScore))
-                                    .font(.subheadline.weight(.black).monospacedDigit())
-                                Text("/5")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .opacity(0.75)
-                            }
-                            .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(
-                                title.foundersCutVerdict.tier.scoreBadgeFill,
-                                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            )
+                    VStack(spacing: 0) {
+                        scoreGridLayout {
+                            // Panel 1: The Founder's Cut
+                            VStack(alignment: .leading, spacing: 11) {
+                                HStack(spacing: 12) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 1.5) {
+                                        Text(CineScoring.format(title.foundersCutScore))
+                                            .font(.title3.weight(.black).monospacedDigit())
+                                        Text("/5")
+                                            .font(.caption2.weight(.bold))
+                                            .opacity(0.75)
+                                    }
+                                    .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
+                                    .frame(minWidth: 64, minHeight: 46)
+                                    .padding(.horizontal, 10)
+                                    .background(
+                                        title.foundersCutVerdict.tier.scoreBadgeFill,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
 
-                            VStack(alignment: .leading, spacing: 1) {
-                                Label("FOUNDER'S CUT", systemImage: "rosette")
-                                    .font(.system(size: 9.5, weight: .black))
-                                    .foregroundStyle(CinemaTheme.gold)
-                                Text(title.foundersCutVerdict.shortTag)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                            }
-                        }
-
-                        Rectangle()
-                            .fill(Color.white.opacity(0.12))
-                            .frame(width: 1, height: 28)
-
-                        HStack(spacing: 8) {
-                            HStack(spacing: 1) {
-                                Text(title.roomScore.map(CineScoring.format) ?? "—")
-                                    .font(.subheadline.weight(.black).monospacedDigit())
-                                if title.roomScore != nil {
-                                    Text("/5")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .opacity(0.75)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Label("THE FOUNDER'S CUT", systemImage: "rosette")
+                                            .font(.system(size: 10.5, weight: .black))
+                                            .foregroundStyle(CinemaTheme.gold)
+                                        Text(title.foundersCutVerdict.shortTag)
+                                            .font(.subheadline.weight(.heavy))
+                                            .foregroundStyle(title.foundersCutVerdict.tier.badgeForeground)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
                                 }
-                            }
-                            .foregroundStyle(title.roomVerdict?.tier.scoreBadgeText ?? .white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(
-                                title.roomVerdict?.tier.scoreBadgeFill ?? CinemaTheme.indigo.opacity(0.35),
-                                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            )
 
-                            VStack(alignment: .leading, spacing: 1) {
-                                Label("THE ROOM", systemImage: "person.2.fill")
-                                    .font(.system(size: 9.5, weight: .black))
-                                    .foregroundStyle(CinemaTheme.indigo)
-                                Text("\(title.roomReviewCount) \(title.roomReviewCount == 1 ? "review" : "reviews")")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.82))
-                                    .lineLimit(1)
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.white.opacity(0.1))
+                                        Capsule()
+                                            .fill(title.foundersCutVerdict.tier.barFill)
+                                            .frame(width: geo.size.width * CGFloat(title.foundersCutScore / 5.0))
+                                    }
+                                }
+                                .frame(height: 6)
+
+                                Text(title.foundersCutVerdict.message)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(title.foundersCutVerdict.tier.badgeForeground)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        title.foundersCutVerdict.tier.badgeBackground,
+                                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .strokeBorder(title.foundersCutVerdict.tier.badgeBorder, lineWidth: 0.9)
+                                    )
                             }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if sizeClass == .regular {
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.1))
+                                    .frame(width: 1)
+                            } else {
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.1))
+                                    .frame(height: 1)
+                            }
+
+                            // Panel 2: The Room
+                            VStack(alignment: .leading, spacing: 11) {
+                                HStack(spacing: 12) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 1.5) {
+                                        Text(title.roomScore.map(CineScoring.format) ?? "—")
+                                            .font(.title3.weight(.black).monospacedDigit())
+                                        if title.roomScore != nil {
+                                            Text("/5")
+                                                .font(.caption2.weight(.bold))
+                                                .opacity(0.75)
+                                        }
+                                    }
+                                    .foregroundStyle(title.roomVerdict?.tier.scoreBadgeText ?? .white.opacity(0.7))
+                                    .frame(minWidth: 64, minHeight: 46)
+                                    .padding(.horizontal, 10)
+                                    .background(
+                                        title.roomVerdict?.tier.scoreBadgeFill ?? Color.white.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Label("THE ROOM", systemImage: "person.2.fill")
+                                            .font(.system(size: 10.5, weight: .black))
+                                            .foregroundStyle(CinemaTheme.indigo)
+                                        Text(
+                                            title.roomReviewCount > 0
+                                                ? "\(title.roomReviewCount) \(title.roomReviewCount == 1 ? "review" : "reviews")"
+                                                : "No reviews yet"
+                                        )
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.white.opacity(0.88))
+                                        .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.white.opacity(0.1))
+                                        if let room = title.roomScore, let v = title.roomVerdict {
+                                            Capsule()
+                                                .fill(v.tier.barFill)
+                                                .frame(width: geo.size.width * CGFloat(room / 5.0))
+                                        }
+                                    }
+                                }
+                                .frame(height: 6)
+
+                                let roomTier = title.roomVerdict?.tier
+                                Text(title.roomVerdict?.message ?? "No audience ratings yet — be the first in The Room")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(roomTier?.badgeForeground ?? Color.white.opacity(0.62))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        roomTier?.badgeBackground ?? Color.white.opacity(0.06),
+                                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .strokeBorder(roomTier?.badgeBorder ?? Color.white.opacity(0.1), lineWidth: 0.9)
+                                    )
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 4) {
-                            Text("Verdicts & Reviews")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white.opacity(0.75))
+                        // Action Footer Bar
+                        HStack(spacing: 8) {
+                            Text(hasWrittenReview ? "Full editorial review & member ratings below" : "Member ratings & reviews below")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.55))
                                 .lineLimit(1)
-                                .fixedSize()
-                                .opacity(sizeClass == .regular ? 1 : 0)
-                                .frame(width: sizeClass == .regular ? nil : 0)
-                                .clipped()
-                            Image(systemName: "arrow.down")
-                                .font(.caption2.weight(.black))
-                                .foregroundStyle(CinemaTheme.gold)
+                            Spacer(minLength: 4)
+                            HStack(spacing: 4) {
+                                Text(hasWrittenReview ? "Read Reviews" : "Jump to Reviews")
+                                    .font(.caption.weight(.heavy))
+                                Image(systemName: "arrow.down")
+                                    .font(.caption2.weight(.black))
+                            }
+                            .foregroundStyle(CinemaTheme.gold)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.035))
+                        .overlay(alignment: .top) {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.1))
+                                .frame(height: 1)
                         }
                     }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 10)
-                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .background(CinemaTheme.surface.opacity(0.95), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.9)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
                     )
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
                 }
                 .buttonStyle(.plain)
             }
@@ -685,118 +777,6 @@ struct TitleDetailView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.gold.opacity(0.4))
-    }
-
-    // MARK: - Dual Verdict Cards
-    private var dualScoreCardsSection: some View {
-        let layout = sizeClass == .regular
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: 14))
-            : AnyLayout(VStackLayout(spacing: 12))
-
-        return layout {
-            // The Founder's Cut
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("THE FOUNDER'S CUT", systemImage: "rosette")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(CinemaTheme.gold)
-                    Spacer()
-                    Text("Out of 5")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.5))
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(CineScoring.format(title.foundersCutScore))
-                        .font(.system(size: 38, weight: .black).monospacedDigit())
-                        .foregroundStyle(.white)
-                    Text("/ 5")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.45))
-                }
-
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.1))
-                        Capsule()
-                            .fill(title.foundersCutVerdict.tier.barFill)
-                            .frame(width: geo.size.width * CGFloat(title.foundersCutScore / 5.0))
-                    }
-                }
-                .frame(height: 7)
-
-                Text(title.foundersCutVerdict.message)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(title.foundersCutVerdict.tier.badgeForeground)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(
-                        title.foundersCutVerdict.tier.badgeBackground,
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(title.foundersCutVerdict.tier.badgeBorder, lineWidth: 1)
-                    )
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.gold)
-
-            // The Room
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("THE ROOM", systemImage: "person.2.fill")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(CinemaTheme.indigo)
-                    Spacer()
-                    Text("\(title.roomReviewCount) \(title.roomReviewCount == 1 ? "review" : "reviews")")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.5))
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(title.roomScore.map(CineScoring.format) ?? "—")
-                        .font(.system(size: 38, weight: .black).monospacedDigit())
-                        .foregroundStyle(.white)
-                    if title.roomScore != nil {
-                        Text("/ 5")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.white.opacity(0.45))
-                    }
-                }
-
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.1))
-                        if let room = title.roomScore, let v = title.roomVerdict {
-                            Capsule()
-                                .fill(v.tier.barFill)
-                                .frame(width: geo.size.width * CGFloat(room / 5.0))
-                        }
-                    }
-                }
-                .frame(height: 7)
-
-                let roomTier = title.roomVerdict?.tier
-                Text(title.roomVerdict?.message ?? "No audience reviews yet — enter The Room below!")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(roomTier?.badgeForeground ?? Color.white.opacity(0.6))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(
-                        roomTier?.badgeBackground ?? Color.white.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(roomTier?.badgeBorder ?? Color.white.opacity(0.1), lineWidth: 1)
-                    )
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.indigo)
-        }
     }
 
     // MARK: - Top Billed Cast
