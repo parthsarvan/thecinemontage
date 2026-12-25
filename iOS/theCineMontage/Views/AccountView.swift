@@ -38,7 +38,7 @@ struct AccountView: View {
             .navigationTitle("Account")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ThemeToggleToolbarButton()
+                    QuickActionsToolbarMenu()
                 }
             }
             .navigationDestination(item: $selectedWatchlistTitle) { title in

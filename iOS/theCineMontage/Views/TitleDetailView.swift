@@ -71,6 +71,8 @@ struct TitleDetailView: View {
     }
 
     var body: some View {
+        @Bindable var state = appState
+
         ScrollViewReader { scrollProxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -161,8 +163,13 @@ struct TitleDetailView: View {
             }
             .background(CinemaTheme.background.ignoresSafeArea())
             .ignoresSafeArea(edges: .top)
+            .trackScrollForToolbarHiding($state.hideChromeOnScroll)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .tabBar)
+        .onDisappear {
+            appState.hideChromeOnScroll = false
+        }
         .navigationDestination(item: $nextSelectedTitle) { next in
             TitleDetailView(initialTitle: next)
         }

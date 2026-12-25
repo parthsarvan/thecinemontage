@@ -128,6 +128,8 @@ struct WhyCineMontageView: View {
     }
 
     var body: some View {
+        @Bindable var state = appState
+
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 // Hero
@@ -375,14 +377,16 @@ struct WhyCineMontageView: View {
             .padding(16)
             .padding(.bottom, 32)
         }
+        .trackScrollForToolbarHiding($state.hideChromeOnScroll)
         .background(CinemaTheme.background.ignoresSafeArea())
         .navigationTitle("Why CineMontage")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ThemeToggleToolbarButton()
+                QuickActionsToolbarMenu()
             }
         }
+        .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .tabBar)
     }
 
     private func featureCardBody(_ card: FeatureHighlight) -> some View {

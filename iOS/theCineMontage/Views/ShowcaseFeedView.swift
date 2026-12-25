@@ -34,6 +34,8 @@ struct ShowcaseFeedView: View {
     @State private var showWrapped = false
 
     var body: some View {
+        @Bindable var state = appState
+
         NavigationStack {
             ZStack {
                 CinemaTheme.background.ignoresSafeArea()
@@ -212,6 +214,7 @@ struct ShowcaseFeedView: View {
                         }
                     }
                     .ignoresSafeArea(edges: .top)
+                    .trackScrollForToolbarHiding($state.hideChromeOnScroll)
                     .refreshable {
                         await loadFeed()
                         await appState.refreshUserLibrary()
@@ -225,24 +228,11 @@ struct ShowcaseFeedView: View {
                 WrappedView()
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if appState.user != nil {
-                        Button {
-                            Haptics.light()
-                            showWrapped = true
-                        } label: {
-                            Label("Diary & Wrapped", systemImage: "book.pages.fill")
-                                .labelStyle(.titleAndIcon)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(CinemaTheme.gold)
-                        }
-                    }
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    ThemeToggleToolbarButton()
-                    NotificationBellToolbarButton()
+                ToolbarItem(placement: .topBarTrailing) {
+                    QuickActionsToolbarMenu(onOpenWrapped: { showWrapped = true })
                 }
             }
+            .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .navigationBar, .tabBar)
             .toolbarBackground(.hidden, for: .navigationBar)
         }
         .task {

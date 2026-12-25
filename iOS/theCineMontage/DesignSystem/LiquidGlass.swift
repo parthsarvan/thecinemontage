@@ -186,7 +186,72 @@ struct LiquidGlassGroup<Content: View>: View {
     }
 }
 
-/// Reusable 1-tap Sun / Moon toolbar toggle matching the website Navbar
+/// Unified 1-tap Liquid Glass toolbar menu (Alerts + Diary & Wrapped + Dark/Light Mode)
+/// Replaces 3 separate stacked pills with a single clean button.
+struct QuickActionsToolbarMenu: View {
+    @Environment(AppState.self) private var appState
+    var onOpenWrapped: (() -> Void)? = nil
+
+    var body: some View {
+        Menu {
+            if appState.user != nil {
+                Button {
+                    Haptics.light()
+                    appState.showNotificationsSheet = true
+                    Task { await appState.refreshNotifications() }
+                } label: {
+                    let count = appState.unreadNotificationCount
+                    Label(
+                        count > 0 ? "Review Alerts (\(count > 9 ? "9+" : "\(count)"))" : "Review Alerts",
+                        systemImage: count > 0 ? "bell.badge.fill" : "bell"
+                    )
+                }
+
+                Button {
+                    Haptics.light()
+                    if let onOpenWrapped {
+                        onOpenWrapped()
+                    } else {
+                        appState.showWrappedSheet = true
+                    }
+                } label: {
+                    Label("Diary & Wrapped", systemImage: "book.pages.fill")
+                }
+
+                Divider()
+            }
+
+            Button {
+                Haptics.light()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appState.toggleTheme()
+                }
+            } label: {
+                Label(
+                    appState.theme == .dark ? "Switch to Light Mode" : "Switch to Dark Mode",
+                    systemImage: appState.theme.toggleSymbol
+                )
+            }
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.textPrimary)
+
+                if appState.user != nil && appState.unreadNotificationCount > 0 {
+                    Circle()
+                        .fill(CinemaTheme.gold)
+                        .frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(CinemaTheme.background, lineWidth: 1.2))
+                        .offset(x: 4, y: -4)
+                }
+            }
+        }
+        .accessibilityLabel("Quick Menu")
+    }
+}
+
+/// Reusable 1-tap contrast-circle / sun toolbar toggle (kept for optional standalone use)
 struct ThemeToggleToolbarButton: View {
     @Environment(AppState.self) private var appState
 
@@ -202,6 +267,47 @@ struct ThemeToggleToolbarButton: View {
                 .foregroundStyle(appState.theme == .light ? CinemaTheme.textPrimary : CinemaTheme.gold)
         }
         .accessibilityLabel(appState.theme.toggleAccessibilityLabel)
+    }
+}
+
+/// Smoothly hides floating navigation & tab bars while scrolling down and reveals them on scroll up.
+private struct ScrollDirectionToolbarHider: ViewModifier {
+    @Binding var isHidden: Bool
+    @State private var lastOffset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { _, newOffset in
+                if newOffset <= 24 {
+                    if isHidden {
+                        isHidden = false
+                    }
+                    lastOffset = max(0, newOffset)
+                    return
+                }
+
+                let delta = newOffset - lastOffset
+                if delta > 20 && !isHidden {
+                    isHidden = true
+                    lastOffset = newOffset
+                } else if delta < -8 && isHidden {
+                    isHidden = false
+                    lastOffset = newOffset
+                } else if (delta > 0 && isHidden) || (delta < 0 && !isHidden) {
+                    lastOffset = newOffset
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func trackScrollForToolbarHiding(_ isHidden: Binding<Bool>) -> some View {
+        modifier(ScrollDirectionToolbarHider(isHidden: isHidden))
     }
 }
 

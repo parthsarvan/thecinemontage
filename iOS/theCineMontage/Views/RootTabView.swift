@@ -14,7 +14,6 @@ struct RootTabView: View {
     @State private var deepLinkedMember: DeepLinkMember?
     @State private var showFounderSheet = false
     @State private var showWhySheet = false
-    @State private var showWrappedSheet = false
     @State private var isOpeningDeepLink = false
     @State private var activeDeepLinkSlug: String?
 
@@ -78,12 +77,12 @@ struct RootTabView: View {
                 }
                 .background {
                     Color.clear
-                        .sheet(isPresented: $showWrappedSheet) {
+                        .sheet(isPresented: $state.showWrappedSheet) {
                             NavigationStack {
                                 WrappedView()
                                     .toolbar {
                                         ToolbarItem(placement: .topBarTrailing) {
-                                            Button("Done") { showWrappedSheet = false }
+                                            Button("Done") { state.showWrappedSheet = false }
                                                 .font(.subheadline.weight(.bold))
                                                 .foregroundStyle(CinemaTheme.textPrimary)
                                         }
@@ -158,6 +157,9 @@ struct RootTabView: View {
                 drainPendingPushDeepLinkIfNeeded()
             }
         }
+        .onChange(of: selectedTab) { _, _ in
+            appState.hideChromeOnScroll = false
+        }
         .onChange(of: deepLinkedTitle) { _, newValue in
             if newValue == nil {
                 activeDeepLinkSlug = nil
@@ -231,7 +233,7 @@ struct RootTabView: View {
         case "why-cinemontage":
             selectedTab = .why
         case "wrapped":
-            showWrappedSheet = true
+            appState.showWrappedSheet = true
         case "member":
             if parts.count >= 2 {
                 deepLinkedMember = DeepLinkMember(id: parts[1])
