@@ -262,7 +262,7 @@ html[data-theme="light"] .text-rose-400:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-300:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-200:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-rose-200\/75:not([data-cinema-hero="true"] *) {
-  color: #9f1239 !important;
+  color: #b91c1c !important;
 }
 
 html[data-theme="light"] .text-sky-300:not([data-cinema-hero="true"] *) {
@@ -275,11 +275,29 @@ html[data-theme="light"] .text-indigo-400:not([data-cinema-hero="true"] *) {
   color: #4338ca !important;
 }
 
-/* Danger Zone & Rose cards in Light Mode */
+/* Danger Zone & Red action buttons in Light Mode (true crimson red, not pink-rose) */
 html[data-theme="light"] .bg-rose-950\/25,
 html[data-theme="light"] .bg-rose-950\/20,
-html[data-theme="light"] .bg-rose-500\/10 {
-  background-color: rgba(225, 29, 72, 0.08) !important;
+html[data-theme="light"] .bg-rose-500\/10,
+html[data-theme="light"] .bg-rose-500\/15 {
+  background-color: rgba(220, 38, 38, 0.07) !important;
+}
+
+html[data-theme="light"] .border-rose-500\/30,
+html[data-theme="light"] .border-rose-500\/35,
+html[data-theme="light"] .border-rose-500\/40,
+html[data-theme="light"] .border-rose-400\/40,
+html[data-theme="light"] .border-rose-400\/45 {
+  border-color: rgba(220, 38, 38, 0.36) !important;
+}
+
+html[data-theme="light"] .bg-rose-600 {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .bg-rose-600:hover {
+  background-color: #b91c1c !important;
 }
 
 /* White primary buttons (e.g. Save Name) get a crisp hairline border on off-white cards */
