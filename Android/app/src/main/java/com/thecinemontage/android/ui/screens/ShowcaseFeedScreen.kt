@@ -156,15 +156,6 @@ fun ShowcaseFeedScreen(
                             )
                         }
 
-                        if (mode == ShowcaseMode.ALL) {
-                            item(key = "tonights_pick") {
-                                TonightsPickBanner(
-                                    onOpen = { showTonightsPick = true },
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            }
-                        }
-
                         item(key = "latest") {
                             PosterCarousel(
                                 heading = when (mode) {
@@ -197,6 +188,14 @@ fun ShowcaseFeedScreen(
                                     onSelect = onSelectTitle
                                 )
                             }
+                        }
+
+                        // Tonight's Pick — exact same placement as iOS (after Coming Soon on all 3 tabs!)
+                        item(key = "tonights_pick") {
+                            TonightsPickBanner(
+                                onOpen = { showTonightsPick = true },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
                         }
 
                         val saved = appState.watchlistFor(mode.mediaType)

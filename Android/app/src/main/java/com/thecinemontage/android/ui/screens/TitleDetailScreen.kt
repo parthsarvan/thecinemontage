@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -58,6 +58,7 @@ fun TitleDetailScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val isWide = rememberIsExpandedScreen()
     val hPad = if (isWide) 28.dp else 16.dp
 
@@ -93,11 +94,15 @@ fun TitleDetailScreen(
     val diaryEntry = appState.diaryByTitleId[title.id]
     val isCriticUser = appState.user?.isApprovedCritic == true
 
-    // Filter out blocked users & float followed reviewers first
-    val visibleReviews = remember(reviews, appState.blockedIds, appState.followingIds) {
+    // Filter out blocked users & float own + followed reviewers first (exact iOS order)
+    val visibleReviews = remember(reviews, appState.blockedIds, appState.followingIds, appState.user?.userId) {
         reviews
             .filterNot { appState.blockedIds.contains(it.userId) }
-            .sortedByDescending { if (appState.followingIds.contains(it.userId)) 1 else 0 }
+            .sortedWith(
+                compareByDescending<RoomReviewDTO> { it.userId == appState.user?.userId }
+                    .thenByDescending { appState.followingIds.contains(it.userId) }
+                    .thenByDescending { it.updatedAt }
+            )
     }
     val criticReviews = remember(visibleReviews) { visibleReviews.filter { it.isApprovedCritic } }
     val audienceReviews = remember(visibleReviews) { visibleReviews.filterNot { it.isApprovedCritic } }
@@ -230,6 +235,16 @@ fun TitleDetailScreen(
         }
     }
 
+    // Compute exact LazyColumn index of the Reviews Hub so tapping the Hero Scoreboard scrolls right to it!
+    val hasUpcomingBanner = title.isUpcomingRelease
+    val hasTrailer = title.cleanTrailerKey != null
+    val hasSeasons = title.type == MediaType.TV_SERIES && title.seasonsList.isNotEmpty()
+    val reviewsHubIndex = 1 +
+        (if (hasUpcomingBanner) 1 else 0) +
+        (if (hasTrailer) 1 else 0) +
+        1 + // cast_and_facts
+        (if (hasSeasons) 1 else 0)
+
     // Confirm Review Dialog
     if (showConfirmReviewDialog) {
         val chosen = CineScoring.verdict(draftScore, title.type)
@@ -327,11 +342,13 @@ fun TitleDetailScreen(
             .background(CinemaTheme.Background)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 44.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(26.dp)
         ) {
-            // 1. Full-Bleed Hero Header + Tagline + Cert + Director/Creator + 3-Pillar Scoreboard + Actions + Where to Watch
+            // 1. HERO SECTION — Exact iOS 1.5.0 Order:
+            //    Poster+Meta -> Intro -> Quick Actions -> Where to Watch -> 3-Panel Hero Scoreboard
             item(key = "hero") {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     AsyncImage(
@@ -359,6 +376,7 @@ fun TitleDetailScreen(
                             .padding(start = hPad, end = hPad, top = 58.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(15.dp)
                     ) {
+                        // 1A. Poster + Meta
                         Row(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -379,7 +397,6 @@ fun TitleDetailScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                // Type + Certification + Release + Runtime
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -404,14 +421,14 @@ fun TitleDetailScreen(
                                             fontWeight = FontWeight.Black,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(5.dp))
-                                                .background(Color.White.copy(alpha = 0.12f))
-                                                .border(0.9.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                                .background(Color.White.copy(alpha = 0.10f))
+                                                .border(0.9.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(5.dp))
                                                 .padding(horizontal = 6.dp, vertical = 2.5.dp)
                                         )
                                     }
                                     Text(
                                         text = title.formattedReleaseBadge,
-                                        color = Color.White.copy(alpha = 0.86f),
+                                        color = Color.White.copy(alpha = 0.85f),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -433,11 +450,10 @@ fun TitleDetailScreen(
                                     fontWeight = FontWeight.Black
                                 )
 
-                                // Official Tagline
                                 title.tagline?.trim()?.takeIf { it.isNotEmpty() }?.let { tagline ->
                                     Text(
-                                        text = "\"$tagline\"",
-                                        color = CinemaTheme.HeroGold.copy(alpha = 0.92f),
+                                        text = "“$tagline”",
+                                        color = Color(0xFFFDF08A).copy(alpha = 0.90f),
                                         fontSize = 12.5.sp,
                                         fontStyle = FontStyle.Italic,
                                         fontWeight = FontWeight.Medium,
@@ -446,17 +462,17 @@ fun TitleDetailScreen(
                                     )
                                 }
 
-                                // Option 2 Clean Hero Credit: Director / Creator ONLY (no duplicate network!)
+                                // Option 2 Clean Hero Credit: Directed by / Created by ONLY
                                 title.directorOrCreator?.trim()?.takeIf { it.isNotEmpty() }?.let { credit ->
                                     val prefix = if (title.type == MediaType.TV_SERIES) "Created by" else "Directed by"
-                                    Text(
-                                        text = "$prefix $credit",
-                                        color = Color.White.copy(alpha = 0.82f),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Filled.MovieCreation, contentDescription = null, tint = CinemaTheme.HeroGold, modifier = Modifier.size(12.dp))
+                                        Text(prefix, color = Color.White.copy(alpha = 0.65f), fontSize = 11.5.sp)
+                                        Text(credit, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
 
                                 if (title.genres.isNotEmpty()) {
@@ -482,6 +498,7 @@ fun TitleDetailScreen(
                             }
                         }
 
+                        // 1B. Intro / Synopsis
                         if (title.intro.isNotBlank()) {
                             Text(
                                 text = title.intro,
@@ -491,104 +508,7 @@ fun TitleDetailScreen(
                             )
                         }
 
-                        // 3-Pillar Hero Scoreboard (Released titles only — Option A, no duplicate bottom cards!)
-                        if (!title.isUpcomingRelease) {
-                            val fcTier = title.foundersCutVerdict.tier
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xE611141E))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    // Pillar 1: Founder's Cut
-                                    HeroPillarTile(
-                                        label = "FOUNDER'S CUT",
-                                        scoreText = CineScoring.format(title.foundersCutScore),
-                                        subText = title.foundersCutVerdict.shortTag,
-                                        badgeFill = fcTier.scoreBadgeFill,
-                                        badgeText = fcTier.scoreBadgeText,
-                                        accentColor = CinemaTheme.HeroGold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-
-                                    // Pillar 2: Approved Critics
-                                    val crTier = title.criticVerdict?.tier
-                                    HeroPillarTile(
-                                        label = "★ CRITICS",
-                                        scoreText = title.criticScore?.let(CineScoring::format) ?: "—",
-                                        subText = if (title.criticCount > 0) "${title.criticCount} ${if (title.criticCount == 1) "critic" else "critics"}" else "Awaiting",
-                                        badgeFill = crTier?.scoreBadgeFill ?: CinemaTheme.HeroPurple.copy(alpha = 0.22f),
-                                        badgeText = crTier?.scoreBadgeText ?: Color.White,
-                                        accentColor = CinemaTheme.HeroPurple,
-                                        modifier = Modifier.weight(1f)
-                                    )
-
-                                    // Pillar 3: The Room
-                                    val rmTier = title.roomVerdict?.tier
-                                    HeroPillarTile(
-                                        label = "THE ROOM",
-                                        scoreText = title.roomScore?.let(CineScoring::format) ?: "—",
-                                        subText = if (title.roomReviewCount > 0) "${title.roomReviewCount} ${if (title.roomReviewCount == 1) "rating" else "ratings"}" else "Rate now",
-                                        badgeFill = rmTier?.scoreBadgeFill ?: CinemaTheme.HeroIndigo.copy(alpha = 0.22f),
-                                        badgeText = rmTier?.scoreBadgeText ?: Color.White,
-                                        accentColor = CinemaTheme.HeroIndigo,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                // Founder's Cut Verdict Tagline + Direct "Read Review ->" Link
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(fcTier.badgeBackgroundDark)
-                                        .border(0.9.dp, fcTier.badgeBorder, RoundedCornerShape(11.dp))
-                                        .clickable(enabled = !title.foundersCutReview.isNullOrBlank()) {
-                                            showEditorialReader = true
-                                        }
-                                        .padding(horizontal = 11.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = title.foundersCutVerdict.message,
-                                        color = fcTier.badgeForegroundDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (!title.foundersCutReview.isNullOrBlank()) {
-                                        Spacer(Modifier.width(8.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Text(
-                                                text = "Read Review",
-                                                color = CinemaTheme.HeroGold,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Black
-                                            )
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = null,
-                                                tint = CinemaTheme.HeroGold,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Action Row: Notify Me (if upcoming) + Watchlist + Watch Diary + Verdict Card + No-Spoiler Share
+                        // 1C. Quick Actions Row (BEFORE Where to Watch & Scoreboard — exact iOS order!)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -650,20 +570,19 @@ fun TitleDetailScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = if (inWatchlist) "In Watchlist" else "Watchlist",
+                                    text = if (inWatchlist) "In Watchlist" else "Add to Watchlist",
                                     color = Color.White,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
 
-                            // Watch Diary 1-Tap Venue Logger
                             if (!title.isUpcomingRelease) {
                                 Box {
                                     Row(
                                         modifier = Modifier
                                             .cinemaGlassPill(
-                                                borderTint = if (diaryEntry != null) Color(0xFF34D399) else null,
+                                                borderTint = if (diaryEntry != null) Color(0xFF34D399) else CinemaTheme.HeroIndigo,
                                                 forceDark = true
                                             )
                                             .clickable {
@@ -678,13 +597,13 @@ fun TitleDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (diaryEntry != null) Icons.Filled.CheckCircle else Icons.Filled.AutoStories,
+                                            imageVector = if (diaryEntry != null) Icons.Filled.CheckCircle else Icons.Filled.Visibility,
                                             contentDescription = null,
-                                            tint = if (diaryEntry != null) Color(0xFF34D399) else CinemaTheme.HeroGold,
+                                            tint = if (diaryEntry != null) Color(0xFF34D399) else CinemaTheme.HeroIndigo,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = if (diaryEntry != null) "Logged: ${diaryEntry.venue.shortLabel}" else "Log Watch",
+                                            text = if (diaryEntry != null) "Watched (${diaryEntry.venue.shortLabel})" else "Log Watched",
                                             color = Color.White,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold
@@ -700,7 +619,7 @@ fun TitleDetailScreen(
                                             DropdownMenuItem(
                                                 text = {
                                                     Text(
-                                                        text = venue.label,
+                                                        text = if (diaryEntry?.venue == venue) "${venue.label} ✓" else venue.label,
                                                         color = if (diaryEntry?.venue == venue) CinemaTheme.GoldText else CinemaTheme.TextPrimary,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
@@ -724,7 +643,6 @@ fun TitleDetailScreen(
                                     }
                                 }
 
-                                // Share HD Verdict Card Button
                                 Row(
                                     modifier = Modifier
                                         .cinemaGlassPill(borderTint = CinemaTheme.HeroGold, forceDark = true)
@@ -733,22 +651,11 @@ fun TitleDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Style,
-                                        contentDescription = null,
-                                        tint = CinemaTheme.HeroGold,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "Verdict Card",
-                                        color = Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Icon(Icons.Filled.Style, contentDescription = null, tint = CinemaTheme.HeroGold, modifier = Modifier.size(15.dp))
+                                    Text("Verdict Card", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
-                            // Native Android No-Spoiler Share Link
                             Row(
                                 modifier = Modifier
                                     .cinemaGlassPill(forceDark = true)
@@ -765,18 +672,18 @@ fun TitleDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                Text("Share", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (title.isUpcomingRelease) "Share Upcoming" else "Share Review", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
-                        // Where to Watch + Digital / OTT Release Date Pill
+                        // 1D. Where to Watch (BEFORE Hero Scoreboard — exact iOS order!)
                         if (title.watchProvidersList.isNotEmpty() || title.formattedDigitalDate != null) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.White.copy(alpha = 0.05f))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.04f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
@@ -792,23 +699,12 @@ fun TitleDetailScreen(
                                         Icon(Icons.Filled.Tv, contentDescription = null, tint = CinemaTheme.HeroGold, modifier = Modifier.size(14.dp))
                                         Text(
                                             text = if (title.isUpcomingRelease) "RELEASING ON" else "WHERE TO WATCH",
-                                            color = Color.White.copy(alpha = 0.82f),
-                                            fontSize = 10.5.sp,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
-                                    title.formattedDigitalDate?.let { digital ->
-                                        Text(
-                                            text = "Digital / OTT: $digital",
-                                            color = Color(0xFF38BDF8),
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF38BDF8).copy(alpha = 0.14f))
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
+                                    Text("Data via TMDB / JustWatch", color = Color.White.copy(alpha = 0.42f), fontSize = 9.5.sp)
                                 }
 
                                 if (title.watchProvidersList.isNotEmpty()) {
@@ -829,7 +725,7 @@ fun TitleDetailScreen(
                                                     .border(
                                                         0.9.dp,
                                                         if (provider.isTheater) CinemaTheme.HeroGold.copy(alpha = 0.45f)
-                                                        else Color.White.copy(alpha = 0.16f),
+                                                        else Color.White.copy(alpha = 0.15f),
                                                         pillShape
                                                     )
                                                     .padding(horizontal = 11.dp, vertical = 7.dp),
@@ -837,26 +733,14 @@ fun TitleDetailScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 when {
-                                                    provider.isTheater -> Icon(
-                                                        imageVector = Icons.Filled.ConfirmationNumber,
-                                                        contentDescription = null,
-                                                        tint = CinemaTheme.HeroGold,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
+                                                    provider.isTheater -> Icon(Icons.Filled.ConfirmationNumber, contentDescription = null, tint = CinemaTheme.HeroGold, modifier = Modifier.size(16.dp))
                                                     provider.logoUrl != null -> AsyncImage(
                                                         model = provider.logoUrl,
                                                         contentDescription = provider.name,
                                                         contentScale = ContentScale.Crop,
-                                                        modifier = Modifier
-                                                            .size(20.dp)
-                                                            .clip(RoundedCornerShape(5.dp))
+                                                        modifier = Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
                                                     )
-                                                    else -> Icon(
-                                                        imageVector = Icons.Filled.Tv,
-                                                        contentDescription = null,
-                                                        tint = Color.White.copy(alpha = 0.75f),
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
+                                                    else -> Icon(Icons.Filled.Tv, contentDescription = null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(15.dp))
                                                 }
                                                 Text(
                                                     text = provider.name,
@@ -865,15 +749,94 @@ fun TitleDetailScreen(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 if (provider.isRent) {
-                                                    Text(
-                                                        text = "Rent/Buy",
-                                                        color = Color.White.copy(alpha = 0.55f),
-                                                        fontSize = 9.5.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
+                                                    Text("Rent/Buy", color = Color.White.copy(alpha = 0.52f), fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                title.formattedDigitalDate?.let { digital ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF38BDF8).copy(alpha = 0.14f))
+                                            .border(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.34f), CircleShape)
+                                            .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(12.dp))
+                                        Text("Digital / OTT: $digital", color = Color(0xFFBAE6FD), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        // 1E. Flagship 3-Panel Hero Scoreboard (Exact iOS 1.5.0 & Web Match!)
+                        if (!title.isUpcomingRelease) {
+                            val hasWrittenReview = !title.foundersCutReview.isNullOrBlank()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0xEB11141E))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        scope.launch { listState.animateScrollToItem(reviewsHubIndex) }
+                                    }
+                            ) {
+                                if (isWide) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                                    ) {
+                                        HeroScorePanelFounders(title, Modifier.weight(1f))
+                                        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.10f)))
+                                        HeroScorePanelCritics(title, Modifier.weight(1f))
+                                        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.10f)))
+                                        HeroScorePanelRoom(title, Modifier.weight(1f))
+                                    }
+                                } else {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        HeroScorePanelFounders(title, Modifier.fillMaxWidth())
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                        HeroScorePanelCritics(title, Modifier.fillMaxWidth())
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                        HeroScorePanelRoom(title, Modifier.fillMaxWidth())
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color.White.copy(alpha = 0.03f))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Three perspectives · Founder's Cut, Critics & Room",
+                                        color = Color.White.copy(alpha = 0.56f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (hasWrittenReview) "Read Reviews" else "Jump to Reviews",
+                                            color = CinemaTheme.HeroGold,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Icon(Icons.Filled.ArrowDownward, contentDescription = null, tint = CinemaTheme.HeroGold, modifier = Modifier.size(13.dp))
                                     }
                                 }
                             }
@@ -883,7 +846,7 @@ fun TitleDetailScreen(
             }
 
             // 2. Coming Soon Countdown (when upcoming)
-            if (title.isUpcomingRelease) {
+            if (hasUpcomingBanner) {
                 item(key = "upcoming_banner") {
                     Column(
                         modifier = Modifier
@@ -904,11 +867,7 @@ fun TitleDetailScreen(
                             Icon(Icons.Filled.Schedule, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(13.dp))
                             Text("COMING SOON — VERDICT PENDING", color = CinemaTheme.GoldText, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(title.formattedFullReleaseDate, color = CinemaTheme.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
                             Text(
                                 text = title.countdownBadge,
@@ -922,7 +881,6 @@ fun TitleDetailScreen(
                                     .padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
-
                         Text(
                             text = if (liveNotifyCount > 0) {
                                 "$liveNotifyCount ${if (liveNotifyCount == 1) "member" else "members"} waiting • Tap Notify Me above to get alerted when The Founder's Cut drops."
@@ -937,20 +895,7 @@ fun TitleDetailScreen(
                 }
             }
 
-            // 3. Founder's Cut Written Review Preview Card -> Opens Editorial Reader Sheet
-            val reviewText = title.foundersCutReview
-            if (!title.isUpcomingRelease && !reviewText.isNullOrBlank()) {
-                item(key = "founders_note") {
-                    FoundersCutPreviewCard(
-                        title = title,
-                        reviewText = reviewText,
-                        onReadFull = { showEditorialReader = true },
-                        modifier = Modifier.padding(horizontal = hPad)
-                    )
-                }
-            }
-
-            // 4. Official Trailer
+            // 3. Official Trailer (EXACT iOS Position: Directly after Hero!)
             val trailerKey = title.cleanTrailerKey
             if (trailerKey != null) {
                 item(key = "trailer") {
@@ -965,78 +910,67 @@ fun TitleDetailScreen(
                 }
             }
 
-            // 5. Interactive Top Billed Cast (Tap any actor -> CastActorProfileSheet!)
-            if (title.castDetails.isNotEmpty()) {
-                item(key = "cast") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = hPad),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Top Billed Cast", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                                Text("Tap any actor for age, bio & filmography", color = CinemaTheme.TextMuted, fontSize = 11.5.sp)
+            // 4. Top Billed Cast + Facts (EXACT iOS Position: Side-by-side on Foldables/Tablets, Cast then Facts on Phones!)
+            item(key = "cast_and_facts") {
+                val castSection: @Composable (Modifier, Boolean) -> Unit = { mod, padInside ->
+                    if (title.castDetails.isNotEmpty()) {
+                        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = if (padInside) hPad else 0.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("Top Billed Cast", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("Tap any actor for age, bio & filmography", color = CinemaTheme.TextMuted, fontSize = 11.5.sp)
+                                }
+                                Text("${title.castDetails.size} cast", color = CinemaTheme.TextMuted, fontSize = 12.sp)
                             }
-                            Text("${title.castDetails.size} cast", color = CinemaTheme.TextMuted, fontSize = 12.sp)
-                        }
 
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = hPad),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(title.castDetails) { actor ->
-                                Column(
-                                    modifier = Modifier
-                                        .width(122.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(CinemaTheme.Surface)
-                                        .border(0.8.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(14.dp))
-                                        .clickable { selectedCastActor = actor }
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(152.dp)
-                                            .background(CinemaTheme.Elevated),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (actor.profileUrl != null) {
-                                            AsyncImage(
-                                                model = actor.profileUrl,
-                                                contentDescription = actor.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        } else {
-                                            Text(actor.initials, color = CinemaTheme.TextMuted, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                                        }
-                                    }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = if (padInside) hPad else 0.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(title.castDetails) { actor ->
                                     Column(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(64.dp)
-                                            .padding(9.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            .width(122.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(CinemaTheme.Surface)
+                                            .border(0.8.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(14.dp))
+                                            .clickable { selectedCastActor = actor }
                                     ) {
-                                        Text(
-                                            text = actor.name,
-                                            color = CinemaTheme.TextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (!actor.character.isNullOrBlank()) {
-                                            Text(
-                                                text = actor.character,
-                                                color = CinemaTheme.TextMuted,
-                                                fontSize = 10.5.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(152.dp)
+                                                .background(CinemaTheme.Elevated),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (actor.profileUrl != null) {
+                                                AsyncImage(
+                                                    model = actor.profileUrl,
+                                                    contentDescription = actor.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Text(actor.initials, color = CinemaTheme.TextMuted, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(64.dp)
+                                                .padding(9.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(actor.name, color = CinemaTheme.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            if (!actor.character.isNullOrBlank()) {
+                                                Text(actor.character, color = CinemaTheme.TextMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
                                         }
                                     }
                                 }
@@ -1044,39 +978,107 @@ fun TitleDetailScreen(
                         }
                     }
                 }
+
+                val factsSection: @Composable (Modifier) -> Unit = { mod ->
+                    Column(
+                        modifier = mod
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(CinemaTheme.Surface)
+                            .border(1.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(18.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Filled.Info, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = if (title.type == MediaType.TV_SERIES) "SERIES FACTS" else "MOVIE FACTS",
+                                color = CinemaTheme.GoldText,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+
+                        if (isWide) {
+                            FactCell("STATUS", title.status ?: "Released", Icons.Filled.Verified, Modifier.fillMaxWidth())
+                            title.certification?.takeIf { it.isNotBlank() }?.let {
+                                FactCell("CONTENT RATING", it, Icons.Filled.Shield, Modifier.fillMaxWidth())
+                            }
+                            title.directorOrCreator?.takeIf { it.isNotBlank() }?.let {
+                                FactCell(if (title.type == MediaType.TV_SERIES) "CREATED BY" else "DIRECTOR", it, Icons.Filled.MovieCreation, Modifier.fillMaxWidth())
+                            }
+                            title.networkOrStudio?.takeIf { it.isNotBlank() }?.let {
+                                FactCell(if (title.type == MediaType.TV_SERIES) "NETWORK" else "STUDIO", it, Icons.Filled.Business, Modifier.fillMaxWidth())
+                            }
+                            FactCell("ORIGINAL LANGUAGE", title.language, Icons.Filled.Public, Modifier.fillMaxWidth())
+                            if (title.type == MediaType.MOVIE) {
+                                FactCell("BUDGET", formatUsd(title.budget), Icons.Filled.AttachMoney, Modifier.fillMaxWidth())
+                                FactCell("REVENUE", formatUsd(title.revenue), Icons.AutoMirrored.Filled.TrendingUp, Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                FactCell("STATUS", title.status ?: "Released", Icons.Filled.Verified, Modifier.weight(1f))
+                                FactCell("ORIGINAL LANGUAGE", title.language, Icons.Filled.Public, Modifier.weight(1f))
+                            }
+                            if (!title.certification.isNullOrBlank() || !title.networkOrStudio.isNullOrBlank()) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    FactCell("CONTENT RATING", title.certification?.ifBlank { "NR" } ?: "NR", Icons.Filled.Shield, Modifier.weight(1f))
+                                    FactCell(
+                                        if (title.type == MediaType.TV_SERIES) "NETWORK" else "STUDIO",
+                                        title.networkOrStudio?.ifBlank { "—" } ?: "—",
+                                        Icons.Filled.Business,
+                                        Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            title.directorOrCreator?.takeIf { it.isNotBlank() }?.let { creator ->
+                                FactCell(if (title.type == MediaType.TV_SERIES) "CREATED BY" else "DIRECTED BY", creator, Icons.Filled.MovieCreation, Modifier.fillMaxWidth())
+                            }
+                            if (title.type == MediaType.MOVIE) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    FactCell("BUDGET", formatUsd(title.budget), Icons.Filled.AttachMoney, Modifier.weight(1f))
+                                    FactCell("REVENUE", formatUsd(title.revenue), Icons.AutoMirrored.Filled.TrendingUp, Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isWide && title.castDetails.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        castSection(Modifier.weight(1f), false)
+                        factsSection(Modifier.width(276.dp))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        castSection(Modifier.fillMaxWidth(), true)
+                        factsSection(Modifier.fillMaxWidth().padding(horizontal = hPad))
+                    }
+                }
             }
 
-            // 6. TV Series Seasons & Episode Guide (Minimal Cards -> SeasonReviewReaderSheet!)
-            if (title.type == MediaType.TV_SERIES && title.seasonsList.isNotEmpty()) {
+            // 5. TV Series Seasons & Episode Guide (EXACT iOS Position: After Cast & Facts, Before Reviews Hub!)
+            if (hasSeasons) {
                 item(key = "seasons") {
                     val sortedSeasons = remember(title.seasonsList) { title.seasonsList.sortedBy { it.seasonNumber } }
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = hPad),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Seasons & Episode Guide",
-                                    color = CinemaTheme.TextPrimary,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Gold))
+                                Text("Seasons & Episode Guide", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                                 Text(
                                     text = "${sortedSeasons.size} ${if (sortedSeasons.size == 1) "Season" else "Seasons"}",
                                     color = CinemaTheme.TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(CinemaTheme.SubtleFill)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.clip(CircleShape).background(CinemaTheme.SubtleFill).padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -1108,7 +1110,6 @@ fun TitleDetailScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
 
-                                        // Top-right badge: Score OR Coming Soon
                                         if (season.isUpcomingSeason) {
                                             Text(
                                                 text = "Coming Soon",
@@ -1153,18 +1154,8 @@ fun TitleDetailScreen(
                                         }
                                     }
 
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = season.displayName,
-                                            color = CinemaTheme.TextPrimary,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(season.displayName, color = CinemaTheme.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         val meta = buildList {
                                             if (season.episodeCount > 0) add("${season.episodeCount} eps")
                                             season.formattedAirDate?.let { add(it) }
@@ -1183,11 +1174,7 @@ fun TitleDetailScreen(
                                                 .fillMaxWidth()
                                                 .clip(CircleShape)
                                                 .background(if (hasWritten) CinemaTheme.Gold.copy(alpha = 0.16f) else CinemaTheme.SubtleFill)
-                                                .border(
-                                                    0.8.dp,
-                                                    if (hasWritten) CinemaTheme.GoldText.copy(alpha = 0.45f) else CinemaTheme.SubtleBorder,
-                                                    CircleShape
-                                                )
+                                                .border(0.8.dp, if (hasWritten) CinemaTheme.GoldText.copy(alpha = 0.45f) else CinemaTheme.SubtleBorder, CircleShape)
                                                 .padding(vertical = 5.dp),
                                             horizontalArrangement = Arrangement.Center,
                                             verticalAlignment = Alignment.CenterVertically
@@ -1207,258 +1194,281 @@ fun TitleDetailScreen(
                 }
             }
 
-            // 7. Enriched Movie / Series Facts Card
-            item(key = "facts") {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = hPad)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(CinemaTheme.Surface)
-                        .border(1.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(18.dp))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = if (title.type == MediaType.TV_SERIES) "SERIES FACTS" else "MOVIE FACTS",
-                            color = CinemaTheme.GoldText,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+            // 6. UNIFIED REVIEWS HUB — Exact iOS 1.5.0 Order:
+            //    Divider -> The Founder's Cut Review -> Approved Critics (ALWAYS shown!) -> The Room Reviews
+            item(key = "reviews_hub") {
+                Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = hPad),
+                        color = CinemaTheme.SubtleBorder
+                    )
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        FactCell("STATUS", title.status ?: "Released", Icons.Filled.Verified, Modifier.weight(1f))
-                        FactCell("ORIGINAL LANGUAGE", title.language, Icons.Filled.Public, Modifier.weight(1f))
-                    }
-
-                    val hasCertOrNet = !title.certification.isNullOrBlank() || !title.networkOrStudio.isNullOrBlank()
-                    if (hasCertOrNet) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            FactCell("CONTENT RATING", title.certification?.ifBlank { "NR" } ?: "NR", Icons.Filled.Shield, Modifier.weight(1f))
-                            FactCell(
-                                if (title.type == MediaType.TV_SERIES) "ORIGINAL NETWORK" else "STUDIO",
-                                title.networkOrStudio?.ifBlank { "—" } ?: "—",
-                                Icons.Filled.Business,
-                                Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    title.directorOrCreator?.takeIf { it.isNotBlank() }?.let { creator ->
-                        FactCell(
-                            if (title.type == MediaType.TV_SERIES) "CREATED BY" else "DIRECTED BY",
-                            creator,
-                            Icons.Filled.MovieCreation,
-                            Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    if (title.type == MediaType.MOVIE) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            FactCell("BUDGET", formatUsd(title.budget), Icons.Filled.AttachMoney, Modifier.weight(1f))
-                            FactCell("REVENUE", formatUsd(title.revenue), Icons.AutoMirrored.Filled.TrendingUp, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            // 8. Dedicated Approved Critics Section (when released & has critic reviews)
-            if (!title.isUpcomingRelease && criticReviews.isNotEmpty()) {
-                item(key = "approved_critics") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = hPad),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    if (!title.isUpcomingRelease) {
+                        // Row 1: The Founder's Cut Review
+                        val reviewText = title.foundersCutReview?.trim()
+                        if (!reviewText.isNullOrEmpty()) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = hPad),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Filled.Star, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(20.dp))
-                                Text("Approved Critics", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                                Text(
-                                    text = "${criticReviews.size}",
-                                    color = CinemaTheme.PurpleAccent,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(CinemaTheme.PurpleAccent.copy(alpha = 0.16f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Gold))
+                                    Text("The Founder's Cut Review", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                }
+                                FoundersCutPreviewCard(
+                                    title = title,
+                                    reviewText = reviewText,
+                                    onReadFull = { showEditorialReader = true }
                                 )
                             }
-                            if (isCriticUser) {
-                                TextButton(onClick = { showRateSheet = true }) {
+                        }
+
+                        // Row 2A: Approved Critics (ALWAYS visible on released titles — exact iOS match!)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.PurpleAccent))
+                                    Text("Approved Critics", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
                                     Text(
-                                        text = if (myReview != null) "Edit Critic Review" else "+ Post Critic Review",
+                                        text = "${criticReviews.size}",
                                         color = CinemaTheme.PurpleAccent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Black
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CinemaTheme.PurpleAccent.copy(alpha = 0.14f))
+                                            .padding(horizontal = 8.dp, vertical = 2.5.dp)
                                     )
                                 }
-                            }
-                        }
 
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = hPad),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(criticReviews, key = { it.id }) { rev ->
-                                ReviewCardItem(
-                                    rev = rev,
-                                    title = title,
-                                    appState = appState,
-                                    reportedReviewIds = reportedReviewIds,
-                                    fixedWidth = 296.dp,
-                                    onExpand = { expandedRoomReview = rev },
-                                    onViewProfile = { onOpenMember(rev.userId) },
-                                    onShareOwnCard = { openPersonalReviewCard(rev) },
-                                    onReport = {
-                                        reportedReviewIds = reportedReviewIds + rev.id
-                                        showReportDialog = true
-                                    },
-                                    onBlock = { scope.launch { appState.blockUser(rev.userId) } }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 9. The Room Community Reviews Section
-            item(key = "the_room") {
-                if (title.isUpcomingRelease) {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = hPad)
-                            .fillMaxWidth()
-                            .cinemaCard(cornerRadius = 20.dp)
-                            .padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Filled.Groups, contentDescription = null, tint = CinemaTheme.Indigo, modifier = Modifier.size(28.dp))
-                        Text("The Room Opens on Release Day", color = CinemaTheme.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "To keep scores honest, member reviews unlock once ${title.title} releases. Tap Notify Me above to be first in The Room!",
-                            color = CinemaTheme.TextSecondary,
-                            fontSize = 12.5.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = hPad),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Filled.Groups, contentDescription = null, tint = CinemaTheme.Indigo, modifier = Modifier.size(20.dp))
-                                Text("The Room Reviews", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                                Text(
-                                    text = "${audienceReviews.size}",
-                                    color = CinemaTheme.TextSecondary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(CinemaTheme.SubtleFill)
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (audienceReviews.size > 3) {
-                                    TextButton(onClick = { showAllRoomSheet = true }) {
-                                        Text("View all", color = CinemaTheme.GoldText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                if (isCriticUser) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CinemaTheme.PurpleAccent)
+                                            .clickable {
+                                                reviewError = null; reviewMessage = null
+                                                showRateSheet = true
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                        Text(
+                                            text = if (myReview != null) "Edit Critic Review" else "Post Critic Review",
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
                                     }
                                 }
-                                Button(
-                                    onClick = {
-                                        if (appState.user == null) {
-                                            appState.presentAuth(AuthSheetMode.REGISTER)
-                                        } else {
-                                            showRateSheet = true
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isCriticUser) CinemaTheme.PurpleAccent else CinemaTheme.Gold,
-                                        contentColor = if (isCriticUser) Color.White else Color.Black
-                                    ),
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)
+                            }
+
+                            if (criticReviews.isEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = hPad)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(CinemaTheme.PurpleAccent.copy(alpha = 0.08f))
+                                        .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = when {
-                                            isCriticUser && myReview != null -> "Edit Critic"
-                                            isCriticUser -> "+ Rate (Critic)"
-                                            myReview != null -> "Edit Rating"
-                                            else -> "+ Rate"
-                                        },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Black
+                                        text = "No Approved Critic reviews for ${title.title} yet",
+                                        color = CinemaTheme.TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                    Text(
+                                        text = "Critic ratings stay separate from audience scores so they're never skewed. Publish film/TV reviews? Apply as a Critic in your Account tab.",
+                                        color = CinemaTheme.TextSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                            } else {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = hPad),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(criticReviews, key = { it.id }) { rev ->
+                                        ReviewCardItem(
+                                            rev = rev,
+                                            title = title,
+                                            appState = appState,
+                                            reportedReviewIds = reportedReviewIds,
+                                            fixedWidth = 296.dp,
+                                            onExpand = { expandedRoomReview = rev },
+                                            onViewProfile = { onOpenMember(rev.userId) },
+                                            onShareOwnCard = { openPersonalReviewCard(rev) },
+                                            onReport = {
+                                                reportedReviewIds = reportedReviewIds + rev.id
+                                                showReportDialog = true
+                                            },
+                                            onBlock = { scope.launch { appState.blockUser(rev.userId) } }
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        if (isLoadingDetails && audienceReviews.isEmpty()) {
-                            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = CinemaTheme.Gold)
-                            }
-                        } else if (audienceReviews.isEmpty()) {
+                    // Row 2B: The Room Reviews
+                    if (title.isUpcomingRelease) {
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = hPad)
+                                .fillMaxWidth()
+                                .cinemaCard(cornerRadius = 20.dp)
+                                .padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.Groups, contentDescription = null, tint = CinemaTheme.Indigo, modifier = Modifier.size(28.dp))
+                            Text("The Room Opens on Release Day", color = CinemaTheme.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "The Room is quiet so far — be the first member to rate ${title.title}.",
-                                color = CinemaTheme.TextMuted,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = hPad)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(CinemaTheme.Surface)
-                                    .border(0.9.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(16.dp))
-                                    .padding(24.dp)
+                                text = "To keep scores honest, member reviews unlock once ${title.title} releases. Tap Notify Me above to be first in The Room!",
+                                color = CinemaTheme.TextSecondary,
+                                fontSize = 12.5.sp,
+                                textAlign = TextAlign.Center
                             )
-                        } else {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = hPad),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                items(audienceReviews.take(20), key = { it.id }) { rev ->
-                                    ReviewCardItem(
-                                        rev = rev,
-                                        title = title,
-                                        appState = appState,
-                                        reportedReviewIds = reportedReviewIds,
-                                        fixedWidth = 296.dp,
-                                        onExpand = { expandedRoomReview = rev },
-                                        onViewProfile = { onOpenMember(rev.userId) },
-                                        onShareOwnCard = { openPersonalReviewCard(rev) },
-                                        onReport = {
-                                            reportedReviewIds = reportedReviewIds + rev.id
-                                            showReportDialog = true
-                                        },
-                                        onBlock = { scope.launch { appState.blockUser(rev.userId) } }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Indigo))
+                                    Text("The Room Reviews", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                    Text(
+                                        text = "${audienceReviews.size}",
+                                        color = CinemaTheme.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clip(CircleShape).background(CinemaTheme.SubtleFill).padding(horizontal = 8.dp, vertical = 2.5.dp)
                                     )
+                                }
+
+                                if (audienceReviews.isNotEmpty()) {
+                                    Text(
+                                        text = "View All",
+                                        color = CinemaTheme.TextPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CinemaTheme.SubtleFill)
+                                            .clickable { showAllRoomSheet = true }
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
+                            // Primary Rate / Edit CTA (hidden for Approved Critics who use Critics section above — exact iOS match!)
+                            if (!isCriticUser) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = hPad),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CinemaTheme.Gold)
+                                            .clickable {
+                                                if (appState.user == null) {
+                                                    appState.presentAuth(AuthSheetMode.REGISTER)
+                                                } else {
+                                                    reviewError = null; reviewMessage = null
+                                                    showRateSheet = true
+                                                }
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (myReview != null) Icons.Filled.Edit else Icons.Filled.Add,
+                                            contentDescription = null,
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (myReview != null) "Edit My Room Rating" else "Rate in The Room",
+                                            color = Color.Black,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+
+                                    myReview?.let { mine ->
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(CinemaTheme.Gold.copy(alpha = 0.16f))
+                                                .border(0.9.dp, CinemaTheme.GoldText.copy(alpha = 0.38f), CircleShape)
+                                                .clickable { openPersonalReviewCard(mine) }
+                                                .padding(horizontal = 13.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Style, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(14.dp))
+                                            Text("Share My Card", color = CinemaTheme.GoldText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isLoadingDetails && audienceReviews.isEmpty()) {
+                                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = CinemaTheme.Gold)
+                                }
+                            } else if (audienceReviews.isEmpty()) {
+                                Text(
+                                    text = "The Room is quiet so far — be the first member to rate ${title.title}.",
+                                    color = CinemaTheme.TextMuted,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = hPad)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(CinemaTheme.Surface)
+                                        .border(0.9.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(16.dp))
+                                        .padding(22.dp)
+                                )
+                            } else {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = hPad),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(audienceReviews.take(20), key = { it.id }) { rev ->
+                                        ReviewCardItem(
+                                            rev = rev,
+                                            title = title,
+                                            appState = appState,
+                                            reportedReviewIds = reportedReviewIds,
+                                            fixedWidth = 296.dp,
+                                            onExpand = { expandedRoomReview = rev },
+                                            onViewProfile = { onOpenMember(rev.userId) },
+                                            onShareOwnCard = { openPersonalReviewCard(rev) },
+                                            onReport = {
+                                                reportedReviewIds = reportedReviewIds + rev.id
+                                                showReportDialog = true
+                                            },
+                                            onBlock = { scope.launch { appState.blockUser(rev.userId) } }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1466,7 +1476,7 @@ fun TitleDetailScreen(
                 }
             }
 
-            // 10. More Like This Carousel
+            // 7. More Like This Carousel
             if (similarTitles.isNotEmpty()) {
                 item(key = "similar") {
                     PosterCarousel(
@@ -1593,12 +1603,7 @@ fun TitleDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CriticBadge(pill = true)
-                        Text(
-                            text = "Counts toward Approved Critics",
-                            color = CinemaTheme.TextSecondary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text("Counts toward Approved Critics", color = CinemaTheme.TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -1621,9 +1626,7 @@ fun TitleDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                reviewError?.let {
-                    Text(it, color = CinemaTheme.DangerRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
+                reviewError?.let { Text(it, color = CinemaTheme.DangerRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 reviewMessage?.let { msg ->
                     Column(
                         modifier = Modifier
@@ -1643,18 +1646,12 @@ fun TitleDetailScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = CinemaTheme.Gold, contentColor = Color.Black),
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Text("Share My Verdict Card", fontSize = 12.sp, fontWeight = FontWeight.Black)
-                            }
+                            ) { Text("Share My Verdict Card", fontSize = 12.sp, fontWeight = FontWeight.Black) }
                         }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = { showConfirmReviewDialog = true },
                         enabled = !isSavingReview,
@@ -1716,27 +1713,17 @@ fun TitleDetailScreen(
                     .navigationBarsPadding()
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "The Room (${audienceReviews.size})",
-                        color = CinemaTheme.TextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Black
-                    )
+                    Text("The Room (${audienceReviews.size})", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
                     TextButton(onClick = { showAllRoomSheet = false }) {
                         Text("Done", color = CinemaTheme.TextPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
                 HorizontalDivider(color = CinemaTheme.SubtleBorder)
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(audienceReviews, key = { it.id }) { rev ->
                         ReviewCardItem(
                             rev = rev,
@@ -1744,22 +1731,10 @@ fun TitleDetailScreen(
                             appState = appState,
                             reportedReviewIds = reportedReviewIds,
                             fixedWidth = null,
-                            onExpand = {
-                                showAllRoomSheet = false
-                                expandedRoomReview = rev
-                            },
-                            onViewProfile = {
-                                showAllRoomSheet = false
-                                onOpenMember(rev.userId)
-                            },
-                            onShareOwnCard = {
-                                showAllRoomSheet = false
-                                openPersonalReviewCard(rev)
-                            },
-                            onReport = {
-                                reportedReviewIds = reportedReviewIds + rev.id
-                                showReportDialog = true
-                            },
+                            onExpand = { showAllRoomSheet = false; expandedRoomReview = rev },
+                            onViewProfile = { showAllRoomSheet = false; onOpenMember(rev.userId) },
+                            onShareOwnCard = { showAllRoomSheet = false; openPersonalReviewCard(rev) },
+                            onReport = { reportedReviewIds = reportedReviewIds + rev.id; showReportDialog = true },
                             onBlock = { scope.launch { appState.blockUser(rev.userId) } }
                         )
                     }
@@ -1769,54 +1744,161 @@ fun TitleDetailScreen(
     }
 }
 
+// MARK: - 3-Panel Flagship Hero Scoreboard Panels (Exact iOS 1.5.0 Match)
 @Composable
-private fun HeroPillarTile(
-    label: String,
+private fun HeroScorePanelFounders(title: PublicTitleDTO, modifier: Modifier = Modifier) {
+    val tier = title.foundersCutVerdict.tier
+    HeroScorePanelBody(
+        scoreText = CineScoring.format(title.foundersCutScore),
+        showOutOfFive = true,
+        badgeFill = tier.scoreBadgeFill,
+        badgeText = tier.scoreBadgeText,
+        icon = Icons.Filled.WorkspacePremium,
+        label = "THE FOUNDER'S CUT",
+        labelColor = CinemaTheme.HeroGold,
+        subtitle = title.foundersCutVerdict.shortTag,
+        subtitleColor = tier.badgeForegroundDark,
+        progressFraction = (title.foundersCutScore / 5.0).toFloat(),
+        progressColor = tier.barFill,
+        message = title.foundersCutVerdict.message,
+        messageColor = tier.badgeForegroundDark,
+        messageBg = tier.badgeBackgroundDark,
+        messageBorder = tier.badgeBorder,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun HeroScorePanelCritics(title: PublicTitleDTO, modifier: Modifier = Modifier) {
+    val purple = CinemaTheme.HeroPurple
+    val tier = title.criticVerdict?.tier
+    HeroScorePanelBody(
+        scoreText = title.criticScore?.let(CineScoring::format) ?: "—",
+        showOutOfFive = title.criticScore != null,
+        badgeFill = tier?.scoreBadgeFill ?: purple.copy(alpha = 0.16f),
+        badgeText = tier?.scoreBadgeText ?: purple,
+        icon = Icons.Filled.Star,
+        label = "CRITICS",
+        labelColor = purple,
+        subtitle = if (title.criticCount > 0) "${title.criticCount} ${if (title.criticCount == 1) "critic" else "critics"}" else "No critic reviews",
+        subtitleColor = Color.White.copy(alpha = 0.88f),
+        progressFraction = ((title.criticScore ?: 0.0) / 5.0).toFloat(),
+        progressColor = tier?.barFill ?: purple.copy(alpha = 0.3f),
+        message = title.criticVerdict?.message ?: "Approved critics only — apply in Account Settings",
+        messageColor = tier?.badgeForegroundDark ?: Color.White.copy(alpha = 0.68f),
+        messageBg = tier?.badgeBackgroundDark ?: purple.copy(alpha = 0.12f),
+        messageBorder = tier?.badgeBorder ?: purple.copy(alpha = 0.28f),
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun HeroScorePanelRoom(title: PublicTitleDTO, modifier: Modifier = Modifier) {
+    val indigo = Color(0xFFA5B4FC)
+    val tier = title.roomVerdict?.tier
+    HeroScorePanelBody(
+        scoreText = title.roomScore?.let(CineScoring::format) ?: "—",
+        showOutOfFive = title.roomScore != null,
+        badgeFill = tier?.scoreBadgeFill ?: Color.White.copy(alpha = 0.08f),
+        badgeText = tier?.scoreBadgeText ?: Color.White.copy(alpha = 0.72f),
+        icon = Icons.Filled.Groups,
+        label = "THE ROOM",
+        labelColor = indigo,
+        subtitle = if (title.roomReviewCount > 0) "${title.roomReviewCount} ${if (title.roomReviewCount == 1) "review" else "reviews"}" else "No reviews yet",
+        subtitleColor = Color.White.copy(alpha = 0.88f),
+        progressFraction = ((title.roomScore ?: 0.0) / 5.0).toFloat(),
+        progressColor = tier?.barFill ?: indigo.copy(alpha = 0.3f),
+        message = title.roomVerdict?.message ?: "No audience ratings yet — be the first in The Room",
+        messageColor = tier?.badgeForegroundDark ?: Color.White.copy(alpha = 0.64f),
+        messageBg = tier?.badgeBackgroundDark ?: Color.White.copy(alpha = 0.06f),
+        messageBorder = tier?.badgeBorder ?: Color.White.copy(alpha = 0.12f),
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun HeroScorePanelBody(
     scoreText: String,
-    subText: String,
+    showOutOfFive: Boolean,
     badgeFill: Color,
     badgeText: Color,
-    accentColor: Color,
+    icon: ImageVector,
+    label: String,
+    labelColor: Color,
+    subtitle: String,
+    subtitleColor: Color,
+    progressFraction: Float,
+    progressColor: Color,
+    message: String,
+    messageColor: Color,
+    messageBg: Color,
+    messageBorder: Color,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .padding(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        modifier = modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = label,
-            color = accentColor,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 60.dp, minHeight = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(badgeFill)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(scoreText, color = badgeText, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                if (showOutOfFive) {
+                    Text("/5", color = badgeText.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp, start = 1.dp))
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(icon, contentDescription = null, tint = labelColor, modifier = Modifier.size(12.dp))
+                    Text(label, color = labelColor, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                }
+                Text(subtitle, color = subtitleColor, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(9.dp))
-                .background(badgeFill)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
         ) {
-            Text(
-                text = scoreText,
-                color = badgeText,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black
-            )
+            if (progressFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(progressColor)
+                )
+            }
         }
+
         Text(
-            text = subText,
-            color = Color.White.copy(alpha = 0.72f),
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            text = message,
+            color = messageColor,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(messageBg)
+                .border(0.9.dp, messageBorder, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         )
     }
 }
@@ -1868,14 +1950,9 @@ private fun ReviewCardItem(
                 .background(v.tier.barFill)
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onViewProfile() },
+                modifier = Modifier.weight(1f).clickable { onViewProfile() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
@@ -1895,32 +1972,13 @@ private fun ReviewCardItem(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = rev.userName,
-                            color = CinemaTheme.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (rev.isApprovedCritic) {
-                            CriticBadge(iconSize = 12.dp)
-                        } else if (rev.isVerifiedMember) {
-                            VerifiedBadge(iconSize = 12.dp)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(rev.userName, color = CinemaTheme.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (rev.isApprovedCritic) CriticBadge(iconSize = 12.dp)
+                        else if (rev.isVerifiedMember) VerifiedBadge(iconSize = 12.dp)
                     }
                     if (rev.isApprovedCritic && !rev.userCriticPublication.isNullOrBlank()) {
-                        Text(
-                            text = "${rev.userCriticPublication} • ${rev.relativeTime}".trimEnd(' ', '•'),
-                            color = CinemaTheme.PurpleAccent,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text("${rev.userCriticPublication} • ${rev.relativeTime}".trimEnd(' ', '•'), color = CinemaTheme.PurpleAccent, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else if (rev.relativeTime.isNotEmpty()) {
                         Text(rev.relativeTime, color = CinemaTheme.TextMuted, fontSize = 10.5.sp)
                     }
@@ -1944,48 +2002,24 @@ private fun ReviewCardItem(
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Options", tint = CinemaTheme.TextMuted, modifier = Modifier.size(16.dp))
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = CinemaTheme.Elevated
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("View Profile", color = CinemaTheme.TextPrimary) },
-                            onClick = { menuExpanded = false; onViewProfile() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (reportedReviewIds.contains(rev.id)) "Reported" else "Report Review", color = CinemaTheme.DangerRed) },
-                            onClick = { menuExpanded = false; onReport() }
-                        )
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = CinemaTheme.Elevated) {
+                        DropdownMenuItem(text = { Text("View Profile", color = CinemaTheme.TextPrimary) }, onClick = { menuExpanded = false; onViewProfile() })
+                        DropdownMenuItem(text = { Text(if (reportedReviewIds.contains(rev.id)) "Reported" else "Report Review", color = CinemaTheme.DangerRed) }, onClick = { menuExpanded = false; onReport() })
                         if (appState.user != null) {
-                            DropdownMenuItem(
-                                text = { Text("Block ${rev.userName}", color = CinemaTheme.DangerRed) },
-                                onClick = { menuExpanded = false; onBlock() }
-                            )
+                            DropdownMenuItem(text = { Text("Block ${rev.userName}", color = CinemaTheme.DangerRed) }, onClick = { menuExpanded = false; onBlock() })
                         }
                     }
                 }
             }
         }
 
-        // Single clean verdict pill
         Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(CinemaTheme.SubtleFill)
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.clip(CircleShape).background(CinemaTheme.SubtleFill).padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(v.tier.barFill))
-            Text(
-                text = v.message,
-                color = v.tier.accentColor,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(v.message, color = v.tier.accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         if (trimmed.isNotEmpty()) {
@@ -1993,21 +2027,9 @@ private fun ReviewCardItem(
                 modifier = Modifier.clickable(enabled = isCarousel && isLong) { onExpand() },
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(
-                    text = trimmed,
-                    color = CinemaTheme.TextSecondary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                    maxLines = if (isCarousel) 4 else Int.MAX_VALUE,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(trimmed, color = CinemaTheme.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, maxLines = if (isCarousel) 4 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 if (isCarousel && isLong) {
-                    Text(
-                        text = "Read Full Review →",
-                        color = CinemaTheme.GoldText,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Black
-                    )
+                    Text("Read Full Review →", color = CinemaTheme.GoldText, fontSize = 11.5.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -2017,10 +2039,7 @@ private fun ReviewCardItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (rev.isApprovedCritic) "Approved Critic" else "The Room",
                     color = if (rev.isApprovedCritic) CinemaTheme.PurpleAccent else CinemaTheme.TextMuted,
@@ -2028,22 +2047,10 @@ private fun ReviewCardItem(
                     fontWeight = FontWeight.SemiBold
                 )
                 if (isOwn) {
-                    Text(
-                        text = "Share My Card",
-                        color = CinemaTheme.GoldText,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { onShareOwnCard() }
-                    )
+                    Text("Share My Card", color = CinemaTheme.GoldText, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onShareOwnCard() })
                 }
             }
-            Text(
-                text = "View profile ↗",
-                color = CinemaTheme.TextSecondary,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onViewProfile() }
-            )
+            Text("View profile ↗", color = CinemaTheme.TextSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onViewProfile() })
         }
     }
 }
@@ -2051,10 +2058,7 @@ private fun ReviewCardItem(
 @Composable
 private fun FactCell(label: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(icon, contentDescription = null, tint = CinemaTheme.TextMuted, modifier = Modifier.size(12.dp))
             Text(label, color = CinemaTheme.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }

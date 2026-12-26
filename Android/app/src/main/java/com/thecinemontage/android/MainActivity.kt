@@ -102,8 +102,9 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
     MOVIES("Movies", Icons.Filled.Movie),
     SERIES("TV Series", Icons.Filled.Tv),
-    EXPLORE("Explore", Icons.Filled.Search),
+    WHY("Why", Icons.Filled.WorkspacePremium),
     ACCOUNT("Account", Icons.Filled.AccountCircle),
+    EXPLORE("Explore", Icons.Filled.Search),
 }
 
 private sealed interface OverlayRoute {
@@ -202,7 +203,7 @@ private fun RootCineMontageApp(
             "title" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }?.let(::openBySlug)
             "members" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { pushRoute(OverlayRoute.MemberProfile(it)) }
             "wrapped" -> pushRoute(OverlayRoute.Wrapped)
-            "why" -> pushRoute(OverlayRoute.WhyCineMontage)
+            "why", "why-cinemontage" -> { backStack.clear(); selectedTab = AppTab.WHY }
             "movies" -> { backStack.clear(); selectedTab = AppTab.MOVIES }
             "series" -> { backStack.clear(); selectedTab = AppTab.SERIES }
             "explore" -> { backStack.clear(); selectedTab = AppTab.EXPLORE }
@@ -236,7 +237,7 @@ private fun RootCineMontageApp(
                             label = {
                                 Text(
                                     text = tab.label,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -275,7 +276,7 @@ private fun RootCineMontageApp(
                             label = {
                                 Text(
                                     text = tab.label,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -362,19 +363,25 @@ private fun RootCineMontageApp(
                                 onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
                                 onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
-                            AppTab.EXPLORE -> ExploreScreen(
+                            AppTab.WHY -> WhyCineMontageScreen(
                                 appState = appState,
-                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
-                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
+                                onBack = null,
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
+                                onOpenFounders = { pushRoute(OverlayRoute.Founders) }
                             )
                             AppTab.ACCOUNT -> AccountScreen(
                                 appState = appState,
                                 onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
                                 onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) },
                                 onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
-                                onOpenWhyCineMontage = { pushRoute(OverlayRoute.WhyCineMontage) },
+                                onOpenWhyCineMontage = { selectedTab = AppTab.WHY },
                                 onOpenFounders = { pushRoute(OverlayRoute.Founders) },
                                 onOpenPrivacy = { pushRoute(OverlayRoute.Privacy) }
+                            )
+                            AppTab.EXPLORE -> ExploreScreen(
+                                appState = appState,
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
                         }
                     }

@@ -287,7 +287,7 @@ fun PosterCard(
                     )
                 }
             } else {
-                // 3-Pillar Scores Row: Founder's Cut · ★ Critics · 👥 The Room
+                // 3-Pillar Scores Row: Founder's Cut · ★ Critics · 👥 The Room (1/3 · 1/3 · 1/3 matching iOS)
                 val fcTier = title.foundersCutVerdict.tier
                 val criticScore = title.criticScore
                 val criticVerdict = title.criticVerdict
@@ -297,12 +297,13 @@ fun PosterCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // 1. Founder's Cut
                     val fcShape = RoundedCornerShape(6.dp)
                     Row(
                         modifier = Modifier
+                            .weight(1f)
                             .clip(fcShape)
                             .background(fcTier.scoreBadgeFill, fcShape)
                             .then(
@@ -312,122 +313,91 @@ fun PosterCard(
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                            .padding(horizontal = 4.dp, vertical = 3.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.5.dp, Alignment.CenterHorizontally)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.WorkspacePremium,
                             contentDescription = "The Founder's Cut",
                             tint = fcTier.scoreBadgeText,
-                            modifier = Modifier.size(10.5.dp)
+                            modifier = Modifier.size(10.dp)
                         )
                         Text(
                             text = CineScoring.format(title.foundersCutScore),
                             color = fcTier.scoreBadgeText,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Black
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
                         )
                     }
 
                     // 2. Approved Critics (★)
                     val crShape = RoundedCornerShape(6.dp)
-                    if (criticScore != null && criticVerdict != null) {
-                        Row(
-                            modifier = Modifier
-                                .clip(crShape)
-                                .background(CinemaTheme.PurpleAccent.copy(alpha = 0.16f), crShape)
-                                .border(0.8.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.45f), crShape)
-                                .padding(horizontal = 5.5.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = "Approved Critics",
-                                tint = CinemaTheme.PurpleAccent,
-                                modifier = Modifier.size(10.dp)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(crShape)
+                            .background(
+                                criticVerdict?.tier?.badgeBackground ?: CinemaTheme.PurpleAccent.copy(alpha = 0.12f),
+                                crShape
                             )
-                            Text(
-                                text = CineScoring.format(criticScore),
-                                color = CinemaTheme.PurpleAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
+                            .border(
+                                0.8.dp,
+                                criticVerdict?.tier?.badgeBorder ?: CinemaTheme.PurpleAccent.copy(alpha = 0.34f),
+                                crShape
                             )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .clip(crShape)
-                                .background(CinemaTheme.SubtleFill, crShape)
-                                .border(0.7.dp, CinemaTheme.SubtleBorder, crShape)
-                                .padding(horizontal = 5.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = "Approved Critics",
-                                tint = CinemaTheme.PurpleAccent.copy(alpha = 0.55f),
-                                modifier = Modifier.size(9.5.dp)
-                            )
-                            Text(
-                                text = "—",
-                                color = CinemaTheme.TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            .padding(horizontal = 4.dp, vertical = 3.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "Approved Critics",
+                            tint = criticVerdict?.tier?.badgeForeground ?: CinemaTheme.PurpleAccent,
+                            modifier = Modifier.size(9.5.dp)
+                        )
+                        Text(
+                            text = criticScore?.let(CineScoring::format) ?: "—",
+                            color = criticVerdict?.tier?.badgeForeground ?: CinemaTheme.PurpleAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
 
                     // 3. The Room (👥)
                     val rvShape = RoundedCornerShape(6.dp)
-                    if (roomScore != null && roomVerdict != null) {
-                        Row(
-                            modifier = Modifier
-                                .clip(rvShape)
-                                .background(roomVerdict.tier.badgeBackground, rvShape)
-                                .border(0.8.dp, roomVerdict.tier.badgeBorder, rvShape)
-                                .padding(horizontal = 5.5.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Groups,
-                                contentDescription = "The Room",
-                                tint = roomVerdict.tier.badgeForeground,
-                                modifier = Modifier.size(10.5.dp)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(rvShape)
+                            .background(
+                                roomVerdict?.tier?.badgeBackground ?: CinemaTheme.SubtleFill,
+                                rvShape
                             )
-                            Text(
-                                text = CineScoring.format(roomScore),
-                                color = roomVerdict.tier.badgeForeground,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                            .border(
+                                0.8.dp,
+                                roomVerdict?.tier?.badgeBorder ?: CinemaTheme.SubtleBorder,
+                                rvShape
                             )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .clip(rvShape)
-                                .background(CinemaTheme.SubtleFill, rvShape)
-                                .border(0.7.dp, CinemaTheme.SubtleBorder, rvShape)
-                                .padding(horizontal = 5.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Groups,
-                                contentDescription = "The Room",
-                                tint = CinemaTheme.Indigo.copy(alpha = 0.55f),
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Text(
-                                text = "—",
-                                color = CinemaTheme.TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            .padding(horizontal = 4.dp, vertical = 3.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Groups,
+                            contentDescription = "The Room",
+                            tint = roomVerdict?.tier?.badgeForeground ?: CinemaTheme.TextMuted,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Text(
+                            text = roomScore?.let(CineScoring::format) ?: "—",
+                            color = roomVerdict?.tier?.badgeForeground ?: CinemaTheme.TextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
 

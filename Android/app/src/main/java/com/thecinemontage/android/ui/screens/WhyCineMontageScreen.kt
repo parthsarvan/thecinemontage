@@ -27,6 +27,7 @@ import com.thecinemontage.android.data.AuthSheetMode
 import com.thecinemontage.android.models.CineScoring
 import com.thecinemontage.android.models.MediaType
 import com.thecinemontage.android.ui.theme.CinemaTheme
+import com.thecinemontage.android.ui.theme.QuickActionsMenuButton
 import com.thecinemontage.android.ui.theme.cinemaCard
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
 
@@ -41,7 +42,7 @@ private data class CompareRow(val feature: String, val cm: CompareStatus, val ot
 @Composable
 fun WhyCineMontageScreen(
     appState: AppState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenWrapped: () -> Unit,
     onOpenFounders: () -> Unit,
 ) {
@@ -88,17 +89,33 @@ fun WhyCineMontageScreen(
             .statusBarsPadding()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier.size(38.dp).cinemaGlassPill().clickable { onBack() },
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CinemaTheme.TextPrimary)
+                if (onBack != null) {
+                    Box(
+                        modifier = Modifier.size(38.dp).cinemaGlassPill().clickable { onBack() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CinemaTheme.TextPrimary)
+                    }
+                }
+                Text(
+                    text = "Why CineMontage",
+                    color = CinemaTheme.TextPrimary,
+                    fontSize = if (onBack == null) 28.sp else 19.sp,
+                    fontWeight = FontWeight.Black
+                )
             }
-            Text("Why CineMontage", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            QuickActionsMenuButton(
+                appState = appState,
+                onOpenWrapped = onOpenWrapped
+            )
         }
 
         LazyColumn(
