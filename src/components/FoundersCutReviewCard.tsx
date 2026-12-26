@@ -138,11 +138,29 @@ export function FoundersCutReviewCard({
     parsed.whatWorks || parsed.whatDoesnt || parsed.finalCall
   );
 
-  const cleanedFinalCall = parsed.finalCall
+  const cleanedFinalCallRaw = parsed.finalCall
     ? parsed.finalCall
         .replace(/^\d+(?:\.\d+)?\s*\/\s*5\s*[—–\-:]\s*/i, "")
         .trim()
     : null;
+
+  // Never show a stale scale tagline from a different score tier!
+  const KNOWN_SCALE_TAGLINES = new Set([
+    "Go All Out — IMAX, Dolby, 3D or 4DX Only",
+    "Grab Your Popcorn — Built for the Big Screen",
+    "Theater or Couch — Works Great Either Way",
+    "Skip the Ticket — Save It for Couch Night",
+    "Hard Pass — Protect Your Two Hours",
+    "Drop Everything — Binge in 4K on Your Biggest TV",
+    "Clear Your Schedule — Big-Screen Binge Worthy",
+    "Easy Weekend Watch — TV or Tablet Ready",
+    "Watch Only If You're Out of Shows",
+    "Leave It on the Shelf — Total Skip",
+  ]);
+  const cleanedFinalCall =
+    cleanedFinalCallRaw && KNOWN_SCALE_TAGLINES.has(cleanedFinalCallRaw)
+      ? verdict.message
+      : cleanedFinalCallRaw;
 
   const isLongReview =
     reviewText.trim().length > 260 ||

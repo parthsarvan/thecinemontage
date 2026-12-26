@@ -114,11 +114,25 @@ export function SeasonsGuideSection({
       ? parseEditorialReview(activeSeason.review)
       : null;
 
-  const cleanedFinalCall = parsedReview?.finalCall
+  const cleanedFinalCallRaw = parsedReview?.finalCall
     ? parsedReview.finalCall
         .replace(/^\d+(?:\.\d+)?\s*\/\s*5\s*[—–\-:]\s*/i, "")
         .trim()
     : null;
+
+  const KNOWN_TV_TAGLINES = new Set([
+    "Drop Everything — Binge in 4K on Your Biggest TV",
+    "Clear Your Schedule — Big-Screen Binge Worthy",
+    "Easy Weekend Watch — TV or Tablet Ready",
+    "Watch Only If You're Out of Shows",
+    "Leave It on the Shelf — Total Skip",
+  ]);
+  const cleanedFinalCall =
+    activeVerdict &&
+    cleanedFinalCallRaw &&
+    KNOWN_TV_TAGLINES.has(cleanedFinalCallRaw)
+      ? activeVerdict.message
+      : cleanedFinalCallRaw;
 
   return (
     <>

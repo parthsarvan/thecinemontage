@@ -69,6 +69,7 @@ async function main() {
       generateSeasonReviewsWithGemini,
       GeminiRateLimitError,
       isGeminiConfigured,
+      syncVerdictLineInReview,
     },
     { slugifyTitle },
   ] = await Promise.all([
@@ -279,6 +280,13 @@ async function main() {
               })
             : null;
 
+        const syncedMainReview =
+          !row.isPersonalReview &&
+          row.foundersCutReview?.trim() &&
+          Math.abs(nextScore - row.foundersCutScore) > 1e-6
+            ? syncVerdictLineInReview(row.foundersCutReview, nextScore, mediaType)
+            : undefined;
+
         await prisma.title.update({
           where: { id: row.id },
           data: {
@@ -302,6 +310,7 @@ async function main() {
             letterboxdScore: nextLb,
             traktScore: nextTrakt,
             foundersCutScore: nextScore,
+            ...(syncedMainReview ? { foundersCutReview: syncedMainReview } : {}),
           },
         });
 

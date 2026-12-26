@@ -1,5 +1,21 @@
 import type { SeasonGuideItem } from "./mdblist";
-import { snapToSteppedScale } from "./scoring";
+import { formatScore, getVerdict, snapToSteppedScale } from "./scoring";
+
+function syncSeasonFinalCall(
+  review: string | null | undefined,
+  score: number | null | undefined,
+  isPersonalReview?: boolean
+): string | null {
+  if (!review?.trim()) return null;
+  if (isPersonalReview || !score || score <= 0) return review;
+  const scoreStr = formatScore(score);
+  const verdict = getVerdict(score, "TV_SERIES");
+  const expected = `• Final Call: ${scoreStr} / 5 — ${verdict.message}`;
+  if (/^•\s*Final Call:.*$/im.test(review)) {
+    return review.replace(/^•\s*Final Call:.*$/im, expected);
+  }
+  return review;
+}
 
 /**
  * Returns true if a season has NOT aired yet:
@@ -188,17 +204,21 @@ export function calibrateSeasonsForSeries(params: {
 
     // Single-season live show -> mirror main Founder's Cut score once premiered
     if (merged.length === 1 && !isSeriesUpcoming && seriesFoundersCutScore > 0) {
+      const nextScore = snapToSteppedScale(seriesFoundersCutScore);
       return {
         ...season,
-        score: snapToSteppedScale(seriesFoundersCutScore),
+        score: nextScore,
+        review: syncSeasonFinalCall(season.review, nextScore, season.isPersonalReview),
       };
     }
 
     // Single aired season -> always mirror the main calibrated Founder's Cut score
     if (airedSeasons.length === 1) {
+      const nextScore = snapToSteppedScale(seriesFoundersCutScore);
       return {
         ...season,
-        score: snapToSteppedScale(seriesFoundersCutScore),
+        score: nextScore,
+        review: syncSeasonFinalCall(season.review, nextScore, season.isPersonalReview),
       };
     }
 
@@ -214,9 +234,11 @@ export function calibrateSeasonsForSeries(params: {
         1.0,
         Math.min(5.0, seriesFoundersCutScore + clampedDelta)
       );
+      const nextScore = snapToSteppedScale(calibrated);
       return {
         ...season,
-        score: snapToSteppedScale(calibrated),
+        score: nextScore,
+        review: syncSeasonFinalCall(season.review, nextScore, season.isPersonalReview),
       };
     }
 
