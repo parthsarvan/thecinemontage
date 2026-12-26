@@ -1,40 +1,93 @@
 import { prisma } from "./prisma";
 import { snapToSteppedScale } from "./scoring";
+import { parseStoredSeasons } from "./seasons";
+
+function computePerUserWeightedAverage(
+  rows: Array<{ userId: string; score: number }>
+): number | null {
+  if (rows.length === 0) return null;
+  const byUser = new Map<string, number[]>();
+  for (const r of rows) {
+    const list = byUser.get(r.userId);
+    if (list) list.push(r.score);
+    else byUser.set(r.userId, [r.score]);
+  }
+  let sumUserAverages = 0;
+  for (const scores of byUser.values()) {
+    sumUserAverages += scores.reduce((a, b) => a + b, 0) / scores.length;
+  }
+  return snapToSteppedScale(sumUserAverages / byUser.size);
+}
 
 /**
- * Atomically recalculates BOTH separated community scores on a Title:
+ * Atomically recalculates BOTH separated community scores on a Title AND per-season scores
+ * for multi-season TV Series:
  * - `criticScore` / `criticReviewCount` = Approved Critics ONLY (`user.isCritic = true`)
  * - `roomScore` / `roomReviewCount`     = Audience ONLY (`user.isCritic = false`, Standard + Verified)
  *
- * This guarantees Standard & Verified audience scores never destabilize the Approved Critics average!
+ * Overall series averages weight each user equally (1 weight per person, averaging their season
+ * ratings first so 1 person reviewing 6 seasons never overpowers 5 members reviewing 1 season).
+ * Individual season cards average all Critics / Room reviews posted for that specific season.
  */
 export async function recalculateTitleScores(titleId: string) {
-  const allReviews = await prisma.roomReview.findMany({
-    where: { titleId },
-    select: {
-      score: true,
-      user: { select: { isCritic: true } },
-    },
-  });
+  const [title, allReviews] = await Promise.all([
+    prisma.title.findUnique({
+      where: { id: titleId },
+      select: { id: true, type: true, seasons: true },
+    }),
+    prisma.roomReview.findMany({
+      where: { titleId },
+      select: {
+        userId: true,
+        seasonNumber: true,
+        score: true,
+        user: { select: { isCritic: true } },
+      },
+    }),
+  ]);
 
   const criticReviews = allReviews.filter((r) => r.user.isCritic);
   const audienceReviews = allReviews.filter((r) => !r.user.isCritic);
 
   const criticReviewCount = criticReviews.length;
-  const criticScore =
-    criticReviewCount === 0
-      ? null
-      : snapToSteppedScale(
-          criticReviews.reduce((acc, r) => acc + r.score, 0) / criticReviewCount
-        );
+  const criticScore = computePerUserWeightedAverage(criticReviews);
 
   const roomReviewCount = audienceReviews.length;
-  const roomScore =
-    roomReviewCount === 0
-      ? null
-      : snapToSteppedScale(
-          audienceReviews.reduce((acc, r) => acc + r.score, 0) / roomReviewCount
+  const roomScore = computePerUserWeightedAverage(audienceReviews);
+
+  // Also recompute per-season Critics & Room averages on TV_SERIES titles
+  let updatedSeasons: object | undefined = undefined;
+  if (title && title.type === "TV_SERIES") {
+    const storedSeasons = parseStoredSeasons(title.seasons);
+    if (storedSeasons.length > 0) {
+      const nextSeasons = storedSeasons.map((season) => {
+        const sCritics = criticReviews.filter(
+          (r) => r.seasonNumber === season.seasonNumber
         );
+        const sAudience = audienceReviews.filter(
+          (r) => r.seasonNumber === season.seasonNumber
+        );
+        return {
+          ...season,
+          criticReviewCount: sCritics.length,
+          criticScore:
+            sCritics.length === 0
+              ? null
+              : snapToSteppedScale(
+                  sCritics.reduce((acc, r) => acc + r.score, 0) / sCritics.length
+                ),
+          roomReviewCount: sAudience.length,
+          roomScore:
+            sAudience.length === 0
+              ? null
+              : snapToSteppedScale(
+                  sAudience.reduce((acc, r) => acc + r.score, 0) / sAudience.length
+                ),
+        };
+      });
+      updatedSeasons = nextSeasons as unknown as object;
+    }
+  }
 
   return prisma.title.update({
     where: { id: titleId },
@@ -43,6 +96,7 @@ export async function recalculateTitleScores(titleId: string) {
       criticReviewCount,
       roomScore,
       roomReviewCount,
+      ...(updatedSeasons !== undefined ? { seasons: updatedSeasons } : {}),
     },
   });
 }

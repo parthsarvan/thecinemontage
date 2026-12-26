@@ -41,7 +41,7 @@ import {
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
-import { countAiredSeasons } from "@/lib/seasons";
+import { countAiredSeasons, isSeasonUpcoming } from "@/lib/seasons";
 import { useAuth, type WatchVenue } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import { PosterCard } from "./PosterCard";
@@ -149,26 +149,95 @@ export function TitleDetailClient({
       : localIsNotifying
     : false;
 
-  const existingUserReview = user
-    ? reviews.find((r) => r.userId === user.userId) ?? null
+  const airedSeasonsDesc = React.useMemo(() => {
+    if (title.type !== "TV_SERIES") return [];
+    return (title.seasons ?? [])
+      .filter((s) => !isSeasonUpcoming(s.airDate))
+      .sort((a, b) => b.seasonNumber - a.seasonNumber);
+  }, [title.type, title.seasons]);
+
+  const isMultiSeasonSeries =
+    title.type === "TV_SERIES" && countAiredSeasons(title.seasons ?? []) > 1;
+  const latestAiredSeasonNumber =
+    isMultiSeasonSeries && airedSeasonsDesc.length > 0
+      ? airedSeasonsDesc[0].seasonNumber
+      : 0;
+
+  // Which season is currently being filtered in Approved Critics / The Room (null = All)
+  const [activeSeasonFilter, setActiveSeasonFilter] = useState<number | null>(null);
+  // Which season is selected inside the Rate / Post Review modal (defaults to latest aired season!)
+  const [selectedReviewSeason, setSelectedReviewSeason] = useState<number>(
+    latestAiredSeasonNumber
+  );
+
+  const userReviewsForTitle = user
+    ? reviews.filter((r) => r.userId === user.userId)
+    : [];
+
+  const existingReviewForSelectedSeason = user
+    ? userReviewsForTitle.find(
+        (r) =>
+          r.seasonNumber === (isMultiSeasonSeries ? selectedReviewSeason : 0)
+      ) ?? null
     : null;
 
-  const [score, setScore] = useState<number>(existingUserReview?.score ?? 3.5);
+  const existingUserReview =
+    existingReviewForSelectedSeason ?? userReviewsForTitle[0] ?? null;
+
+  const [score, setScore] = useState<number>(
+    existingReviewForSelectedSeason?.score ?? 3.5
+  );
   const [comment, setComment] = useState<string>(
-    existingUserReview?.comment ?? ""
+    existingReviewForSelectedSeason?.comment ?? ""
   );
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync local editor & watchlist when user signs in
+  const formatSeasonLabel = (seasonNum: number): string =>
+    seasonNum > 0 ? `Season ${seasonNum}` : "Overall Series";
+
+  const openRateModalForSeason = (targetSeason?: number) => {
+    setError(null);
+    setFeedback(null);
+    const resolvedSeason = isMultiSeasonSeries
+      ? targetSeason !== undefined
+        ? targetSeason
+        : activeSeasonFilter !== null
+          ? activeSeasonFilter
+          : latestAiredSeasonNumber
+      : 0;
+    setSelectedReviewSeason(resolvedSeason);
+    const match = user
+      ? reviews.find(
+          (r) => r.userId === user.userId && r.seasonNumber === resolvedSeason
+        ) ?? null
+      : null;
+    setScore(match?.score ?? 3.5);
+    setComment(match?.comment ?? "");
+    setShowRateModal(true);
+  };
+
+  const handleSelectModalSeason = (seasonNum: number) => {
+    setSelectedReviewSeason(seasonNum);
+    setError(null);
+    const match = user
+      ? reviews.find(
+          (r) => r.userId === user.userId && r.seasonNumber === seasonNum
+        ) ?? null
+      : null;
+    setScore(match?.score ?? 3.5);
+    setComment(match?.comment ?? "");
+  };
+
+  // Sync local editor when user signs in or switches season while modal is open
   React.useEffect(() => {
-    if (existingUserReview) {
-      setScore(existingUserReview.score);
-      setComment(existingUserReview.comment ?? "");
+    if (existingReviewForSelectedSeason) {
+      setScore(existingReviewForSelectedSeason.score);
+      setComment(existingReviewForSelectedSeason.comment ?? "");
     }
-  }, [existingUserReview?.id]);
+  }, [existingReviewForSelectedSeason?.id]);
 
   React.useEffect(() => {
     setLocalInWatchlist(watchlistIds.has(title.id));
@@ -253,10 +322,11 @@ export function TitleDetailClient({
     setFeedback(null);
 
     try {
+      const targetSeason = isMultiSeasonSeries ? selectedReviewSeason : 0;
       const res = await fetch(`/api/titles/${title.slug}/reviews`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ score, comment }),
+        body: JSON.stringify({ score, comment, seasonNumber: targetSeason }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -267,15 +337,18 @@ export function TitleDetailClient({
 
       setTitle(data.title);
       setReviews((prev) => {
-        const withoutMine = prev.filter((r) => r.userId !== data.review.userId);
-        return [data.review, ...withoutMine];
+        const withoutSame = prev.filter((r) => r.id !== data.review.id);
+        return [data.review, ...withoutSame];
       });
       setShowConfirmModal(false);
       setShowRateModal(false);
+      const seasonSuffix = isMultiSeasonSeries
+        ? ` (${formatSeasonLabel(targetSeason)})`
+        : "";
       setFeedback(
-        existingUserReview
-          ? "Your review in The Room has been updated."
-          : "Thanks! Your score is now live in The Room."
+        existingReviewForSelectedSeason
+          ? `Your review${seasonSuffix} has been updated.`
+          : `Thanks! Your score${seasonSuffix} is now live.`
       );
       router.refresh();
     } catch {
@@ -291,8 +364,9 @@ export function TitleDetailClient({
     setError(null);
     setFeedback(null);
     try {
-      const url = reviewId
-        ? `/api/titles/${title.slug}/reviews?reviewId=${encodeURIComponent(reviewId)}`
+      const targetId = reviewId ?? existingReviewForSelectedSeason?.id;
+      const url = targetId
+        ? `/api/titles/${title.slug}/reviews?reviewId=${encodeURIComponent(targetId)}`
         : `/api/titles/${title.slug}/reviews`;
       const res = await fetch(url, { method: "DELETE" });
       const data = await res.json();
@@ -301,17 +375,17 @@ export function TitleDetailClient({
         return;
       }
       setTitle(data.title);
-      if (reviewId) {
-        setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      if (targetId) {
+        setReviews((prev) => prev.filter((r) => r.id !== targetId));
       } else if (user) {
         setReviews((prev) => prev.filter((r) => r.userId !== user.userId));
+      }
+      if (!reviewId || targetId === existingReviewForSelectedSeason?.id) {
         setComment("");
         setScore(3.5);
-      }
-      setFeedback("Review removed from The Room.");
-      if (!reviewId) {
         setShowRateModal(false);
       }
+      setFeedback("Review removed.");
       router.refresh();
     } catch {
       setError("Network error while deleting review.");
@@ -362,8 +436,13 @@ export function TitleDetailClient({
     return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
   });
 
-  const criticReviews = sortedReviews.filter((r) => r.userIsCritic);
-  const audienceReviews = sortedReviews.filter((r) => !r.userIsCritic);
+  const filteredReviews =
+    isMultiSeasonSeries && activeSeasonFilter !== null
+      ? sortedReviews.filter((r) => r.seasonNumber === activeSeasonFilter)
+      : sortedReviews;
+
+  const criticReviews = filteredReviews.filter((r) => r.userIsCritic);
+  const audienceReviews = filteredReviews.filter((r) => !r.userIsCritic);
 
   const handleLogDiary = async (venue: WatchVenue) => {
     setSavingDiary(true);
@@ -424,6 +503,8 @@ export function TitleDetailClient({
   };
 
   const openRoomReviewCard = (rev: RoomReviewDTO) => {
+    const seasonSuffix =
+      rev.seasonNumber > 0 ? ` • SEASON ${rev.seasonNumber}` : "";
     setVerdictCardState({
       primary: {
         title: title.title,
@@ -435,8 +516,8 @@ export function TitleDetailClient({
         score: rev.score,
         isCriticCard: rev.userIsCritic,
         reviewerLabel: rev.userIsCritic
-          ? `★ APPROVED CRITIC • ${rev.userCriticPublication || rev.userName}`
-          : `${rev.userName} • THE ROOM`,
+          ? `★ APPROVED CRITIC • ${rev.userCriticPublication || rev.userName}${seasonSuffix}`
+          : `${rev.userName} • THE ROOM${seasonSuffix}`,
         quote: rev.comment?.trim() || null,
       },
       alternate: null,
@@ -444,8 +525,6 @@ export function TitleDetailClient({
   };
 
   const backdrop = title.backdropUrl || title.posterUrl;
-  const isMultiSeasonSeries =
-    title.type === "TV_SERIES" && countAiredSeasons(title.seasons ?? []) > 1;
 
   return (
     <div className="pb-20">
@@ -1134,13 +1213,19 @@ export function TitleDetailClient({
           </aside>
         </section>
 
-        {/* TV Series Seasons & Episode Guide Strip (with per-season scores & clickable reviews) */}
+        {/* TV Series Seasons & Episode Guide Strip (with per-season 3 scores & clickable reviews) */}
         {title.type === "TV_SERIES" && title.seasons && title.seasons.length > 0 && (
           <SeasonsGuideSection
             seriesTitle={title.title}
             seriesPosterUrl={title.posterUrl}
             networkOrStudio={title.networkOrStudio}
             seasons={title.seasons}
+            onRateSeason={
+              !title.isUpcoming && isMultiSeasonSeries
+                ? (seasonNum) => openRateModalForSeason(seasonNum)
+                : undefined
+            }
+            isCriticUser={Boolean(user?.isCritic)}
           />
         )}
 
@@ -1159,6 +1244,58 @@ export function TitleDetailClient({
               isOverallSeriesVerdict={isMultiSeasonSeries}
             />
           )}
+
+        {/* Multi-Season Filter Strip for Approved Critics & The Room */}
+        {!title.isUpcoming && isMultiSeasonSeries && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#10131d]/80 px-4 py-3">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 mr-1">
+              Filter Reviews:
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveSeasonFilter(null)}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                activeSeasonFilter === null
+                  ? "bg-yellow-400 text-black"
+                  : "border border-white/10 bg-white/5 text-zinc-300 hover:border-yellow-400/40 hover:text-white"
+              }`}
+            >
+              All Seasons ({sortedReviews.length})
+            </button>
+            {airedSeasonsDesc.map((s) => {
+              const count = sortedReviews.filter(
+                (r) => r.seasonNumber === s.seasonNumber
+              ).length;
+              const isSelected = activeSeasonFilter === s.seasonNumber;
+              return (
+                <button
+                  key={s.seasonNumber}
+                  type="button"
+                  onClick={() => setActiveSeasonFilter(s.seasonNumber)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                    isSelected
+                      ? "bg-yellow-400 text-black"
+                      : "border border-white/10 bg-white/5 text-zinc-300 hover:border-yellow-400/40 hover:text-white"
+                  }`}
+                >
+                  S{s.seasonNumber}
+                  {count > 0 ? ` (${count})` : ""}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setActiveSeasonFilter(0)}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                activeSeasonFilter === 0
+                  ? "bg-yellow-400 text-black"
+                  : "border border-white/10 bg-white/5 text-zinc-300 hover:border-yellow-400/40 hover:text-white"
+              }`}
+            >
+              Overall ({sortedReviews.filter((r) => r.seasonNumber === 0).length})
+            </button>
+          </div>
+        )}
 
         {/* Row 2A: APPROVED CRITICS — Dedicated Critic Reviews Section */}
         {!title.isUpcoming && (
@@ -1195,17 +1332,17 @@ export function TitleDetailClient({
                 {user?.isCritic ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setError(null);
-                      setFeedback(null);
-                      setShowRateModal(true);
-                    }}
+                    onClick={() => openRateModalForSeason()}
                     className="inline-flex items-center gap-1.5 rounded-full bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition cursor-pointer"
                   >
                     <Star className="h-3.5 w-3.5 fill-white" />
-                    {existingUserReview
-                      ? `Edit My Critic Review (${formatScore(existingUserReview.score)}/5)`
-                      : "Post Critic Review"}
+                    {isMultiSeasonSeries
+                      ? userReviewsForTitle.length > 0
+                        ? `Rate / Edit Seasons (${userReviewsForTitle.length})`
+                        : `Post Critic Review (S${latestAiredSeasonNumber})`
+                      : existingUserReview
+                        ? `Edit My Critic Review (${formatScore(existingUserReview.score)}/5)`
+                        : "Post Critic Review"}
                   </button>
                 ) : (
                   <Link
@@ -1231,6 +1368,7 @@ export function TitleDetailClient({
                     canAdminDelete={user?.role === "ADMIN"}
                     onDelete={handleDeleteReview}
                     carouselMode
+                    showSeasonTag={isMultiSeasonSeries}
                     onExpandReview={(r) => setExpandedRoomReview(r)}
                     onShareCard={openRoomReviewCard}
                   />
@@ -1306,14 +1444,22 @@ export function TitleDetailClient({
                 {!user?.isCritic && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setError(null);
-                      setFeedback(null);
-                      setShowRateModal(true);
-                    }}
+                    onClick={() => openRateModalForSeason()}
                     className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-4 py-2 text-xs font-black text-black hover:bg-yellow-300 transition shadow-md shadow-yellow-400/15 cursor-pointer"
                   >
-                    {existingUserReview ? (
+                    {isMultiSeasonSeries ? (
+                      userReviewsForTitle.length > 0 ? (
+                        <>
+                          <Pencil className="h-3.5 w-3.5" />
+                          Rate / Edit Seasons ({userReviewsForTitle.length})
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          Rate in The Room (S{latestAiredSeasonNumber})
+                        </>
+                      )
+                    ) : existingUserReview ? (
                       <>
                         <Pencil className="h-3.5 w-3.5" />
                         Edit My Review ({formatScore(existingUserReview.score)}/5)
@@ -1404,11 +1550,13 @@ export function TitleDetailClient({
                 {!user?.isCritic && (
                   <button
                     type="button"
-                    onClick={() => setShowRateModal(true)}
+                    onClick={() => openRateModalForSeason()}
                     className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-5 py-2.5 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    Be the First to Rate
+                    {isMultiSeasonSeries && activeSeasonFilter !== null
+                      ? `Be the First to Rate ${formatSeasonLabel(activeSeasonFilter)}`
+                      : "Be the First to Rate"}
                   </button>
                 )}
               </div>
@@ -1427,6 +1575,7 @@ export function TitleDetailClient({
                     canAdminDelete={user?.role === "ADMIN"}
                     onDelete={handleDeleteReview}
                     carouselMode
+                    showSeasonTag={isMultiSeasonSeries}
                     onExpandReview={(r) => setExpandedRoomReview(r)}
                     onShareCard={openRoomReviewCard}
                   />
@@ -1560,11 +1709,98 @@ export function TitleDetailClient({
               </div>
             ) : (
               <form onSubmit={handleRequestSaveReview} className="space-y-4">
+                {/* Multi-Season Picker (Latest aired season selected by default!) */}
+                {isMultiSeasonSeries && (
+                  <div className="space-y-2 rounded-2xl border border-white/10 bg-[#08090d] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">
+                        Select Season
+                      </span>
+                      <span className="text-[11px] font-bold text-yellow-300">
+                        {formatSeasonLabel(selectedReviewSeason)}
+                        {selectedReviewSeason === latestAiredSeasonNumber
+                          ? " · Latest"
+                          : ""}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {airedSeasonsDesc.map((s) => {
+                        const active = selectedReviewSeason === s.seasonNumber;
+                        const hasMine = userReviewsForTitle.some(
+                          (r) => r.seasonNumber === s.seasonNumber
+                        );
+                        return (
+                          <button
+                            key={s.seasonNumber}
+                            type="button"
+                            onClick={() => handleSelectModalSeason(s.seasonNumber)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                              active
+                                ? "bg-yellow-400 text-black shadow-sm"
+                                : "border border-white/10 bg-white/5 text-zinc-300 hover:border-yellow-400/50 hover:text-white"
+                            }`}
+                          >
+                            <span>
+                              S{s.seasonNumber}
+                              {s.seasonNumber === latestAiredSeasonNumber
+                                ? " · Latest"
+                                : ""}
+                            </span>
+                            {hasMine && (
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  active ? "bg-emerald-900" : "bg-emerald-400"
+                                }`}
+                                title="Already reviewed"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                      {(() => {
+                        const active = selectedReviewSeason === 0;
+                        const hasMine = userReviewsForTitle.some(
+                          (r) => r.seasonNumber === 0
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectModalSeason(0)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                              active
+                                ? "bg-yellow-400 text-black shadow-sm"
+                                : "border border-white/10 bg-white/5 text-zinc-300 hover:border-yellow-400/50 hover:text-white"
+                            }`}
+                          >
+                            <span>Overall Series</span>
+                            {hasMine && (
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  active ? "bg-emerald-900" : "bg-emerald-400"
+                                }`}
+                                title="Already reviewed"
+                              />
+                            )}
+                          </button>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                )}
+
                 <SteppedScorePicker
                   value={score}
                   onChange={setScore}
                   mediaType={title.type}
-                  label="Your Room Score"
+                  label={
+                    user?.isCritic
+                      ? isMultiSeasonSeries
+                        ? `Your Critic Score · ${formatSeasonLabel(selectedReviewSeason)}`
+                        : "Your Critic Score"
+                      : isMultiSeasonSeries
+                        ? `Your Room Score · ${formatSeasonLabel(selectedReviewSeason)}`
+                        : "Your Room Score"
+                  }
                 />
 
                 <div>
@@ -1594,16 +1830,24 @@ export function TitleDetailClient({
                     className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 py-3 text-sm font-black text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
                   >
                     {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {existingUserReview ? "Update My Review" : "Post to The Room"}
+                    {existingReviewForSelectedSeason
+                      ? isMultiSeasonSeries
+                        ? `Update ${formatSeasonLabel(selectedReviewSeason)} Review`
+                        : "Update My Review"
+                      : isMultiSeasonSeries
+                        ? `Post ${formatSeasonLabel(selectedReviewSeason)} Review`
+                        : "Post to The Room"}
                   </button>
 
-                  {existingUserReview && (
+                  {existingReviewForSelectedSeason && (
                     <button
                       type="button"
                       disabled={deleting}
-                      onClick={() => handleDeleteReview()}
+                      onClick={() =>
+                        handleDeleteReview(existingReviewForSelectedSeason.id)
+                      }
                       className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
-                      title="Delete my review"
+                      title="Delete this review"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1645,7 +1889,7 @@ export function TitleDetailClient({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3.5">
-              {sortedReviews.map((rev) => (
+              {filteredReviews.map((rev) => (
                 <RoomReviewCard
                   key={rev.id}
                   review={rev}
@@ -1654,6 +1898,7 @@ export function TitleDetailClient({
                   isFollowedReviewer={followingIds.has(rev.userId)}
                   canAdminDelete={user?.role === "ADMIN"}
                   onDelete={handleDeleteReview}
+                  showSeasonTag={isMultiSeasonSeries}
                   onShareCard={openRoomReviewCard}
                 />
               ))}
@@ -1736,7 +1981,7 @@ export function TitleDetailClient({
                     className="mt-1 text-lg font-black text-white"
                   >
                     Are you sure you want to{" "}
-                    {existingUserReview ? "update" : "post"} this score?
+                    {existingReviewForSelectedSeason ? "update" : "post"} this score?
                   </h3>
                 </div>
                 <button
@@ -1751,9 +1996,16 @@ export function TitleDetailClient({
 
               <div className="rounded-xl border border-white/10 bg-[#08090d] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-bold text-white truncate">
-                    {title.title}
-                  </p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-white truncate">
+                      {title.title}
+                    </p>
+                    {isMultiSeasonSeries && (
+                      <p className="text-[11px] font-bold text-yellow-300 mt-0.5">
+                        {formatSeasonLabel(selectedReviewSeason)}
+                      </p>
+                    )}
+                  </div>
                   <span
                     className={`shrink-0 rounded-lg px-2.5 py-1 text-sm font-black tabular-nums ${chosenVerdict.scoreBgClass}`}
                   >
@@ -1788,7 +2040,7 @@ export function TitleDetailClient({
                   className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Confirm &amp; {existingUserReview ? "Update" : "Post"}
+                  Confirm &amp; {existingReviewForSelectedSeason ? "Update" : "Post"}
                 </button>
               </div>
             </div>

@@ -52,6 +52,8 @@ interface RoomReviewCardProps {
   onDelete: (reviewId: string) => void;
   /** Compact fixed-width card mode for the horizontal RT-style carousel */
   carouselMode?: boolean;
+  /** Show Season X / Overall Series pill on multi-season TV series */
+  showSeasonTag?: boolean;
   onExpandReview?: (review: RoomReviewDTO) => void;
   onShareCard?: (review: RoomReviewDTO) => void;
 }
@@ -64,6 +66,7 @@ export function RoomReviewCard({
   canAdminDelete,
   onDelete,
   carouselMode = false,
+  showSeasonTag = false,
   onExpandReview,
   onShareCard,
 }: RoomReviewCardProps) {
@@ -158,14 +161,23 @@ export function RoomReviewCard({
             </div>
           </div>
 
-          {/* Clean Verdict Tag (no duplicated prefix) */}
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/8 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold max-w-full">
-            <span
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${tierStripeClass(verdict.tier)}`}
-            />
-            <span className={`${verdict.accentText} truncate`}>
-              {verdict.message}
-            </span>
+          {/* Clean Verdict Tag + Optional Season Pill */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(review.seasonNumber > 0 || (showSeasonTag && mediaType === "TV_SERIES")) && (
+              <span className="inline-flex items-center rounded-full border border-yellow-400/35 bg-yellow-400/12 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-yellow-300 shrink-0">
+                {review.seasonNumber > 0
+                  ? `Season ${review.seasonNumber}`
+                  : "Overall Series"}
+              </span>
+            )}
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/8 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold max-w-full">
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${tierStripeClass(verdict.tier)}`}
+              />
+              <span className={`${verdict.accentText} truncate`}>
+                {verdict.message}
+              </span>
+            </div>
           </div>
 
           {/* Exact user comment preserving line breaks & spacing */}

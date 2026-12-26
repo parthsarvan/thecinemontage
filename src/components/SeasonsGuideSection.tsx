@@ -3,13 +3,17 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Award,
   Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Layers,
+  Plus,
   Sparkles,
+  Star,
   Tv,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -59,6 +63,8 @@ interface SeasonsGuideSectionProps {
   seriesPosterUrl: string;
   networkOrStudio: string | null;
   seasons: SeasonGuideDTO[];
+  onRateSeason?: (seasonNumber: number) => void;
+  isCriticUser?: boolean;
 }
 
 export function SeasonsGuideSection({
@@ -66,6 +72,8 @@ export function SeasonsGuideSection({
   seriesPosterUrl,
   networkOrStudio,
   seasons,
+  onRateSeason,
+  isCriticUser = false,
 }: SeasonsGuideSectionProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const activeSeason = activeIndex !== null ? seasons[activeIndex] ?? null : null;
@@ -104,6 +112,22 @@ export function SeasonsGuideSection({
     activeSeason.score !== null &&
     activeSeason.score > 0
       ? getVerdict(activeSeason.score, "TV_SERIES")
+      : null;
+
+  const activeCriticVerdict =
+    activeSeason &&
+    !activeUpcoming &&
+    activeSeason.criticScore !== null &&
+    activeSeason.criticScore > 0
+      ? getVerdict(activeSeason.criticScore, "TV_SERIES")
+      : null;
+
+  const activeRoomVerdict =
+    activeSeason &&
+    !activeUpcoming &&
+    activeSeason.roomScore !== null &&
+    activeSeason.roomScore > 0
+      ? getVerdict(activeSeason.roomScore, "TV_SERIES")
       : null;
 
   const parsedReview =
@@ -168,6 +192,18 @@ export function SeasonsGuideSection({
             const verdict = hasScore
               ? getVerdict(season.score!, "TV_SERIES")
               : null;
+            const hasCriticScore =
+              !upcoming &&
+              season.criticScore !== null &&
+              season.criticScore > 0;
+            const criticVerdict = hasCriticScore
+              ? getVerdict(season.criticScore!, "TV_SERIES")
+              : null;
+            const hasRoomScore =
+              !upcoming && season.roomScore !== null && season.roomScore > 0;
+            const roomVerdict = hasRoomScore
+              ? getVerdict(season.roomScore!, "TV_SERIES")
+              : null;
             const monthYear = formatMonthYear(season.airDate);
             const hasReview =
               !upcoming &&
@@ -178,7 +214,7 @@ export function SeasonsGuideSection({
                 key={season.seasonNumber}
                 type="button"
                 onClick={() => setActiveIndex(index)}
-                className="group w-[156px] sm:w-[172px] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#10131d] hover:border-yellow-400/50 transition text-left shadow-md cursor-pointer flex flex-col"
+                className="group w-[172px] sm:w-[186px] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#10131d] hover:border-yellow-400/50 transition text-left shadow-md cursor-pointer flex flex-col"
               >
                 <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#171b29] flex items-center justify-center">
                   {season.posterUrl || seriesPosterUrl ? (
@@ -192,15 +228,8 @@ export function SeasonsGuideSection({
                     <Tv className="h-7 w-7 text-zinc-500" />
                   )}
 
-                  {/* Minimal Top-Right Season Score / Status Pill */}
-                  {hasScore && verdict ? (
-                    <span
-                      className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-black tabular-nums shadow-lg ${verdict.scoreBgClass}`}
-                    >
-                      {formatScore(season.score!)}
-                      <span className="text-[9px] opacity-80 font-bold">/5</span>
-                    </span>
-                  ) : upcoming ? (
+                  {/* Top-Right Status Pill (Coming Soon / New) — 3 Scores live cleanly below! */}
+                  {upcoming ? (
                     <span
                       data-keep-dark="true"
                       className="absolute top-2.5 right-2.5 rounded-lg border border-amber-400/50 bg-black/80 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 backdrop-blur-sm"
@@ -217,7 +246,7 @@ export function SeasonsGuideSection({
                   ) : null}
                 </div>
 
-                <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
                   <div className="space-y-1">
                     <p className="text-xs font-extrabold text-white group-hover:text-yellow-300 transition line-clamp-1">
                       {season.name}
@@ -237,6 +266,51 @@ export function SeasonsGuideSection({
                       )}
                     </div>
                   </div>
+
+                  {/* Three Perspectives Mini Score Strip (Founder · Critics · Room) */}
+                  {!upcoming && (
+                    <div className="grid grid-cols-3 gap-1">
+                      <span
+                        title={`Founder's Cut: ${hasScore ? `${formatScore(season.score!)}/5` : "Pending"}`}
+                        className={`inline-flex items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[10px] font-black tabular-nums ${
+                          hasScore && verdict
+                            ? verdict.scoreBgClass
+                            : "border border-white/10 bg-white/[0.04] text-zinc-400"
+                        }`}
+                      >
+                        <Award className="h-2.5 w-2.5 shrink-0" />
+                        <span>{hasScore ? formatScore(season.score!) : "—"}</span>
+                      </span>
+
+                      <span
+                        title={`Approved Critics: ${hasCriticScore ? `${formatScore(season.criticScore!)}/5 (${season.criticReviewCount})` : "No critic reviews yet"}`}
+                        className={`inline-flex items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[10px] font-black tabular-nums ${
+                          hasCriticScore && criticVerdict
+                            ? criticVerdict.scoreBgClass
+                            : "border border-purple-400/20 bg-purple-500/10 text-purple-300/80"
+                        }`}
+                      >
+                        <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
+                        <span>
+                          {hasCriticScore ? formatScore(season.criticScore!) : "—"}
+                        </span>
+                      </span>
+
+                      <span
+                        title={`The Room: ${hasRoomScore ? `${formatScore(season.roomScore!)}/5 (${season.roomReviewCount})` : "No audience reviews yet"}`}
+                        className={`inline-flex items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[10px] font-black tabular-nums ${
+                          hasRoomScore && roomVerdict
+                            ? roomVerdict.scoreBgClass
+                            : "border border-white/10 bg-white/[0.04] text-zinc-400"
+                        }`}
+                      >
+                        <Users className="h-2.5 w-2.5 shrink-0" />
+                        <span>
+                          {hasRoomScore ? formatScore(season.roomScore!) : "—"}
+                        </span>
+                      </span>
+                    </div>
+                  )}
 
                   {/* Minimal Action Pill */}
                   <div className="pt-0.5">
@@ -322,6 +396,109 @@ export function SeasonsGuideSection({
 
             {/* Scrollable Article Body */}
             <div className="flex-1 overflow-y-auto px-5 sm:px-9 py-6 sm:py-7 space-y-6">
+              {/* 3-Perspective Season Scoreboard Strip (for aired seasons) */}
+              {!activeUpcoming && (
+                <div className="rounded-2xl border border-white/10 bg-[#111523] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-zinc-400">
+                      {activeSeason.name} · Three Perspectives
+                    </span>
+                    {onRateSeason && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetNum = activeSeason.seasonNumber;
+                          setActiveIndex(null);
+                          onRateSeason(targetNum);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-black transition cursor-pointer ${
+                          isCriticUser
+                            ? "bg-purple-500 text-white hover:bg-purple-400"
+                            : "bg-yellow-400 text-black hover:bg-yellow-300"
+                        }`}
+                      >
+                        <Plus className="h-3 w-3" />
+                        {isCriticUser
+                          ? `Post Critic Review (${activeSeason.name})`
+                          : `Rate ${activeSeason.name}`}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="rounded-xl border border-white/10 bg-[#0b0e17] p-3 space-y-1">
+                      <p className="flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-yellow-400">
+                        <Award className="h-3 w-3 shrink-0" />
+                        Founder&apos;s Cut
+                      </p>
+                      <div className="flex items-baseline gap-1.5">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-sm font-black tabular-nums ${
+                            activeVerdict
+                              ? activeVerdict.scoreBgClass
+                              : "bg-white/5 text-zinc-400"
+                          }`}
+                        >
+                          {activeSeason.score !== null
+                            ? `${formatScore(activeSeason.score)}/5`
+                            : "—"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-purple-400/20 bg-[#0b0e17] p-3 space-y-1">
+                      <p className="flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-purple-300">
+                        <Star className="h-3 w-3 shrink-0 fill-purple-400 text-purple-300" />
+                        Critics
+                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-sm font-black tabular-nums ${
+                            activeCriticVerdict
+                              ? activeCriticVerdict.scoreBgClass
+                              : "bg-purple-500/10 text-purple-300"
+                          }`}
+                        >
+                          {activeSeason.criticScore !== null
+                            ? `${formatScore(activeSeason.criticScore)}/5`
+                            : "—"}
+                        </span>
+                        <span className="text-[10px] text-zinc-400 font-semibold">
+                          {activeSeason.criticReviewCount > 0
+                            ? `${activeSeason.criticReviewCount}`
+                            : "None"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-white/10 bg-[#0b0e17] p-3 space-y-1">
+                      <p className="flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-indigo-300">
+                        <Users className="h-3 w-3 shrink-0" />
+                        The Room
+                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-sm font-black tabular-nums ${
+                            activeRoomVerdict
+                              ? activeRoomVerdict.scoreBgClass
+                              : "bg-white/5 text-zinc-400"
+                          }`}
+                        >
+                          {activeSeason.roomScore !== null
+                            ? `${formatScore(activeSeason.roomScore)}/5`
+                            : "—"}
+                        </span>
+                        <span className="text-[10px] text-zinc-400 font-semibold">
+                          {activeSeason.roomReviewCount > 0
+                            ? `${activeSeason.roomReviewCount}`
+                            : "None"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {parsedReview ? (
                 <>
                   {parsedReview.headline && (

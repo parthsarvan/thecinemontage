@@ -499,11 +499,18 @@ async function main() {
     const titleId = createdBySlug.get(rev.slug);
     if (!titleId) continue;
     await prisma.roomReview.upsert({
-      where: { titleId_userId: { titleId, userId: rev.userId } },
+      where: {
+        titleId_userId_seasonNumber: {
+          titleId,
+          userId: rev.userId,
+          seasonNumber: 0,
+        },
+      },
       update: { score: rev.score, comment: rev.comment },
       create: {
         titleId,
         userId: rev.userId,
+        seasonNumber: 0,
         score: rev.score,
         comment: rev.comment,
       },

@@ -19,6 +19,12 @@ export interface SeasonGuideItem {
   isPersonalReview?: boolean;
   /** When true, daily sync will never overwrite this season's score */
   isManualScore?: boolean;
+  /** Cached per-season Approved Critics aggregate */
+  criticScore?: number | null;
+  criticReviewCount?: number;
+  /** Cached per-season Audience (The Room) aggregate */
+  roomScore?: number | null;
+  roomReviewCount?: number;
 }
 
 export interface MdblistDetails {

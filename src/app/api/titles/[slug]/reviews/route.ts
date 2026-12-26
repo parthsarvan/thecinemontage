@@ -5,6 +5,7 @@ import { isValidSteppedScore } from "@/lib/scoring";
 import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recalculateTitleScores } from "@/lib/recalculateScores";
+import { isSeasonUpcoming, parseStoredSeasons } from "@/lib/seasons";
 
 export async function POST(
   request: Request,
@@ -54,14 +55,46 @@ export async function POST(
       );
     }
 
+    // Resolve seasonNumber:
+    // - Movies & single-aired-season TV shows always store seasonNumber = 0
+    // - Multi-season TV series accept 0 (Overall Series) or any aired season number
+    let seasonNumber = 0;
+    if (title.type === "TV_SERIES") {
+      const airedSeasons = parseStoredSeasons(title.seasons).filter(
+        (s) => !isSeasonUpcoming(s.airDate)
+      );
+      if (airedSeasons.length > 1 && body.seasonNumber !== undefined && body.seasonNumber !== null) {
+        const parsedSeason = Math.floor(Number(body.seasonNumber));
+        if (!Number.isFinite(parsedSeason) || parsedSeason < 0) {
+          return NextResponse.json(
+            { error: "Please select a valid season to review." },
+            { status: 400 }
+          );
+        }
+        if (parsedSeason > 0) {
+          const validAired = airedSeasons.some(
+            (s) => s.seasonNumber === parsedSeason
+          );
+          if (!validAired) {
+            return NextResponse.json(
+              { error: "You can only review seasons that have already premiered." },
+              { status: 400 }
+            );
+          }
+        }
+        seasonNumber = parsedSeason;
+      }
+    }
+
     const commentRaw = typeof body.comment === "string" ? body.comment.trim() : "";
     const comment = commentRaw.length > 0 ? commentRaw.slice(0, 1500) : null;
 
     const review = await prisma.roomReview.upsert({
       where: {
-        titleId_userId: {
+        titleId_userId_seasonNumber: {
           titleId: title.id,
           userId: user.userId,
+          seasonNumber,
         },
       },
       update: {
@@ -71,6 +104,7 @@ export async function POST(
       create: {
         titleId: title.id,
         userId: user.userId,
+        seasonNumber,
         score: numericScore,
         comment,
       },
@@ -139,11 +173,29 @@ export async function DELETE(
 
     const { searchParams } = new URL(request.url);
     const reviewId = searchParams.get("reviewId");
+    const seasonParam = searchParams.get("seasonNumber");
 
-    if (reviewId && user.role === "ADMIN") {
-      await prisma.roomReview.deleteMany({
-        where: { id: reviewId, titleId: title.id },
-      });
+    if (reviewId) {
+      if (user.role === "ADMIN") {
+        await prisma.roomReview.deleteMany({
+          where: { id: reviewId, titleId: title.id },
+        });
+      } else {
+        await prisma.roomReview.deleteMany({
+          where: { id: reviewId, titleId: title.id, userId: user.userId },
+        });
+      }
+    } else if (seasonParam !== null && seasonParam !== "") {
+      const parsedSeason = Math.floor(Number(seasonParam));
+      if (Number.isFinite(parsedSeason) && parsedSeason >= 0) {
+        await prisma.roomReview.deleteMany({
+          where: {
+            titleId: title.id,
+            userId: user.userId,
+            seasonNumber: parsedSeason,
+          },
+        });
+      }
     } else {
       await prisma.roomReview.deleteMany({
         where: { titleId: title.id, userId: user.userId },

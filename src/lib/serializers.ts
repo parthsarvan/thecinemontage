@@ -17,6 +17,10 @@ export interface SeasonGuideDTO {
   overview: string | null;
   score: number | null;
   review: string | null;
+  criticScore: number | null;
+  criticReviewCount: number;
+  roomScore: number | null;
+  roomReviewCount: number;
 }
 
 export interface AdminSeasonGuideDTO extends SeasonGuideDTO {
@@ -94,6 +98,7 @@ export interface RoomReviewDTO {
   id: string;
   titleId: string;
   userId: string;
+  seasonNumber: number;
   userName: string;
   userVerified: boolean;
   userIsCritic: boolean;
@@ -156,6 +161,20 @@ function normalizeAdminSeasons(raw: unknown): AdminSeasonGuideDTO[] {
         item.tmdbVoteAverage !== ""
           ? Number(item.tmdbVoteAverage)
           : null;
+      const rawCriticScore =
+        item.criticScore !== null &&
+        item.criticScore !== undefined &&
+        item.criticScore !== ""
+          ? Number(item.criticScore)
+          : null;
+      const rawRoomScore =
+        item.roomScore !== null &&
+        item.roomScore !== undefined &&
+        item.roomScore !== ""
+          ? Number(item.roomScore)
+          : null;
+      const rawCriticCount = Number(item.criticReviewCount ?? 0);
+      const rawRoomCount = Number(item.roomReviewCount ?? 0);
       return {
         seasonNumber: Number.isFinite(num) ? num : 0,
         name: String(item.name ?? "").trim() || `Season ${num}`,
@@ -168,6 +187,22 @@ function normalizeAdminSeasons(raw: unknown): AdminSeasonGuideDTO[] {
             ? rawScore
             : null,
         review: item.review ? String(item.review).trim() || null : null,
+        criticScore:
+          rawCriticScore !== null && Number.isFinite(rawCriticScore) && rawCriticScore > 0
+            ? rawCriticScore
+            : null,
+        criticReviewCount:
+          Number.isFinite(rawCriticCount) && rawCriticCount > 0
+            ? Math.floor(rawCriticCount)
+            : 0,
+        roomScore:
+          rawRoomScore !== null && Number.isFinite(rawRoomScore) && rawRoomScore > 0
+            ? rawRoomScore
+            : null,
+        roomReviewCount:
+          Number.isFinite(rawRoomCount) && rawRoomCount > 0
+            ? Math.floor(rawRoomCount)
+            : 0,
         isPersonalReview: Boolean(item.isPersonalReview),
         isManualScore: Boolean(item.isManualScore),
         tmdbVoteAverage:
@@ -190,6 +225,10 @@ function normalizeSeasons(raw: unknown): SeasonGuideDTO[] {
     overview: s.overview,
     score: s.score,
     review: s.review,
+    criticScore: s.criticScore,
+    criticReviewCount: s.criticReviewCount,
+    roomScore: s.roomScore,
+    roomReviewCount: s.roomReviewCount,
   }));
 }
 
@@ -323,6 +362,7 @@ export function toRoomReviewDTO(
     id: review.id,
     titleId: review.titleId,
     userId: review.userId,
+    seasonNumber: review.seasonNumber ?? 0,
     userName: review.user.name,
     userVerified: Boolean(review.user.emailVerified),
     userIsCritic: Boolean(review.user.isCritic),

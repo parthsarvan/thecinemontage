@@ -152,19 +152,21 @@ model Title {
 }
 
 model RoomReview {
-  id        String   @id @default(cuid())
-  titleId   String
-  userId    String
-  score     Float
-  comment   String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  titleId      String
+  userId       String
+  seasonNumber Int      @default(0) // 0 = Movie or Overall Series; 1..N = Specific aired TV season
+  score        Float
+  comment      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([titleId, userId])
+  @@unique([titleId, userId, seasonNumber])
   @@index([titleId])
+  @@index([titleId, seasonNumber])
   @@index([userId])
 }
 

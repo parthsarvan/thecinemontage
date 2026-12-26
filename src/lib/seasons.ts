@@ -84,6 +84,21 @@ export function parseStoredSeasons(raw: unknown): SeasonGuideItem[] {
           ? Number(item.tmdbVoteAverage)
           : null;
 
+      const rawCriticScore =
+        item.criticScore !== null &&
+        item.criticScore !== undefined &&
+        item.criticScore !== ""
+          ? Number(item.criticScore)
+          : null;
+      const rawRoomScore =
+        item.roomScore !== null &&
+        item.roomScore !== undefined &&
+        item.roomScore !== ""
+          ? Number(item.roomScore)
+          : null;
+      const rawCriticCount = Number(item.criticReviewCount ?? 0);
+      const rawRoomCount = Number(item.roomReviewCount ?? 0);
+
       return {
         seasonNumber: Number.isFinite(seasonNumber) ? seasonNumber : 0,
         name: String(item.name ?? "").trim() || `Season ${seasonNumber}`,
@@ -102,6 +117,22 @@ export function parseStoredSeasons(raw: unknown): SeasonGuideItem[] {
         review: item.review ? String(item.review).trim() || null : null,
         isPersonalReview: Boolean(item.isPersonalReview),
         isManualScore: Boolean(item.isManualScore),
+        criticScore:
+          rawCriticScore !== null && Number.isFinite(rawCriticScore) && rawCriticScore > 0
+            ? snapToSteppedScale(rawCriticScore)
+            : null,
+        criticReviewCount:
+          Number.isFinite(rawCriticCount) && rawCriticCount > 0
+            ? Math.floor(rawCriticCount)
+            : 0,
+        roomScore:
+          rawRoomScore !== null && Number.isFinite(rawRoomScore) && rawRoomScore > 0
+            ? snapToSteppedScale(rawRoomScore)
+            : null,
+        roomReviewCount:
+          Number.isFinite(rawRoomCount) && rawRoomCount > 0
+            ? Math.floor(rawRoomCount)
+            : 0,
       };
     })
     .filter((s) => s.seasonNumber > 0)
@@ -169,6 +200,10 @@ export function calibrateSeasonsForSeries(params: {
         review: prev?.review ?? inc.review ?? null,
         isPersonalReview: Boolean(prev?.isPersonalReview ?? inc.isPersonalReview),
         isManualScore: Boolean(prev?.isManualScore ?? inc.isManualScore),
+        criticScore: prev?.criticScore ?? inc.criticScore ?? null,
+        criticReviewCount: prev?.criticReviewCount ?? inc.criticReviewCount ?? 0,
+        roomScore: prev?.roomScore ?? inc.roomScore ?? null,
+        roomReviewCount: prev?.roomReviewCount ?? inc.roomReviewCount ?? 0,
       };
     })
     .sort((a, b) => a.seasonNumber - b.seasonNumber);
