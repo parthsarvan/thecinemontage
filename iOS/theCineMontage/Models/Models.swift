@@ -224,6 +224,10 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
         seasons ?? []
     }
 
+    var isMultiSeasonSeries: Bool {
+        type == .tvSeries && seasonsList.filter { !$0.isUpcomingSeason }.count > 1
+    }
+
     var criticCount: Int {
         criticReviewCount ?? 0
     }

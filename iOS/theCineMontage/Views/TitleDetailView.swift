@@ -143,13 +143,28 @@ struct TitleDetailView: View {
                             if let note = title.foundersCutReview?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !note.isEmpty {
                                 VStack(alignment: .leading, spacing: 10) {
-                                    HStack(spacing: 8) {
-                                        Capsule()
-                                            .fill(CinemaTheme.gold)
-                                            .frame(width: 4, height: 20)
-                                        Text("The Founder's Cut Review")
-                                            .font(.title3.weight(.black))
-                                            .foregroundStyle(CinemaTheme.textPrimary)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(spacing: 8) {
+                                            Capsule()
+                                                .fill(CinemaTheme.gold)
+                                                .frame(width: 4, height: 20)
+                                            Text("The Founder's Cut Review")
+                                                .font(.title3.weight(.black))
+                                                .foregroundStyle(CinemaTheme.textPrimary)
+                                        }
+                                        if title.isMultiSeasonSeries {
+                                            Text("OVERALL SERIES VERDICT")
+                                                .font(.system(size: 10, weight: .black))
+                                                .tracking(0.8)
+                                                .foregroundStyle(CinemaTheme.goldText)
+                                                .padding(.horizontal, 9)
+                                                .padding(.vertical, 3.5)
+                                                .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
+                                                .overlay(
+                                                    Capsule().stroke(CinemaTheme.gold.opacity(0.35), lineWidth: 1)
+                                                )
+                                                .padding(.leading, 12)
+                                        }
                                     }
 
                                     FoundersCutPreviewCard(
@@ -657,9 +672,13 @@ struct TitleDetailView: View {
                                     )
 
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Label("THE FOUNDER'S CUT", systemImage: "rosette")
+                                        Label(
+                                            title.isMultiSeasonSeries ? "FOUNDER'S CUT · OVERALL" : "THE FOUNDER'S CUT",
+                                            systemImage: "rosette"
+                                        )
                                             .font(.system(size: 10.5, weight: .black))
                                             .foregroundStyle(CinemaTheme.gold)
+                                            .lineLimit(1)
                                         Text(title.foundersCutVerdict.shortTag)
                                             .font(.subheadline.weight(.heavy))
                                             .foregroundStyle(title.foundersCutVerdict.tier.heroBadgeForeground)
@@ -1046,20 +1065,28 @@ struct TitleDetailView: View {
     // MARK: - TV Series Seasons & Episode Guide (Per-Season Scores & Reviews)
     private var seasonsGuideSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Capsule()
-                    .fill(CinemaTheme.gold)
-                    .frame(width: 4, height: 20)
-                Label("Seasons & Episode Guide", systemImage: "square.stack.3d.up.fill")
-                    .font(.title3.weight(.black))
-                    .foregroundStyle(CinemaTheme.textPrimary)
-                Text("\(title.seasonsList.count)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(CinemaTheme.textSecondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(CinemaTheme.subtleFill, in: Capsule())
-                Spacer()
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Capsule()
+                        .fill(CinemaTheme.gold)
+                        .frame(width: 4, height: 20)
+                    Label("Seasons & Episode Guide", systemImage: "square.stack.3d.up.fill")
+                        .font(.title3.weight(.black))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                    Text("\(title.seasonsList.count)")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CinemaTheme.subtleFill, in: Capsule())
+                    Spacer()
+                }
+                if title.seasonsList.count > 1 {
+                    Text("Season-by-season scores & reviews")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                        .padding(.leading, 12)
+                }
             }
             .padding(.horizontal, horizontalPadding)
 

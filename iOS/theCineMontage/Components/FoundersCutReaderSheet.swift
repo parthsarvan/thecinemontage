@@ -156,7 +156,10 @@ struct FoundersCutPreviewCard: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Label("THE FOUNDER'S CUT", systemImage: "rosette")
+                            Label(
+                                title.isMultiSeasonSeries ? "OVERALL SERIES VERDICT" : "THE FOUNDER'S CUT",
+                                systemImage: "rosette"
+                            )
                                 .font(.caption2.weight(.black))
                                 .foregroundStyle(CinemaTheme.goldText)
                             Text("• The Sarvan Brothers")
@@ -242,7 +245,12 @@ struct FoundersCutReaderSheet: View {
                             )
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("THE FOUNDER'S CUT", systemImage: "rosette")
+                            Label(
+                                title.isMultiSeasonSeries
+                                    ? "THE FOUNDER'S CUT · OVERALL SERIES"
+                                    : "THE FOUNDER'S CUT",
+                                systemImage: "rosette"
+                            )
                                 .font(.caption2.weight(.black))
                                 .foregroundStyle(CinemaTheme.goldText)
                             Text(title.title)
@@ -285,7 +293,12 @@ struct FoundersCutReaderSheet: View {
                     // IGN-Style Scorecard Box
                     if parsed.whatWorks != nil || parsed.whatDoesnt != nil || parsed.finalCall != nil {
                         VStack(alignment: .leading, spacing: 12) {
-                            Label("THE FOUNDER'S CUT VERDICT", systemImage: "sparkles")
+                            Label(
+                                title.isMultiSeasonSeries
+                                    ? "THE FOUNDER'S CUT VERDICT (OVERALL SERIES)"
+                                    : "THE FOUNDER'S CUT VERDICT",
+                                systemImage: "sparkles"
+                            )
                                 .font(.caption.weight(.black))
                                 .foregroundStyle(CinemaTheme.goldText)
 
