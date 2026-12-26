@@ -29,12 +29,14 @@ import {
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import type {
+  AdminSeasonGuideDTO,
   AdminTitleDTO,
   CastDetailDTO,
   WatchProviderDTO,
 } from "@/lib/serializers";
 import {
   PLATFORM_CONFIGS,
+  STEPPED_SCALE,
   computeFoundersCutFromPlatforms,
   formatScore,
   getVerdict,
@@ -54,6 +56,12 @@ interface FormState {
   runtime: string;
   status: string;
   language: string;
+  tagline: string;
+  certification: string;
+  directorOrCreator: string;
+  networkOrStudio: string;
+  digitalReleaseDate: string;
+  seasons: AdminSeasonGuideDTO[];
   budget: string;
   revenue: string;
   genres: string;
@@ -155,6 +163,12 @@ const EMPTY_FORM: FormState = {
   runtime: "",
   status: "Released",
   language: "English",
+  tagline: "",
+  certification: "",
+  directorOrCreator: "",
+  networkOrStudio: "",
+  digitalReleaseDate: "",
+  seasons: [],
   budget: "",
   revenue: "",
   genres: "",
@@ -215,6 +229,9 @@ export function AdminStudioClient() {
   const [showReviewEditorModal, setShowReviewEditorModal] = useState(false);
   const [generatingReview, setGeneratingReview] = useState(false);
   const [reviewGenNote, setReviewGenNote] = useState<string | null>(null);
+  const [generatingSeasons, setGeneratingSeasons] = useState(false);
+  const [seasonGenNote, setSeasonGenNote] = useState<string | null>(null);
+  const [expandedSeasonNum, setExpandedSeasonNum] = useState<number | null>(null);
   const [uploadingField, setUploadingField] = useState<
     "posterUrl" | "backdropUrl" | null
   >(null);
@@ -363,6 +380,28 @@ export function AdminStudioClient() {
         runtime: d.runtime ?? "",
         status: d.status ?? "Released",
         language: d.language,
+        tagline: d.tagline ?? form.tagline,
+        certification: d.certification ?? form.certification,
+        directorOrCreator: d.directorOrCreator ?? form.directorOrCreator,
+        networkOrStudio: d.networkOrStudio ?? form.networkOrStudio,
+        digitalReleaseDate: d.digitalReleaseDate ?? form.digitalReleaseDate,
+        seasons: Array.isArray(d.seasons)
+          ? d.seasons.map((s: Record<string, unknown>) => ({
+              seasonNumber: Number(s.seasonNumber ?? 0),
+              name: String(s.name ?? `Season ${s.seasonNumber}`),
+              episodeCount:
+                typeof s.episodeCount === "number" ? s.episodeCount : null,
+              airDate: typeof s.airDate === "string" ? s.airDate : null,
+              posterUrl: typeof s.posterUrl === "string" ? s.posterUrl : null,
+              overview: typeof s.overview === "string" ? s.overview : null,
+              score: typeof s.score === "number" ? s.score : null,
+              review: typeof s.review === "string" ? s.review : null,
+              isPersonalReview: Boolean(s.isPersonalReview),
+              isManualScore: Boolean(s.isManualScore),
+              tmdbVoteAverage:
+                typeof s.tmdbVoteAverage === "number" ? s.tmdbVoteAverage : null,
+            }))
+          : form.seasons,
         budget: d.budget !== null && d.budget !== undefined ? String(d.budget) : "",
         revenue: d.revenue !== null && d.revenue !== undefined ? String(d.revenue) : "",
         genres: (d.genres ?? []).join(", "),
@@ -382,6 +421,14 @@ export function AdminStudioClient() {
           d.metacriticScore !== null && d.metacriticScore !== undefined
             ? String(d.metacriticScore)
             : form.metacriticScore,
+        letterboxdScore:
+          d.letterboxdScore !== null && d.letterboxdScore !== undefined
+            ? String(d.letterboxdScore)
+            : form.letterboxdScore,
+        traktScore:
+          d.traktScore !== null && d.traktScore !== undefined
+            ? String(d.traktScore)
+            : form.traktScore,
       };
 
       const maybeComputed = computeFoundersCutFromPlatforms(
@@ -399,10 +446,12 @@ export function AdminStudioClient() {
       if (
         d.imdbScore !== null ||
         d.rottenTomatoesScore !== null ||
-        d.metacriticScore !== null
+        d.metacriticScore !== null ||
+        d.letterboxdScore !== null ||
+        d.traktScore !== null
       ) {
         setAutofillNote(
-          `Autofilled "${d.title}" from TMDB + OMDb (IMDb: ${d.imdbScore ?? "—"}, RT: ${d.rottenTomatoesScore ?? "—"}%, Metacritic: ${d.metacriticScore ?? "—"}). Add any extra platforms and publish!`
+          `Autofilled "${d.title}" from TMDB + MDBList/OMDb (IMDb: ${d.imdbScore ?? "—"}, RT: ${d.rottenTomatoesScore ?? "—"}%, Meta: ${d.metacriticScore ?? "—"}, LB: ${d.letterboxdScore ?? "—"}, Trakt: ${d.traktScore ?? "—"}%). Add any extra platforms and publish!`
         );
       } else {
         setAutofillNote(
@@ -542,6 +591,12 @@ export function AdminStudioClient() {
         runtime: d.runtime ?? "",
         status: d.status ?? "Released",
         language: d.language,
+        tagline: d.tagline ?? "",
+        certification: d.certification ?? "",
+        directorOrCreator: d.directorOrCreator ?? "",
+        networkOrStudio: d.networkOrStudio ?? "",
+        digitalReleaseDate: d.digitalReleaseDate ?? "",
+        seasons: d.seasons ?? [],
         budget: d.budget !== null && d.budget !== undefined ? String(d.budget) : "",
         revenue: d.revenue !== null && d.revenue !== undefined ? String(d.revenue) : "",
         genres: (d.genres ?? []).join(", "),
@@ -558,6 +613,14 @@ export function AdminStudioClient() {
         metacriticScore:
           d.metacriticScore !== null && d.metacriticScore !== undefined
             ? String(d.metacriticScore)
+            : "",
+        letterboxdScore:
+          d.letterboxdScore !== null && d.letterboxdScore !== undefined
+            ? String(d.letterboxdScore)
+            : "",
+        traktScore:
+          d.traktScore !== null && d.traktScore !== undefined
+            ? String(d.traktScore)
             : "",
         indianExpressScore:
           rss.source === "INDIAN_EXPRESS" && rss.extractedScore !== null
@@ -643,6 +706,12 @@ export function AdminStudioClient() {
       runtime: item.runtime ?? "",
       status: item.status ?? "",
       language: item.language,
+      tagline: item.tagline ?? "",
+      certification: item.certification ?? "",
+      directorOrCreator: item.directorOrCreator ?? "",
+      networkOrStudio: item.networkOrStudio ?? "",
+      digitalReleaseDate: item.digitalReleaseDate ?? "",
+      seasons: item.seasons ?? [],
       budget: item.budget !== null ? String(item.budget) : "",
       revenue: item.revenue !== null ? String(item.revenue) : "",
       genres: item.genres.join(", "),
@@ -722,6 +791,12 @@ export function AdminStudioClient() {
         runtime: form.runtime,
         status: form.status,
         language: form.language,
+        tagline: form.tagline || null,
+        certification: form.certification || null,
+        directorOrCreator: form.directorOrCreator || null,
+        networkOrStudio: form.networkOrStudio || null,
+        digitalReleaseDate: form.digitalReleaseDate || null,
+        seasons: form.seasons,
         budget: form.budget,
         revenue: form.revenue,
         genres: form.genres,
@@ -1993,6 +2068,207 @@ export function AdminStudioClient() {
                 Drag bottom-right corner to resize, or click Expand for full-screen editing.
               </p>
             </div>
+
+            {/* Per-Season Scores & Reviews Manager (TV Series only) */}
+            {form.type === "TV_SERIES" && form.seasons.length > 0 && (
+              <div className="rounded-2xl border border-white/10 bg-[#08090d] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-yellow-400">
+                      Season Scores &amp; Reviews ({form.seasons.length})
+                    </h4>
+                    <p className="text-[11px] text-zinc-400">
+                      Override any season&apos;s score or write a personal season review.
+                    </p>
+                  </div>
+                  {form.id && (
+                    <button
+                      type="button"
+                      disabled={generatingSeasons || form.isUpcoming}
+                      onClick={async () => {
+                        if (!form.id) return;
+                        setGeneratingSeasons(true);
+                        setSeasonGenNote(null);
+                        setError(null);
+                        try {
+                          const res = await fetch("/api/admin/generate-season-reviews", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ titleId: form.id }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setError(data.error || "Season review generation failed.");
+                            return;
+                          }
+                          if (data.title?.seasons) {
+                            setForm((prev) => ({
+                              ...prev,
+                              seasons: data.title.seasons,
+                            }));
+                          }
+                          setSeasonGenNote(
+                            data.generatedCount > 0
+                              ? `Generated ${data.generatedCount} season ${data.generatedCount === 1 ? "review" : "reviews"} (${data.model}).`
+                              : data.message || "All seasons already have reviews."
+                          );
+                          fetchTitles();
+                        } catch {
+                          setError("Network error while generating season reviews.");
+                        } finally {
+                          setGeneratingSeasons(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-yellow-400/40 bg-yellow-400/15 px-2.5 py-1 text-[11px] font-bold text-yellow-300 hover:bg-yellow-400/25 disabled:opacity-45 transition cursor-pointer"
+                    >
+                      {generatingSeasons ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3 w-3" />
+                      )}
+                      {generatingSeasons ? "Generating..." : "Generate Season Reviews"}
+                    </button>
+                  )}
+                </div>
+
+                {seasonGenNote && (
+                  <div className="rounded-lg border border-yellow-400/25 bg-yellow-400/10 px-3 py-1.5 text-[11px] text-yellow-200">
+                    ✨ {seasonGenNote}
+                  </div>
+                )}
+
+                <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+                  {form.seasons.map((season, idx) => {
+                    const isExpanded = expandedSeasonNum === season.seasonNumber;
+                    return (
+                      <div
+                        key={season.seasonNumber}
+                        className="rounded-xl border border-white/10 bg-[#10131d] p-3 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSeasonNum(
+                                isExpanded ? null : season.seasonNumber
+                              )
+                            }
+                            className="text-left flex items-center gap-2 min-w-0 cursor-pointer"
+                          >
+                            <span className="text-xs font-extrabold text-white">
+                              {season.name}
+                            </span>
+                            <span className="text-[11px] text-zinc-400">
+                              {season.episodeCount ? `${season.episodeCount} eps` : ""}
+                              {season.airDate ? ` · ${season.airDate.slice(0, 4)}` : ""}
+                            </span>
+                            {season.review && (
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                {season.isPersonalReview ? "Personal" : "AI Review"}
+                              </span>
+                            )}
+                          </button>
+
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={season.score !== null ? String(season.score) : ""}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const nextScore = val === "" ? null : Number(val);
+                                setForm((prev) => ({
+                                  ...prev,
+                                  seasons: prev.seasons.map((s, sIdx) =>
+                                    sIdx === idx
+                                      ? {
+                                          ...s,
+                                          score: nextScore,
+                                          isManualScore: nextScore !== null,
+                                        }
+                                      : s
+                                  ),
+                                }));
+                              }}
+                              className="rounded-lg border border-white/15 bg-[#08090d] px-2 py-1 text-[11px] font-bold text-white focus:border-yellow-400 focus:outline-none"
+                              aria-label={`${season.name} score`}
+                            >
+                              <option value="">Auto / Unrated</option>
+                              {STEPPED_SCALE.filter((n) => n > 0).map((s) => (
+                                <option key={s} value={String(s)}>
+                                  {formatScore(s)} / 5
+                                </option>
+                              ))}
+                            </select>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSeasonNum(
+                                  isExpanded ? null : season.seasonNumber
+                                )
+                              }
+                              className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-bold text-zinc-300 hover:text-white cursor-pointer"
+                            >
+                              {isExpanded ? "Hide" : "Edit Review"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="space-y-2 pt-2 border-t border-white/10">
+                            <textarea
+                              rows={5}
+                              value={season.review ?? ""}
+                              onChange={(e) => {
+                                const text = e.target.value;
+                                setForm((prev) => ({
+                                  ...prev,
+                                  seasons: prev.seasons.map((s, sIdx) =>
+                                    sIdx === idx
+                                      ? {
+                                          ...s,
+                                          review: text,
+                                          isPersonalReview: text.trim().length > 0,
+                                        }
+                                      : s
+                                  ),
+                                }));
+                              }}
+                              placeholder={`Write or edit theCineMontage review for ${season.name}...`}
+                              className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs leading-relaxed text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-y"
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                              <span>
+                                {season.isPersonalReview
+                                  ? "Locked as Founder Personal Review (auto-sync won't overwrite)."
+                                  : "AI-generated or empty (auto-sync can populate)."}
+                              </span>
+                              {season.isPersonalReview && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      seasons: prev.seasons.map((s, sIdx) =>
+                                        sIdx === idx
+                                          ? { ...s, isPersonalReview: false }
+                                          : s
+                                      ),
+                                    }))
+                                  }
+                                  className="text-yellow-300 hover:underline cursor-pointer"
+                                >
+                                  Unlock for AI
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-3 pt-4 border-t border-white/10">

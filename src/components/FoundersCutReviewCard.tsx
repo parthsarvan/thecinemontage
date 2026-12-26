@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
 
-interface ParsedEditorialReview {
+export interface ParsedEditorialReview {
   headline: string | null;
   subhead: string | null;
   bodyParagraphs: string[];
@@ -28,7 +28,7 @@ function stripBulletPrefix(line: string): string {
   return line.replace(/^[\s•\-\*–—]+/, "").trim();
 }
 
-function parseEditorialReview(raw: string): ParsedEditorialReview {
+export function parseEditorialReview(raw: string): ParsedEditorialReview {
   const normalized = raw.replace(/\r\n/g, "\n").trim();
   const wordCount = normalized.split(/\s+/).filter(Boolean).length;
   const readingMinutes = Math.max(1, Math.round(wordCount / 210));

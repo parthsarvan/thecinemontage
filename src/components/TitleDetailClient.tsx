@@ -33,15 +33,21 @@ import {
   Pencil,
   Eye,
   Image as ImageIcon,
+  Clapperboard,
+  Building2,
+  Layers,
+  Sparkles,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
 import { useAuth, type WatchVenue } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import { PosterCard } from "./PosterCard";
+import { SeasonsGuideSection } from "./SeasonsGuideSection";
 import { CinemaTrailerPlayer } from "./CinemaTrailerPlayer";
 import { FoundersCutReviewCard } from "./FoundersCutReviewCard";
 import { RoomReviewCard } from "./RoomReviewCard";
+import { CastCarouselWithProfile } from "./CastCarouselWithProfile";
 import {
   ShareVerdictCardModal,
   type VerdictCardData,
@@ -463,6 +469,11 @@ export function TitleDetailClient({
                   <span className="rounded-md bg-white/10 px-2.5 py-1 uppercase tracking-wider text-yellow-300">
                     {title.type === "TV_SERIES" ? "TV Series" : "Movie"}
                   </span>
+                  {title.certification && (
+                    <span className="rounded-md border border-white/25 bg-white/5 px-2 py-0.5 text-[11px] font-black tracking-wide text-white">
+                      {title.certification}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1 text-zinc-300">
                     <Calendar className="h-3.5 w-3.5 text-zinc-400" />
                     {title.releaseYear}
@@ -482,6 +493,26 @@ export function TitleDetailClient({
                 <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
                   {title.title}
                 </h1>
+
+                {title.tagline && (
+                  <p className="mt-2 text-sm sm:text-base italic font-medium text-yellow-200/85">
+                    &ldquo;{title.tagline}&rdquo;
+                  </p>
+                )}
+
+                {title.directorOrCreator && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clapperboard className="h-3.5 w-3.5 text-yellow-400/90" />
+                      <span className="text-zinc-400">
+                        {title.type === "TV_SERIES" ? "Created by" : "Directed by"}
+                      </span>
+                      <span className="font-bold text-white">
+                        {title.directorOrCreator}
+                      </span>
+                    </span>
+                  </div>
+                )}
 
                 {title.genres.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -652,8 +683,9 @@ export function TitleDetailClient({
                 </button>
               </div>
 
-              {/* Where to Watch (Platform-Only — Clean Pills) */}
-              {title.watchProviders && title.watchProviders.length > 0 && (
+              {/* Where to Watch (Platform-Only — Clean Pills + Digital Release Date) */}
+              {((title.watchProviders && title.watchProviders.length > 0) ||
+                title.digitalReleaseDate) && (
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">
@@ -665,7 +697,7 @@ export function TitleDetailClient({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {title.watchProviders.map((provider, idx) => (
+                    {(title.watchProviders ?? []).map((provider, idx) => (
                       <div
                         key={`${provider.name}-${provider.type}-${idx}`}
                         className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${
@@ -696,6 +728,18 @@ export function TitleDetailClient({
                         )}
                       </div>
                     ))}
+                    {title.digitalReleaseDate && (
+                      <div className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-bold text-indigo-200">
+                        <Sparkles className="h-3.5 w-3.5 text-indigo-300 shrink-0" />
+                        <span>
+                          Digital / OTT:{" "}
+                          {formatReleaseFull(
+                            title.digitalReleaseDate,
+                            title.releaseYear
+                          )}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -888,65 +932,18 @@ export function TitleDetailClient({
           />
         )}
 
-        {/* Top Billed Cast (Photos + Roles) + Film/Series Facts Sidebar */}
+        {/* Top Billed Cast (Hover Age + Clickable Filmography) + Film/Series Facts Sidebar */}
         <section className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-8 items-start">
-          {/* Top Billed Cast */}
-          <div className="min-w-0 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-black tracking-tight text-white">
-                Top Billed Cast
-              </h2>
-              {title.castDetails.length > 0 && (
-                <span className="text-xs text-zinc-400">
-                  {title.castDetails.length} cast members
-                </span>
-              )}
-            </div>
+          {/* Interactive Top Billed Cast */}
+          <CastCarouselWithProfile
+            castDetails={title.castDetails}
+            titleSlug={title.slug}
+            titleName={title.title}
+            releaseDate={title.releaseDate}
+            releaseYear={title.releaseYear}
+          />
 
-            {title.castDetails.length > 0 ? (
-              <div className="no-scrollbar flex gap-3.5 overflow-x-auto snap-x snap-mandatory pb-2">
-                {title.castDetails.map((actor, idx) => (
-                  <div
-                    key={`${actor.name}-${idx}`}
-                    className="w-[132px] sm:w-[144px] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#10131d] shadow-md"
-                  >
-                    <div className="aspect-[3/4] w-full overflow-hidden bg-[#171b29] flex items-center justify-center">
-                      {actor.profileUrl ? (
-                        <img
-                          src={actor.profileUrl}
-                          alt={actor.name}
-                          className="h-full w-full object-cover object-top"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/5 border border-white/10 text-base font-black text-zinc-400 uppercase">
-                          {actor.name
-                            .split(" ")
-                            .map((w) => w[0])
-                            .join("")
-                            .slice(0, 2)}
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-3 space-y-0.5">
-                      <p className="text-xs font-extrabold text-white line-clamp-2 leading-snug">
-                        {actor.name}
-                      </p>
-                      {actor.character && (
-                        <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">
-                          {actor.character}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-zinc-500">No cast details listed yet.</p>
-            )}
-          </div>
-
-          {/* Facts Sidebar: Status, Original Language, Budget, Revenue */}
+          {/* Facts Sidebar: Status, Certification, Director/Creator, Network/Studio, Language, Budget, Revenue */}
           <aside className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-4">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
               <Info className="h-3.5 w-3.5 text-yellow-400" />
@@ -963,6 +960,42 @@ export function TitleDetailClient({
                   {title.status || "Released"}
                 </dd>
               </div>
+
+              {title.certification && (
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                    <Info className="h-3.5 w-3.5 text-zinc-400" />
+                    Content Rating
+                  </dt>
+                  <dd className="mt-1 font-bold text-white">
+                    {title.certification}
+                  </dd>
+                </div>
+              )}
+
+              {title.directorOrCreator && (
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                    <Clapperboard className="h-3.5 w-3.5 text-zinc-400" />
+                    {title.type === "TV_SERIES" ? "Created By" : "Director"}
+                  </dt>
+                  <dd className="mt-1 font-bold text-white">
+                    {title.directorOrCreator}
+                  </dd>
+                </div>
+              )}
+
+              {title.networkOrStudio && (
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                    <Building2 className="h-3.5 w-3.5 text-zinc-400" />
+                    {title.type === "TV_SERIES" ? "Network" : "Studio"}
+                  </dt>
+                  <dd className="mt-1 font-bold text-white">
+                    {title.networkOrStudio}
+                  </dd>
+                </div>
+              )}
 
               <div>
                 <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
@@ -998,6 +1031,16 @@ export function TitleDetailClient({
             </dl>
           </aside>
         </section>
+
+        {/* TV Series Seasons & Episode Guide Strip (with per-season scores & clickable reviews) */}
+        {title.type === "TV_SERIES" && title.seasons && title.seasons.length > 0 && (
+          <SeasonsGuideSection
+            seriesTitle={title.title}
+            seriesPosterUrl={title.posterUrl}
+            networkOrStudio={title.networkOrStudio}
+            seasons={title.seasons}
+          />
+        )}
 
         {/* Unified Reviews Hub (After Trailer & Cast — Scores live in Hero Scoreboard above) */}
         <div

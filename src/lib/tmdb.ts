@@ -1,4 +1,8 @@
 import type { MediaType } from "./scoring";
+import {
+  fetchMdblistDetails,
+  type SeasonGuideItem,
+} from "./mdblist";
 
 const TMDB_API_BASE = "https://api.themoviedb.org/3";
 const TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500";
@@ -609,8 +613,20 @@ export async function searchTmdb(
 }
 
 export interface CastDetailItem {
+  tmdbPersonId?: number | null;
   name: string;
   character: string | null;
+  profileUrl: string | null;
+}
+
+export interface TmdbPersonProfile {
+  tmdbPersonId: number;
+  name: string;
+  birthday: string | null;
+  deathday: string | null;
+  placeOfBirth: string | null;
+  biography: string | null;
+  knownForDepartment: string | null;
   profileUrl: string | null;
 }
 
@@ -621,10 +637,17 @@ export interface TmdbFullDetails {
   type: MediaType;
   releaseYear: number;
   releaseDate: string | null;
+  latestSeasonAirDate: string | null;
   runtime: string | null;
   status: string | null;
   language: string;
   originalLanguageCode: string;
+  tagline: string | null;
+  certification: string | null;
+  directorOrCreator: string | null;
+  networkOrStudio: string | null;
+  digitalReleaseDate: string | null;
+  seasons: SeasonGuideItem[];
   budget: number | null;
   revenue: number | null;
   genres: string[];
@@ -640,6 +663,44 @@ export interface TmdbFullDetails {
   imdbScore: number | null;
   rottenTomatoesScore: number | null;
   metacriticScore: number | null;
+  letterboxdScore: number | null;
+  traktScore: number | null;
+}
+
+function extractTmdbCertification(params: {
+  type: MediaType;
+  releaseDates?: {
+    results?: Array<{
+      iso_3166_1?: string;
+      release_dates?: Array<{ certification?: string | null }>;
+    }>;
+  };
+  contentRatings?: {
+    results?: Array<{ iso_3166_1?: string; rating?: string | null }>;
+  };
+}): string | null {
+  const preferredRegions = ["US", "IN", "GB"];
+  if (params.type === "TV_SERIES") {
+    const list = params.contentRatings?.results ?? [];
+    for (const region of preferredRegions) {
+      const match = list.find(
+        (r) => r.iso_3166_1 === region && r.rating && r.rating.trim()
+      );
+      if (match?.rating) return match.rating.trim();
+    }
+    const anyMatch = list.find((r) => r.rating && r.rating.trim());
+    return anyMatch?.rating?.trim() || null;
+  }
+
+  const list = params.releaseDates?.results ?? [];
+  for (const region of preferredRegions) {
+    const entry = list.find((r) => r.iso_3166_1 === region);
+    const cert = entry?.release_dates?.find(
+      (d) => d.certification && d.certification.trim()
+    )?.certification;
+    if (cert) return cert.trim();
+  }
+  return null;
 }
 
 export async function getTmdbFullDetails(
@@ -648,50 +709,134 @@ export async function getTmdbFullDetails(
   options?: { skipOmdb?: boolean }
 ): Promise<TmdbFullDetails> {
   const endpoint = type === "TV_SERIES" ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
-  const data = await tmdbFetch<{
-    id: number;
-    title?: string;
-    name?: string;
-    release_date?: string;
-    first_air_date?: string;
-    runtime?: number | null;
-    number_of_seasons?: number | null;
-    status?: string | null;
-    budget?: number | null;
-    revenue?: number | null;
-    original_language?: string;
-    genres?: Array<{ id: number; name: string }>;
-    overview?: string;
-    poster_path?: string | null;
-    backdrop_path?: string | null;
-    vote_average?: number;
-    vote_count?: number;
-    imdb_id?: string | null;
-    external_ids?: { imdb_id?: string | null };
-    credits?: {
-      cast?: Array<{
-        name: string;
-        character?: string | null;
-        profile_path?: string | null;
+  const appendFields =
+    type === "TV_SERIES"
+      ? "credits,external_ids,videos,watch/providers,content_ratings"
+      : "credits,external_ids,videos,watch/providers,release_dates";
+
+  const [data, mdblist] = await Promise.all([
+    tmdbFetch<{
+      id: number;
+      title?: string;
+      name?: string;
+      tagline?: string | null;
+      release_date?: string;
+      first_air_date?: string;
+      last_air_date?: string;
+      runtime?: number | null;
+      number_of_seasons?: number | null;
+      status?: string | null;
+      budget?: number | null;
+      revenue?: number | null;
+      original_language?: string;
+      genres?: Array<{ id: number; name: string }>;
+      overview?: string;
+      poster_path?: string | null;
+      backdrop_path?: string | null;
+      vote_average?: number;
+      vote_count?: number;
+      imdb_id?: string | null;
+      external_ids?: { imdb_id?: string | null };
+      created_by?: Array<{ name?: string | null }>;
+      credits?: {
+        cast?: Array<{
+          id?: number;
+          name: string;
+          character?: string | null;
+          profile_path?: string | null;
+        }>;
+        crew?: Array<{
+          name?: string | null;
+          job?: string | null;
+        }>;
+      };
+      videos?: {
+        results?: TmdbVideoItem[];
+      };
+      seasons?: Array<{
+        season_number?: number;
+        name?: string | null;
+        episode_count?: number | null;
+        air_date?: string | null;
+        poster_path?: string | null;
+        overview?: string | null;
+        vote_average?: number | null;
       }>;
-    };
-    videos?: {
-      results?: TmdbVideoItem[];
-    };
-    networks?: Array<{ name?: string; logo_path?: string | null }>;
-    production_companies?: Array<{ name?: string; logo_path?: string | null }>;
-    "watch/providers"?: TmdbWatchProvidersPayload;
-  }>(endpoint, {
-    append_to_response: "credits,external_ids,videos,watch/providers",
-    language: "en-US",
-  });
+      networks?: Array<{ name?: string; logo_path?: string | null }>;
+      production_companies?: Array<{ name?: string; logo_path?: string | null }>;
+      "watch/providers"?: TmdbWatchProvidersPayload;
+      release_dates?: {
+        results?: Array<{
+          iso_3166_1?: string;
+          release_dates?: Array<{ certification?: string | null }>;
+        }>;
+      };
+      content_ratings?: {
+        results?: Array<{ iso_3166_1?: string; rating?: string | null }>;
+      };
+    }>(endpoint, {
+      append_to_response: appendFields,
+      language: "en-US",
+    }),
+    options?.skipOmdb ? Promise.resolve(null) : fetchMdblistDetails(tmdbId, type),
+  ]);
 
   const rawDate = type === "TV_SERIES" ? data.first_air_date : data.release_date;
   const parsedDate =
     rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
+
+  // For returning TV Series (e.g. Emily in Paris Season 6), track latest season premiere date
+  const tmdbSeasons: SeasonGuideItem[] =
+    type === "TV_SERIES"
+      ? (data.seasons ?? [])
+          .filter((s) => typeof s.season_number === "number" && s.season_number > 0)
+          .map((s) => ({
+            seasonNumber: s.season_number!,
+            name: (s.name ?? "").trim() || `Season ${s.season_number}`,
+            episodeCount:
+              typeof s.episode_count === "number" && s.episode_count > 0
+                ? s.episode_count
+                : null,
+            airDate:
+              s.air_date && /^\d{4}-\d{2}-\d{2}$/.test(s.air_date)
+                ? s.air_date
+                : null,
+            posterUrl: s.poster_path
+              ? `https://image.tmdb.org/t/p/w342${s.poster_path}`
+              : null,
+            overview: s.overview?.trim() || null,
+            tmdbVoteAverage:
+              typeof s.vote_average === "number" && s.vote_average > 0
+                ? Number(s.vote_average.toFixed(2))
+                : null,
+          }))
+          .sort((a, b) => a.seasonNumber - b.seasonNumber)
+      : [];
+
+  const mergedSeasons =
+    tmdbSeasons.length > 0 ? tmdbSeasons : mdblist?.seasons ?? [];
+
+  const nowIso = new Date().toISOString().slice(0, 10);
+  const latestAiredSeasonDate =
+    type === "TV_SERIES"
+      ? [...mergedSeasons]
+          .map((s) => s.airDate)
+          .filter((d): d is string => Boolean(d && d <= nowIso))
+          .sort()
+          .pop() ??
+        (data.last_air_date && /^\d{4}-\d{2}-\d{2}$/.test(data.last_air_date)
+          ? data.last_air_date
+          : null)
+      : null;
+
+  const effectiveReleaseDate =
+    type === "TV_SERIES" && latestAiredSeasonDate
+      ? latestAiredSeasonDate
+      : parsedDate;
+
   const releaseYear =
-    rawDate && !Number.isNaN(Number(rawDate.slice(0, 4)))
-      ? Number(rawDate.slice(0, 4))
+    parsedDate && !Number.isNaN(Number(parsedDate.slice(0, 4)))
+      ? Number(parsedDate.slice(0, 4))
       : new Date().getFullYear();
 
   const runtime =
@@ -701,19 +846,89 @@ export async function getTmdbFullDetails(
         : null
       : formatRuntime(data.runtime);
 
-  const imdbId = data.imdb_id || data.external_ids?.imdb_id || null;
-  const omdb =
-    !options?.skipOmdb && imdbId
-      ? await fetchOmdbRatings(imdbId)
-      : { imdbScore: null, rottenTomatoesScore: null, metacriticScore: null };
+  const imdbId =
+    data.imdb_id || data.external_ids?.imdb_id || mdblist?.imdbId || null;
+
+  // Smart Hybrid Ratings: MDBList primary (1 call = IMDb + RT + Metacritic + Letterboxd + Trakt),
+  // OMDb ONLY as fallback if IMDb, RT, or Metacritic is still missing!
+  let imdbScore = mdblist?.imdbScore ?? null;
+  let rottenTomatoesScore = mdblist?.rottenTomatoesScore ?? null;
+  let metacriticScore = mdblist?.metacriticScore ?? null;
+  const letterboxdScore = mdblist?.letterboxdScore ?? null;
+  const traktScore = mdblist?.traktScore ?? null;
+
+  const needsOmdbFallback =
+    !options?.skipOmdb &&
+    Boolean(imdbId) &&
+    (imdbScore === null ||
+      (type === "MOVIE" &&
+        (rottenTomatoesScore === null || metacriticScore === null)));
+
+  if (needsOmdbFallback && imdbId) {
+    const omdb = await fetchOmdbRatings(imdbId);
+    imdbScore = imdbScore ?? omdb.imdbScore;
+    rottenTomatoesScore = rottenTomatoesScore ?? omdb.rottenTomatoesScore;
+    metacriticScore = metacriticScore ?? omdb.metacriticScore;
+  }
 
   const castDetails: CastDetailItem[] = (data.credits?.cast ?? [])
     .slice(0, 12)
     .map((c) => ({
+      tmdbPersonId: typeof c.id === "number" ? c.id : null,
       name: c.name,
       character: c.character?.trim() || null,
       profileUrl: c.profile_path ? `${TMDB_PROFILE_BASE}${c.profile_path}` : null,
     }));
+
+  const dedupeNames = (names: Array<string | undefined | null>) => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of names) {
+      const clean = raw?.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+    }
+    return out;
+  };
+
+  const directorOrCreator =
+    type === "TV_SERIES"
+      ? dedupeNames((data.created_by ?? []).map((c) => c.name))
+          .slice(0, 2)
+          .join(", ") || null
+      : dedupeNames(
+          (data.credits?.crew ?? [])
+            .filter((c) => c.job === "Director")
+            .map((c) => c.name)
+        )
+          .slice(0, 2)
+          .join(", ") || null;
+
+  const networkOrStudio =
+    type === "TV_SERIES"
+      ? mdblist?.network ||
+        dedupeNames((data.networks ?? []).map((n) => n.name))
+          .slice(0, 2)
+          .join(", ") ||
+        null
+      : dedupeNames((data.production_companies ?? []).map((c) => c.name))
+          .slice(0, 2)
+          .join(", ") ||
+        dedupeNames(mdblist?.studios ?? []).slice(0, 2).join(", ") ||
+        null;
+
+  const tagline = data.tagline?.trim() || mdblist?.tagline || null;
+  const certification =
+    extractTmdbCertification({
+      type,
+      releaseDates: data.release_dates,
+      contentRatings: data.content_ratings,
+    }) ||
+    mdblist?.certification ||
+    null;
 
   const budget =
     typeof data.budget === "number" && data.budget > 0 ? data.budget : null;
@@ -730,7 +945,7 @@ export async function getTmdbFullDetails(
     rawProviders: data["watch/providers"],
     type,
     status: data.status?.trim() || null,
-    releaseDate: parsedDate,
+    releaseDate: effectiveReleaseDate,
     networks: data.networks,
     productionCompanies: data.production_companies,
   });
@@ -741,11 +956,18 @@ export async function getTmdbFullDetails(
     title: (type === "TV_SERIES" ? data.name : data.title) || "Untitled",
     type,
     releaseYear,
-    releaseDate: parsedDate,
+    releaseDate: effectiveReleaseDate,
+    latestSeasonAirDate: latestAiredSeasonDate,
     runtime,
     status: data.status?.trim() || null,
     language: formatLanguage(data.original_language),
     originalLanguageCode: data.original_language || "en",
+    tagline,
+    certification,
+    directorOrCreator,
+    networkOrStudio,
+    digitalReleaseDate: mdblist?.digitalReleaseDate ?? null,
+    seasons: mergedSeasons,
     budget,
     revenue,
     genres: (data.genres ?? []).slice(0, 4).map((g) => g.name),
@@ -760,10 +982,76 @@ export async function getTmdbFullDetails(
     watchProviders,
     tmdbVoteAverage: Number((data.vote_average ?? 0).toFixed(1)),
     tmdbVoteCount: data.vote_count ?? 0,
-    imdbScore: omdb.imdbScore,
-    rottenTomatoesScore: omdb.rottenTomatoesScore,
-    metacriticScore: omdb.metacriticScore,
+    imdbScore,
+    rottenTomatoesScore,
+    metacriticScore,
+    letterboxdScore,
+    traktScore,
   };
+}
+
+/**
+ * Fetches actor/person birthday, birthplace & short bio from TMDB (by ID or name lookup)
+ * for hover age tooltips & actor mini-profile sheets.
+ */
+export async function fetchTmdbPersonProfile(params: {
+  personId?: number | null;
+  name?: string | null;
+}): Promise<TmdbPersonProfile | null> {
+  if (!isTmdbConfigured()) return null;
+
+  let resolvedId = params.personId && params.personId > 0 ? params.personId : null;
+  if (!resolvedId && params.name?.trim()) {
+    try {
+      const search = await tmdbFetch<{
+        results?: Array<{ id: number; name?: string }>;
+      }>("/search/person", {
+        query: params.name.trim(),
+        include_adult: "false",
+        language: "en-US",
+        page: 1,
+      });
+      resolvedId = search.results?.[0]?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  if (!resolvedId) return null;
+
+  try {
+    const person = await tmdbFetch<{
+      id: number;
+      name?: string;
+      birthday?: string | null;
+      deathday?: string | null;
+      place_of_birth?: string | null;
+      biography?: string | null;
+      known_for_department?: string | null;
+      profile_path?: string | null;
+    }>(`/person/${resolvedId}`, { language: "en-US" });
+
+    return {
+      tmdbPersonId: person.id,
+      name: person.name?.trim() || params.name?.trim() || "Unknown",
+      birthday:
+        person.birthday && /^\d{4}-\d{2}-\d{2}$/.test(person.birthday)
+          ? person.birthday
+          : null,
+      deathday:
+        person.deathday && /^\d{4}-\d{2}-\d{2}$/.test(person.deathday)
+          ? person.deathday
+          : null,
+      placeOfBirth: person.place_of_birth?.trim() || null,
+      biography: person.biography?.trim() || null,
+      knownForDepartment: person.known_for_department?.trim() || null,
+      profileUrl: person.profile_path
+        ? `${TMDB_PROFILE_BASE}${person.profile_path}`
+        : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 interface RawDiscoverResult {
@@ -793,8 +1081,22 @@ async function discoverSingleQuery(
   };
 }
 
-function buildDateParams(type: MediaType, dateGte: string, dateLte: string) {
+function buildDateParams(
+  type: MediaType,
+  dateGte: string,
+  dateLte: string,
+  useEpisodeAirDate = false
+) {
   if (type === "TV_SERIES") {
+    if (useEpisodeAirDate) {
+      return {
+        "air_date.gte": dateGte,
+        "air_date.lte": dateLte,
+        // Exclude Talk (10767), News (10763), Soap (10766), Reality (10764) so returning
+        // scripted hits like Emily in Paris, Stranger Things, Severance surface cleanly
+        without_genres: "10767,10763,10766,10764",
+      };
+    }
     return {
       "first_air_date.gte": dateGte,
       "first_air_date.lte": dateLte,
@@ -812,11 +1114,20 @@ export async function discoverTmdbByDateRange(params: {
   type: MediaType;
   industry: IndustryBucket;
   minVotesOverride?: number;
+  useEpisodeAirDate?: boolean;
   page?: number;
 }) {
-  const { dateGte, dateLte, type, industry, minVotesOverride, page = 1 } = params;
+  const {
+    dateGte,
+    dateLte,
+    type,
+    industry,
+    minVotesOverride,
+    useEpisodeAirDate = false,
+    page = 1,
+  } = params;
   const endpoint = type === "TV_SERIES" ? "/discover/tv" : "/discover/movie";
-  const dateParams = buildDateParams(type, dateGte, dateLte);
+  const dateParams = buildDateParams(type, dateGte, dateLte, useEpisodeAirDate);
 
   const baseParams: Record<string, string | number | undefined> = {
     include_adult: "false",
@@ -933,9 +1244,56 @@ export async function discoverTmdbRecentWindow(params: {
         ? 3
         : 5;
 
+  const dateGte = start.toISOString().slice(0, 10);
+  const dateLte = end.toISOString().slice(0, 10);
+
+  if (type === "TV_SERIES") {
+    // Query BOTH new Season 1 premieres AND returning hit series with newly aired episodes
+    // (e.g. Emily in Paris, Stranger Things, Severance, House of the Dragon)
+    const returningMinVotes =
+      industry === "HOLLYWOOD" ? 80 : industry === "BOLLYWOOD" ? 15 : 25;
+
+    const [premieres, returning] = await Promise.all([
+      discoverTmdbByDateRange({
+        dateGte,
+        dateLte,
+        type,
+        industry,
+        minVotesOverride,
+        useEpisodeAirDate: false,
+        page,
+      }),
+      discoverTmdbByDateRange({
+        dateGte,
+        dateLte,
+        type,
+        industry,
+        minVotesOverride: returningMinVotes,
+        useEpisodeAirDate: true,
+        page,
+      }),
+    ]);
+
+    const seen = new Set<number>();
+    const merged: RawDiscoverResult[] = [];
+    for (const item of [...premieres.results, ...returning.results]) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    merged.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+
+    return {
+      page,
+      totalPages: Math.max(premieres.totalPages, returning.totalPages),
+      results: merged,
+    };
+  }
+
   return discoverTmdbByDateRange({
-    dateGte: start.toISOString().slice(0, 10),
-    dateLte: end.toISOString().slice(0, 10),
+    dateGte,
+    dateLte,
     type,
     industry,
     minVotesOverride,

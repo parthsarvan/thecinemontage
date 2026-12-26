@@ -51,6 +51,12 @@ model Title {
   runtime               String?
   status                String?
   language              String       @default("English")
+  tagline               String?
+  certification         String?
+  directorOrCreator     String?
+  networkOrStudio       String?
+  digitalReleaseDate    DateTime?
+  seasons               Json?
   budget                BigInt?
   revenue               BigInt?
   genres                String[]

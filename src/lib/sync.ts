@@ -15,10 +15,17 @@ import { fetchRssReviewRadar, type RssSourceKey } from "./rss";
 import { dispatchReviewLiveNotifications } from "./notifications";
 import {
   generateCineMontageReview,
+  generateSeasonReviewsWithGemini,
   isGeminiConfigured,
   syncVerdictLineInReview,
   type ReviewGenerationInput,
 } from "./aiReview";
+import {
+  calibrateSeasonsForSeries,
+  isSeasonUpcoming,
+  parseStoredSeasons,
+} from "./seasons";
+import type { SeasonGuideItem } from "./mdblist";
 import {
   computeFoundersCutFromPlatforms,
   getVerdict,
@@ -140,6 +147,39 @@ async function resolveReviewForScoreUpdate(params: {
   );
 }
 
+/**
+ * For movies, returns TMDB's releaseDate.
+ * For returning TV series (e.g., Emily in Paris dropping a new season in 2026),
+ * prefers the newest released season's airDate (up to 3 days ahead) so the
+ * show surfaces in "Latest on theCineMontage" when a new season premieres.
+ */
+function resolveEffectiveReleaseDate(details: TmdbFullDetails): Date | null {
+  const baseDate = details.releaseDate
+    ? new Date(`${details.releaseDate}T00:00:00Z`)
+    : null;
+  if (details.type !== "TV_SERIES" || details.seasons.length === 0) {
+    return baseDate;
+  }
+
+  const cutoff = new Date();
+  cutoff.setUTCDate(cutoff.getUTCDate() + 3);
+  const cutoffIso = cutoff.toISOString().slice(0, 10);
+
+  const latestAiredSeason = details.seasons
+    .map((s) => s.airDate)
+    .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= cutoffIso))
+    .sort()
+    .pop();
+
+  if (latestAiredSeason) {
+    const seasonDate = new Date(`${latestAiredSeason}T00:00:00Z`);
+    if (!baseDate || seasonDate.getTime() > baseDate.getTime()) {
+      return seasonDate;
+    }
+  }
+  return baseDate;
+}
+
 async function createTitleFromDetails(params: {
   details: TmdbFullDetails;
   extraScores?: Partial<PlatformScoresInput>;
@@ -165,6 +205,56 @@ async function createTitleFromDetails(params: {
       })
     : null;
 
+  // Calibrate per-season scores for TV Series & auto-generate season reviews in 1 Gemini call
+  let calibratedSeasons: SeasonGuideItem[] = [];
+  if (details.type === "TV_SERIES" && details.seasons.length > 0) {
+    calibratedSeasons = calibrateSeasonsForSeries({
+      incomingSeasons: details.seasons,
+      seriesFoundersCutScore: foundersCutScore,
+      seriesTmdbVoteAverage: details.tmdbVoteAverage,
+      isSeriesUpcoming: isUpcoming,
+    });
+
+    if (!isUpcoming && isGeminiConfigured()) {
+      const airedTargets = calibratedSeasons.filter(
+        (s) => !isSeasonUpcoming(s.airDate) && !s.isPersonalReview
+      );
+      if (airedTargets.length > 0) {
+        try {
+          const seasonRes = await generateSeasonReviewsWithGemini({
+            title: details.title,
+            releaseYear: details.releaseYear,
+            language: details.language,
+            genres: details.genres,
+            castMembers: details.castMembers,
+            networkOrStudio: details.networkOrStudio,
+            intro: details.intro,
+            seriesFoundersCutScore: foundersCutScore,
+            tmdbId: details.tmdbId,
+            seasons: airedTargets.map((s) => ({
+              seasonNumber: s.seasonNumber,
+              name: s.name,
+              episodeCount: s.episodeCount,
+              airDate: s.airDate,
+              overview: s.overview ?? null,
+              score: s.score ?? null,
+            })),
+          });
+          calibratedSeasons = calibratedSeasons.map((s) =>
+            seasonRes.reviewsBySeason[s.seasonNumber]
+              ? { ...s, review: seasonRes.reviewsBySeason[s.seasonNumber] }
+              : s
+          );
+        } catch (err) {
+          console.warn(
+            `[AutoSeasonReviews] Skipped for "${details.title}":`,
+            err instanceof Error ? err.message : err
+          );
+        }
+      }
+    }
+  }
+
   return prisma.title.create({
     data: {
       slug,
@@ -173,12 +263,21 @@ async function createTitleFromDetails(params: {
       title: details.title,
       type: details.type,
       releaseYear: details.releaseYear,
-      releaseDate: details.releaseDate
-        ? new Date(`${details.releaseDate}T00:00:00Z`)
-        : null,
+      releaseDate: resolveEffectiveReleaseDate(details),
       runtime: details.runtime,
       status: details.status,
       language: details.language,
+      tagline: details.tagline,
+      certification: details.certification,
+      directorOrCreator: details.directorOrCreator,
+      networkOrStudio: details.networkOrStudio,
+      digitalReleaseDate: details.digitalReleaseDate
+        ? new Date(`${details.digitalReleaseDate}T00:00:00Z`)
+        : null,
+      seasons:
+        calibratedSeasons.length > 0
+          ? (calibratedSeasons as unknown as object)
+          : undefined,
       budget: details.budget !== null ? BigInt(Math.round(details.budget)) : null,
       revenue: details.revenue !== null ? BigInt(Math.round(details.revenue)) : null,
       genres: details.genres,
@@ -197,6 +296,8 @@ async function createTitleFromDetails(params: {
       imdbScore: isUpcoming ? null : details.imdbScore,
       rottenTomatoesScore: isUpcoming ? null : details.rottenTomatoesScore,
       metacriticScore: isUpcoming ? null : details.metacriticScore,
+      letterboxdScore: isUpcoming ? null : details.letterboxdScore,
+      traktScore: isUpcoming ? null : details.traktScore,
       indianExpressScore: isUpcoming
         ? null
         : extraScores?.indianExpressScore ?? null,
@@ -319,6 +420,8 @@ export async function runIndustrySync(
               imdbScore: details.imdbScore,
               rottenTomatoesScore: details.rottenTomatoesScore,
               metacriticScore: details.metacriticScore,
+              letterboxdScore: details.letterboxdScore,
+              traktScore: details.traktScore,
             },
             tmdbVoteAverage: details.tmdbVoteAverage,
             tmdbVoteCount: details.tmdbVoteCount,
@@ -356,6 +459,21 @@ export async function runIndustrySync(
                 isUpcoming: false,
                 status: details.status ?? "Released",
                 runtime: details.runtime,
+                tagline: details.tagline ?? undefined,
+                certification: details.certification ?? undefined,
+                directorOrCreator: details.directorOrCreator ?? undefined,
+                networkOrStudio: details.networkOrStudio ?? undefined,
+                digitalReleaseDate: details.digitalReleaseDate
+                  ? new Date(`${details.digitalReleaseDate}T00:00:00Z`)
+                  : undefined,
+                seasons:
+                  details.seasons.length > 0
+                    ? (details.seasons as unknown as object)
+                    : undefined,
+                castDetails:
+                  details.castDetails.length > 0
+                    ? (details.castDetails as unknown as object)
+                    : undefined,
                 budget:
                   details.budget !== null ? BigInt(Math.round(details.budget)) : undefined,
                 revenue:
@@ -363,6 +481,8 @@ export async function runIndustrySync(
                 imdbScore: details.imdbScore,
                 rottenTomatoesScore: details.rottenTomatoesScore,
                 metacriticScore: details.metacriticScore,
+                letterboxdScore: details.letterboxdScore,
+                traktScore: details.traktScore,
                 foundersCutScore: resolved.score,
                 ...(graduatedReview ? { foundersCutReview: graduatedReview } : {}),
                 watchProviders:
@@ -798,6 +918,8 @@ export async function runCatalogRefresh(
         let freshImdb: number | null = null;
         let freshRt: number | null = null;
         let freshMeta: number | null = null;
+        let freshLetterboxd: number | null = null;
+        let freshTrakt: number | null = null;
         let freshTmdbAvg = 0;
         let freshTmdbVotes = 0;
 
@@ -807,6 +929,13 @@ export async function runCatalogRefresh(
         let freshRuntime: string | null = existing.runtime;
         let freshImdbId: string | null = existing.imdbId;
         let freshTrailerKey: string | null = existing.trailerKey;
+        let freshTagline: string | null = existing.tagline;
+        let freshCertification: string | null = existing.certification;
+        let freshDirectorOrCreator: string | null = existing.directorOrCreator;
+        let freshNetworkOrStudio: string | null = existing.networkOrStudio;
+        let freshDigitalReleaseDate: Date | null = existing.digitalReleaseDate;
+        let freshIncomingSeasons: SeasonGuideItem[] = [];
+        let freshCastDetails: object | undefined = undefined;
         let freshWatchProviders: object | undefined = undefined;
 
         if (existing.tmdbId !== null) {
@@ -817,6 +946,8 @@ export async function runCatalogRefresh(
           freshImdb = details.imdbScore;
           freshRt = details.rottenTomatoesScore;
           freshMeta = details.metacriticScore;
+          freshLetterboxd = details.letterboxdScore;
+          freshTrakt = details.traktScore;
           freshTmdbAvg = details.tmdbVoteAverage;
           freshTmdbVotes = details.tmdbVoteCount;
 
@@ -834,6 +965,25 @@ export async function runCatalogRefresh(
           }
           if (!existing.trailerKey && details.trailerKey) {
             freshTrailerKey = details.trailerKey;
+          }
+          if (details.tagline) freshTagline = details.tagline;
+          if (details.certification) freshCertification = details.certification;
+          if (details.directorOrCreator) {
+            freshDirectorOrCreator = details.directorOrCreator;
+          }
+          if (details.networkOrStudio) {
+            freshNetworkOrStudio = details.networkOrStudio;
+          }
+          if (details.digitalReleaseDate) {
+            freshDigitalReleaseDate = new Date(
+              `${details.digitalReleaseDate}T00:00:00Z`
+            );
+          }
+          if (details.seasons.length > 0) {
+            freshIncomingSeasons = details.seasons;
+          }
+          if (details.castDetails.length > 0) {
+            freshCastDetails = details.castDetails as unknown as object;
           }
           if (details.watchProviders.length > 0) {
             freshWatchProviders = details.watchProviders as unknown as object;
@@ -854,10 +1004,12 @@ export async function runCatalogRefresh(
           freshMeta = omdb.metacriticScore;
         }
 
-        // Only replace scores when fresh non-null values arrive (never wipe on transient OMDb glitch)
+        // Only replace scores when fresh non-null values arrive (never wipe on transient glitch)
         const nextImdb = freshImdb ?? existing.imdbScore;
         const nextRt = freshRt ?? existing.rottenTomatoesScore;
         const nextMeta = freshMeta ?? existing.metacriticScore;
+        const nextLetterboxd = freshLetterboxd ?? existing.letterboxdScore;
+        const nextTrakt = freshTrakt ?? existing.traktScore;
 
         const revenueChanged = freshRevenue !== existing.revenue;
         const metadataChanged =
@@ -865,12 +1017,18 @@ export async function runCatalogRefresh(
           freshStatus !== existing.status ||
           freshRuntime !== existing.runtime ||
           freshImdbId !== existing.imdbId ||
-          freshTrailerKey !== existing.trailerKey;
+          freshTrailerKey !== existing.trailerKey ||
+          freshTagline !== existing.tagline ||
+          freshCertification !== existing.certification ||
+          freshDirectorOrCreator !== existing.directorOrCreator ||
+          freshNetworkOrStudio !== existing.networkOrStudio;
 
         const rawScoresChanged =
           nextImdb !== existing.imdbScore ||
           nextRt !== existing.rottenTomatoesScore ||
-          nextMeta !== existing.metacriticScore;
+          nextMeta !== existing.metacriticScore ||
+          nextLetterboxd !== existing.letterboxdScore ||
+          nextTrakt !== existing.traktScore;
 
         let nextFoundersCutScore = existing.foundersCutScore;
         let nextIsUpcoming = existing.isUpcoming;
@@ -885,9 +1043,9 @@ export async function runCatalogRefresh(
             ignScore: existing.ignScore,
             indianExpressScore: existing.indianExpressScore,
             toiScore: existing.toiScore,
-            letterboxdScore: existing.letterboxdScore,
+            letterboxdScore: nextLetterboxd,
             justWatchScore: existing.justWatchScore,
-            traktScore: existing.traktScore,
+            traktScore: nextTrakt,
             bollywoodHungamaScore: existing.bollywoodHungamaScore,
             moctaleScore: existing.moctaleScore,
           });
@@ -953,6 +1111,67 @@ export async function runCatalogRefresh(
           });
         }
 
+        // Calibrate TV Series seasons preserving existing manual scores & personal reviews!
+        let freshSeasons: object | undefined = undefined;
+        if (existing.type === "TV_SERIES" && freshIncomingSeasons.length > 0) {
+          const prevSeasons = parseStoredSeasons(existing.seasons);
+          const prevSeasonNums = new Set(prevSeasons.map((s) => s.seasonNumber));
+
+          let calibrated = calibrateSeasonsForSeries({
+            incomingSeasons: freshIncomingSeasons,
+            existingSeasons: existing.seasons,
+            seriesFoundersCutScore: nextFoundersCutScore,
+            seriesTmdbVoteAverage: freshTmdbAvg > 0 ? freshTmdbAvg : null,
+            isSeriesUpcoming: nextIsUpcoming,
+          });
+
+          // If a brand-new aired season dropped (or upcoming graduated), generate its season review!
+          const newAiredNeedingReview = calibrated.filter(
+            (s) =>
+              !nextIsUpcoming &&
+              !isSeasonUpcoming(s.airDate) &&
+              !s.isPersonalReview &&
+              !s.review?.trim() &&
+              (graduatedNow || !prevSeasonNums.has(s.seasonNumber))
+          );
+
+          if (newAiredNeedingReview.length > 0 && isGeminiConfigured()) {
+            try {
+              const seasonRes = await generateSeasonReviewsWithGemini({
+                title: existing.title,
+                releaseYear: existing.releaseYear,
+                language: existing.language,
+                genres: existing.genres,
+                castMembers: existing.castMembers,
+                networkOrStudio: freshNetworkOrStudio,
+                intro: existing.intro,
+                seriesFoundersCutScore: nextFoundersCutScore,
+                tmdbId: existing.tmdbId,
+                seasons: newAiredNeedingReview.map((s) => ({
+                  seasonNumber: s.seasonNumber,
+                  name: s.name,
+                  episodeCount: s.episodeCount,
+                  airDate: s.airDate,
+                  overview: s.overview ?? null,
+                  score: s.score ?? null,
+                })),
+              });
+              calibrated = calibrated.map((s) =>
+                seasonRes.reviewsBySeason[s.seasonNumber]
+                  ? { ...s, review: seasonRes.reviewsBySeason[s.seasonNumber] }
+                  : s
+              );
+            } catch (err) {
+              console.warn(
+                `[CatalogRefresh SeasonReviews] Skipped for "${existing.title}":`,
+                err instanceof Error ? err.message : err
+              );
+            }
+          }
+
+          freshSeasons = calibrated as unknown as object;
+        }
+
         // Always update updatedAt so Tier 2 rotates cleanly across the entire catalog
         await prisma.title.update({
           where: { id: existing.id },
@@ -963,11 +1182,20 @@ export async function runCatalogRefresh(
             status: freshStatus,
             runtime: freshRuntime,
             trailerKey: freshTrailerKey,
+            tagline: freshTagline,
+            certification: freshCertification,
+            directorOrCreator: freshDirectorOrCreator,
+            networkOrStudio: freshNetworkOrStudio,
+            digitalReleaseDate: freshDigitalReleaseDate,
+            ...(freshSeasons ? { seasons: freshSeasons } : {}),
+            ...(freshCastDetails ? { castDetails: freshCastDetails } : {}),
             ...(freshWatchProviders ? { watchProviders: freshWatchProviders } : {}),
             isUpcoming: nextIsUpcoming,
             imdbScore: nextImdb,
             rottenTomatoesScore: nextRt,
             metacriticScore: nextMeta,
+            letterboxdScore: nextLetterboxd,
+            traktScore: nextTrakt,
             foundersCutScore: nextFoundersCutScore,
             ...(nextReviewUpdate ? { foundersCutReview: nextReviewUpdate } : {}),
             updatedAt: new Date(),

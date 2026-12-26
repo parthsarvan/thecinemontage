@@ -374,7 +374,7 @@ html[data-theme="light"] [data-cinema-hero="true"] {
   color: #ffffff !important;
 }
 
-html[data-theme="light"] [data-keep-dark="true"] {
+html[data-theme="light"] [data-keep-dark="true"]:not([data-overlay="true"]) {
   background-color: #0b0d12 !important;
   color: #ffffff !important;
   border-color: rgba(15, 23, 42, 0.25) !important;
@@ -386,4 +386,12 @@ html[data-theme="light"] [data-keep-dark="true"] .text-white {
 
 html[data-theme="light"] [data-keep-dark="true"] .text-zinc-300 {
   color: #d4d4d8 !important;
+}
+
+html[data-theme="light"] [data-keep-dark="true"] .text-zinc-200 {
+  color: #e4e4e7 !important;
+}
+
+html[data-theme="light"] [data-keep-dark="true"] .text-yellow-300 {
+  color: #fde047 !important;
 }

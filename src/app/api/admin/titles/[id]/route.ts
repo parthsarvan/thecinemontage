@@ -8,6 +8,7 @@ import {
 } from "@/lib/scoring";
 import { dispatchReviewLiveNotifications } from "@/lib/notifications";
 import { parseYouTubeKey } from "@/lib/tmdb";
+import { syncVerdictLineInReview } from "@/lib/aiReview";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -122,16 +123,31 @@ export async function PATCH(
       }
     }
 
+    const incomingReview =
+      body.foundersCutReview !== undefined
+        ? String(body.foundersCutReview).trim() || null
+        : existing.foundersCutReview;
+
+    const nextType =
+      body.type === "TV_SERIES"
+        ? "TV_SERIES"
+        : body.type === "MOVIE"
+          ? "MOVIE"
+          : existing.type;
+
+    const syncedReview =
+      !nextIsUpcoming &&
+      incomingReview &&
+      foundersCutScore !== existing.foundersCutScore &&
+      incomingReview === existing.foundersCutReview
+        ? syncVerdictLineInReview(incomingReview, foundersCutScore, nextType)
+        : incomingReview;
+
     const updated = await prisma.title.update({
       where: { id },
       data: {
         title: body.title ? String(body.title).trim() : existing.title,
-        type:
-          body.type === "TV_SERIES"
-            ? "TV_SERIES"
-            : body.type === "MOVIE"
-              ? "MOVIE"
-              : existing.type,
+        type: nextType,
         releaseYear: Number(body.releaseYear) || existing.releaseYear,
         releaseDate:
           body.releaseDate !== undefined
@@ -146,6 +162,27 @@ export async function PATCH(
             ? String(body.status).trim() || null
             : existing.status,
         language: body.language ? String(body.language).trim() : existing.language,
+        tagline:
+          body.tagline !== undefined
+            ? String(body.tagline).trim() || null
+            : existing.tagline,
+        certification:
+          body.certification !== undefined
+            ? String(body.certification).trim() || null
+            : existing.certification,
+        directorOrCreator:
+          body.directorOrCreator !== undefined
+            ? String(body.directorOrCreator).trim() || null
+            : existing.directorOrCreator,
+        networkOrStudio:
+          body.networkOrStudio !== undefined
+            ? String(body.networkOrStudio).trim() || null
+            : existing.networkOrStudio,
+        digitalReleaseDate:
+          body.digitalReleaseDate !== undefined
+            ? parseOptionalDate(body.digitalReleaseDate)
+            : existing.digitalReleaseDate,
+        seasons: Array.isArray(body.seasons) ? body.seasons : undefined,
         budget:
           body.budget !== undefined
             ? parseOptionalBigInt(body.budget)
@@ -194,10 +231,7 @@ export async function PATCH(
             ? Boolean(body.isPersonalReview)
             : existing.isPersonalReview,
         foundersCutScore,
-        foundersCutReview:
-          body.foundersCutReview !== undefined
-            ? String(body.foundersCutReview).trim() || null
-            : existing.foundersCutReview,
+        foundersCutReview: syncedReview,
         ...platformInputs,
       },
     });

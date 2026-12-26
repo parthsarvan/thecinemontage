@@ -9,6 +9,7 @@ import {
 import { slugifyTitle } from "@/lib/slug";
 import { parseYouTubeKey } from "@/lib/tmdb";
 import { dispatchReviewLiveNotifications } from "@/lib/notifications";
+import { calibrateSeasonsForSeries, parseStoredSeasons } from "@/lib/seasons";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -89,6 +90,18 @@ export async function POST(request: Request) {
     const runtime = body.runtime ? String(body.runtime).trim() : null;
     const status = body.status ? String(body.status).trim() : null;
     const language = String(body.language ?? "English").trim() || "English";
+    const tagline = body.tagline ? String(body.tagline).trim() : null;
+    const certification = body.certification
+      ? String(body.certification).trim()
+      : null;
+    const directorOrCreator = body.directorOrCreator
+      ? String(body.directorOrCreator).trim()
+      : null;
+    const networkOrStudio = body.networkOrStudio
+      ? String(body.networkOrStudio).trim()
+      : null;
+    const digitalReleaseDate = parseOptionalDate(body.digitalReleaseDate);
+    const seasons = Array.isArray(body.seasons) ? body.seasons : undefined;
     const budget = parseOptionalBigInt(body.budget);
     const revenue = parseOptionalBigInt(body.revenue);
     const genres = parseStringArray(body.genres);
@@ -166,6 +179,15 @@ export async function POST(request: Request) {
       foundersCutScore = generated.snappedScore;
     }
 
+    const calibratedSeasons =
+      type === "TV_SERIES" && seasons && seasons.length > 0
+        ? calibrateSeasonsForSeries({
+            incomingSeasons: parseStoredSeasons(seasons),
+            seriesFoundersCutScore: foundersCutScore,
+            isSeriesUpcoming: isUpcoming,
+          })
+        : null;
+
     // Check if this title already exists by imdbId or tmdbId (e.g. already listed under Coming Soon)
     const cleanTmdbId = tmdbId && !Number.isNaN(tmdbId) ? tmdbId : null;
     const lookupOr: Array<{ imdbId?: string; tmdbId?: number }> = [];
@@ -192,6 +214,17 @@ export async function POST(request: Request) {
               runtime: runtime ?? existing.runtime,
               status: status ?? existing.status,
               language,
+              tagline: tagline ?? existing.tagline,
+              certification: certification ?? existing.certification,
+              directorOrCreator:
+                directorOrCreator ?? existing.directorOrCreator,
+              networkOrStudio: networkOrStudio ?? existing.networkOrStudio,
+              digitalReleaseDate:
+                digitalReleaseDate ?? existing.digitalReleaseDate,
+              seasons:
+                calibratedSeasons && calibratedSeasons.length > 0
+                  ? (calibratedSeasons as unknown as object)
+                  : undefined,
               budget: budget ?? existing.budget,
               revenue: revenue ?? existing.revenue,
               genres: genres.length > 0 ? genres : existing.genres,
@@ -262,6 +295,15 @@ export async function POST(request: Request) {
         runtime,
         status,
         language,
+        tagline,
+        certification,
+        directorOrCreator,
+        networkOrStudio,
+        digitalReleaseDate,
+        seasons:
+          calibratedSeasons && calibratedSeasons.length > 0
+            ? (calibratedSeasons as unknown as object)
+            : seasons,
         budget,
         revenue,
         genres,

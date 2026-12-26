@@ -366,3 +366,302 @@ export async function generateCineMontageReview(
     usedGoogleSearch,
   };
 }
+
+// ============================================================================
+// PER-SEASON AI REVIEW GENERATOR (1 Gemini call generates ALL seasons at once!)
+// ============================================================================
+
+export interface SeasonReviewCandidate {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number | null;
+  airDate: string | null;
+  overview: string | null;
+  score: number | null;
+  isPersonalReview?: boolean;
+}
+
+export interface SeasonReviewsGenerationInput {
+  title: string;
+  releaseYear: number;
+  language: string;
+  genres: string[];
+  castMembers: string[];
+  networkOrStudio?: string | null;
+  intro: string;
+  seriesFoundersCutScore: number;
+  tmdbId?: number | null;
+  seasons: SeasonReviewCandidate[];
+}
+
+export interface GeneratedSeasonReviewsResult {
+  reviewsBySeason: Record<number, string>;
+  model: string;
+  generatedCount: number;
+}
+
+async function fetchTmdbSeasonEpisodeTitles(
+  tmdbId: number | null | undefined,
+  seasonNumber: number
+): Promise<string[]> {
+  if (!tmdbId || Number.isNaN(tmdbId)) return [];
+  const bearer = process.env.TMDB_READ_ACCESS_TOKEN?.trim();
+  const apiKey = process.env.TMDB_API_KEY?.trim();
+  if (!bearer && !apiKey) return [];
+
+  const url = new URL(`${TMDB_API_BASE}/tv/${tmdbId}/season/${seasonNumber}`);
+  url.searchParams.set("language", "en-US");
+  if (!bearer && apiKey) {
+    url.searchParams.set("api_key", apiKey);
+  }
+
+  try {
+    const res = await fetch(url.toString(), {
+      headers: bearer
+        ? {
+            Authorization: `Bearer ${bearer}`,
+            Accept: "application/json",
+          }
+        : { Accept: "application/json" },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      episodes?: Array<{ episode_number?: number; name?: string | null }>;
+    };
+    return (data.episodes ?? [])
+      .slice(0, 12)
+      .map((ep) =>
+        ep.name?.trim()
+          ? `Ep ${ep.episode_number ?? "?"}: ${ep.name.trim()}`
+          : ""
+      )
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function buildCompactSeasonToneRule(score: number): string {
+  const verdict = getVerdict(score, "TV_SERIES");
+  const scoreStr = formatScore(score);
+  switch (verdict.tier) {
+    case "premium":
+      return `${scoreStr}/5 ("${verdict.message}") -> Enthusiastic (~85% praise, 1 small nitpick).`;
+    case "theater":
+      return `${scoreStr}/5 ("${verdict.message}") -> Clearly positive (~75% praise, 25% light flaws), no "masterpiece" hype.`;
+    case "flex":
+      return `${scoreStr}/5 ("${verdict.message}") -> Balanced/mixed (~55% positives, 45% clear flaws). No "must-see" or "masterpiece" hype.`;
+    case "home":
+      return `${scoreStr}/5 ("${verdict.message}") -> Clearly critical/disappointed (~30% bright spots, 70% why it drags or falls short). Mention flaws right away; no hype words.`;
+    case "skip":
+      return `${scoreStr}/5 ("${verdict.message}") -> Blunt and critical (~85% why it misses the mark). Advise skipping.`;
+  }
+}
+
+function cleanGeneratedSeasonReview(
+  raw: string,
+  score: number | null
+): string {
+  let text = raw
+    .replace(/\r\n/g, "\n")
+    .replace(/\*\*/g, "")
+    .replace(/^#+\s*/gm, "")
+    .trim();
+
+  text = text.replace(
+    /^[-*]\s+(What Works:|What Doesn['’]t:|Final Call:)/gim,
+    "• $1"
+  );
+
+  if (score !== null && score > 0) {
+    const scoreStr = formatScore(score);
+    const verdict = getVerdict(score, "TV_SERIES");
+    const expectedFinalCall = `• Final Call: ${scoreStr} / 5 — ${verdict.message}`;
+    if (/^•\s*Final Call:.*$/im.test(text)) {
+      text = text.replace(/^•\s*Final Call:.*$/im, expectedFinalCall);
+    } else if (/The CineMontage Verdict/i.test(text)) {
+      text = `${text}\n${expectedFinalCall}`;
+    } else {
+      text = `${text}\n\nThe CineMontage Verdict\n${expectedFinalCall}`;
+    }
+  }
+
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * Generates audience-friendly, spoiler-free, score-matched CineMontage reviews
+ * for multiple seasons of a TV series in a SINGLE Gemini JSON call!
+ * (Automatically chunks into batches of 8 seasons for very long shows.)
+ */
+export async function generateSeasonReviewsWithGemini(
+  input: SeasonReviewsGenerationInput
+): Promise<GeneratedSeasonReviewsResult> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured.");
+  }
+
+  const eligible = input.seasons.filter((s) => !s.isPersonalReview);
+  if (eligible.length === 0) {
+    return {
+      reviewsBySeason: {},
+      model: getConfiguredGeminiModel(),
+      generatedCount: 0,
+    };
+  }
+
+  const model = getConfiguredGeminiModel();
+  const reviewsBySeason: Record<number, string> = {};
+
+  // Process in chunks of up to 8 seasons per Gemini call
+  const CHUNK_SIZE = 8;
+  for (let i = 0; i < eligible.length; i += CHUNK_SIZE) {
+    const batch = eligible.slice(i, i + CHUNK_SIZE);
+
+    // Ground every season with real TMDB episode titles in parallel
+    const episodeLists = await Promise.all(
+      batch.map((s) =>
+        fetchTmdbSeasonEpisodeTitles(input.tmdbId, s.seasonNumber)
+      )
+    );
+
+    const seasonsBlock = batch
+      .map((s, idx) => {
+        const effectiveScore =
+          s.score !== null && s.score > 0
+            ? s.score
+            : input.seriesFoundersCutScore > 0
+              ? input.seriesFoundersCutScore
+              : 3.3;
+        const toneRule = buildCompactSeasonToneRule(effectiveScore);
+        const eps = episodeLists[idx];
+        return [
+          `--- SEASON ${s.seasonNumber} (${s.name}) ---`,
+          `Premiere: ${s.airDate ?? "Released"} | Episodes: ${s.episodeCount ?? "N/A"}`,
+          `Season Overview: ${s.overview?.trim() || "Not listed (focus on show's evolution, tone & cast)"}`,
+          eps.length > 0 ? `Episode Titles: ${eps.join(" | ")}` : "",
+          `MANDATORY TONE & SCORE: ${toneRule}`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
+      .join("\n\n");
+
+    const prompt = `You are writing crisp, audience-friendly season-by-season editorial reviews for theCineMontage, an ad-free movie & TV review platform for everyday viewers worldwide (Hollywood, Bollywood, K-dramas, and global series).
+
+Series: ${input.title} (${input.releaseYear})
+Language: ${input.language}
+Network: ${input.networkOrStudio || "Streaming / TV"}
+Genres: ${input.genres.slice(0, 5).join(", ") || "Drama"}
+Main Cast: ${input.castMembers.slice(0, 6).join(", ") || "Not listed"}
+Overall Series Premise: ${input.intro}
+
+Write ONE distinct, fresh, spoiler-free review for EACH season listed below. Make sure consecutive seasons do NOT repeat the same phrasing — naturally reflect how the show grows, shifts, peaks, or dips across seasons while strictly matching EACH season's assigned score & tone!
+
+${seasonsBlock}
+
+STRICT RULES FOR EVERY SEASON REVIEW:
+1. Plain, everyday friendly English (smart movie-loving friend voice; avoid stiff academic jargon).
+2. Length per season: 115 to 155 words (fast, crisp, consistent with main theCineMontage reviews).
+3. 100% original wording, ZERO spoilers (never spoil endings or major plot twists), and NEVER invent specific plot scenes not supported by the premise/overview/episode titles.
+4. NEVER mention IMDb, Rotten Tomatoes, Metacritic, IGN, Letterboxd, Trakt, TMDB, or percentages.
+5. Plain text ONLY (no ** bold, no # headings, no quotes around the headline) in this EXACT unified structure inside each season's string:
+   <Punchy 1-2 line headline under 85 chars matching that season's tone, no trailing period>
+
+   <Paragraph 1: 2-3 clear sentences on what this season brings, pacing, performances, and how it feels.>
+
+   <Paragraph 2: 2 crisp sentences on overall strengths, weak spots, and whether this season is worth binging.>
+
+   The CineMontage Verdict
+   • What Works: <1 crisp sentence or phrase>
+   • What Doesn't: <1 crisp sentence or phrase>
+   • Final Call: <score> / 5 — <verdict message>
+
+Return ONLY valid JSON in this exact shape:
+{
+  "reviews": {
+    "${batch[0].seasonNumber}": "review text here"
+  }
+}
+Include every requested season number as a string key inside "reviews".`;
+
+    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    let res: Response | null = null;
+    let data: {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+      error?: { message?: string };
+    } = {};
+
+    // Retry transient 503 high-demand spikes up to 3 times with short backoff
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.65,
+            maxOutputTokens: 3200,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+
+      data = (await res.json().catch(() => ({}))) as typeof data;
+      if (res.ok || (res.status !== 503 && res.status !== 500) || attempt === 3) {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, attempt * 1800));
+    }
+
+    if (!res || !res.ok) {
+      const status = res?.status ?? 500;
+      if (status === 429) {
+        throw new GeminiRateLimitError(
+          data.error?.message || "Gemini rate limit reached."
+        );
+      }
+      throw new Error(
+        `Gemini season review generation failed (${status}): ${data.error?.message || "Unknown error"}`
+      );
+    }
+
+    const rawText = (data.candidates?.[0]?.content?.parts ?? [])
+      .map((p) => p.text ?? "")
+      .join("")
+      .trim()
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let parsed: { reviews?: Record<string, string> } = {};
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      throw new Error("Gemini returned invalid JSON for season reviews.");
+    }
+
+    const map = parsed.reviews ?? {};
+    for (const s of batch) {
+      const candidateText = map[String(s.seasonNumber)];
+      if (typeof candidateText === "string" && candidateText.trim().length >= 60) {
+        reviewsBySeason[s.seasonNumber] = cleanGeneratedSeasonReview(
+          candidateText,
+          s.score
+        );
+      }
+    }
+  }
+
+  return {
+    reviewsBySeason,
+    model,
+    generatedCount: Object.keys(reviewsBySeason).length,
+  };
+}

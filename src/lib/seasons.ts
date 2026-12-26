@@ -1,0 +1,210 @@
+import type { SeasonGuideItem } from "./mdblist";
+import { snapToSteppedScale } from "./scoring";
+
+/**
+ * Returns true if a season's air date is more than 3 days in the future.
+ */
+export function isSeasonUpcoming(airDate: string | null | undefined): boolean {
+  if (!airDate || !/^\d{4}-\d{2}-\d{2}$/.test(airDate)) return false;
+  const cutoff = new Date();
+  cutoff.setUTCDate(cutoff.getUTCDate() + 3);
+  return airDate > cutoff.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns true if a season premiered within the last 21 days (and is not upcoming).
+ */
+export function isSeasonBrandNew(airDate: string | null | undefined): boolean {
+  if (!airDate || !/^\d{4}-\d{2}-\d{2}$/.test(airDate)) return false;
+  if (isSeasonUpcoming(airDate)) return false;
+  const now = new Date();
+  const minDate = new Date();
+  minDate.setUTCDate(now.getUTCDate() - 21);
+  return airDate >= minDate.toISOString().slice(0, 10);
+}
+
+/**
+ * Normalizes any raw JSON stored in Prisma `Title.seasons` into clean SeasonGuideItem[].
+ */
+export function parseStoredSeasons(raw: unknown): SeasonGuideItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === "object")
+    )
+    .map((item): SeasonGuideItem => {
+      const seasonNumber = Number(item.seasonNumber ?? 0);
+      const ep =
+        item.episodeCount !== null && item.episodeCount !== undefined
+          ? Number(item.episodeCount)
+          : null;
+      const rawDate = item.airDate ? String(item.airDate).trim().slice(0, 10) : "";
+      const rawScore =
+        item.score !== null && item.score !== undefined && item.score !== ""
+          ? Number(item.score)
+          : null;
+      const rawTmdbVote =
+        item.tmdbVoteAverage !== null &&
+        item.tmdbVoteAverage !== undefined &&
+        item.tmdbVoteAverage !== ""
+          ? Number(item.tmdbVoteAverage)
+          : null;
+
+      return {
+        seasonNumber: Number.isFinite(seasonNumber) ? seasonNumber : 0,
+        name: String(item.name ?? "").trim() || `Season ${seasonNumber}`,
+        episodeCount: ep !== null && Number.isFinite(ep) && ep > 0 ? ep : null,
+        airDate: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null,
+        posterUrl: item.posterUrl ? String(item.posterUrl).trim() || null : null,
+        overview: item.overview ? String(item.overview).trim() || null : null,
+        tmdbVoteAverage:
+          rawTmdbVote !== null && Number.isFinite(rawTmdbVote) && rawTmdbVote > 0
+            ? rawTmdbVote
+            : null,
+        score:
+          rawScore !== null && Number.isFinite(rawScore) && rawScore > 0
+            ? snapToSteppedScale(rawScore)
+            : null,
+        review: item.review ? String(item.review).trim() || null : null,
+        isPersonalReview: Boolean(item.isPersonalReview),
+        isManualScore: Boolean(item.isManualScore),
+      };
+    })
+    .filter((s) => s.seasonNumber > 0)
+    .sort((a, b) => a.seasonNumber - b.seasonNumber);
+}
+
+/**
+ * Calibrates per-season CineMontage scores across ALL TV series (Hollywood, Bollywood, Global):
+ * 1. Always preserves existing manual scores, personal reviews, and generated reviews.
+ * 2. Upcoming seasons (> 3 days ahead) stay unrated (`score: null`) unless manually overridden.
+ * 3. Single-season aired shows mirror `seriesFoundersCutScore` so Season 1 never contradicts the Hero
+ *    (crucial for Bollywood & brand-new series where TMDB season vote_average can be 0).
+ * 4. Multi-season shows anchor around `seriesFoundersCutScore` and apply each season's relative
+ *    TMDB rating delta (damped + capped to ±1.0) snapped onto the CineMontage stepped scale.
+ * 5. If an individual season has no TMDB vote yet, it stays `score: null` ("New" badge if recent,
+ *    or clean card if older) so we never invent a misleading rating.
+ */
+export function calibrateSeasonsForSeries(params: {
+  incomingSeasons: SeasonGuideItem[];
+  existingSeasons?: unknown;
+  seriesFoundersCutScore: number;
+  seriesTmdbVoteAverage?: number | null;
+  isSeriesUpcoming?: boolean;
+}): SeasonGuideItem[] {
+  const {
+    incomingSeasons,
+    existingSeasons,
+    seriesFoundersCutScore,
+    seriesTmdbVoteAverage = null,
+    isSeriesUpcoming = false,
+  } = params;
+
+  const existingList = parseStoredSeasons(existingSeasons);
+  const existingMap = new Map<number, SeasonGuideItem>();
+  for (const s of existingList) {
+    existingMap.set(s.seasonNumber, s);
+  }
+
+  // Merge incoming TMDB/MDBList metadata with existing persisted reviews & manual overrides
+  const merged: SeasonGuideItem[] = incomingSeasons
+    .filter((s) => s.seasonNumber > 0)
+    .map((inc) => {
+      const prev = existingMap.get(inc.seasonNumber);
+      return {
+        seasonNumber: inc.seasonNumber,
+        name: inc.name || prev?.name || `Season ${inc.seasonNumber}`,
+        episodeCount: inc.episodeCount ?? prev?.episodeCount ?? null,
+        airDate: inc.airDate ?? prev?.airDate ?? null,
+        posterUrl: inc.posterUrl ?? prev?.posterUrl ?? null,
+        overview: inc.overview?.trim() || prev?.overview || null,
+        tmdbVoteAverage: inc.tmdbVoteAverage ?? prev?.tmdbVoteAverage ?? null,
+        score: prev?.isManualScore ? prev.score ?? null : inc.score ?? prev?.score ?? null,
+        review: prev?.review ?? inc.review ?? null,
+        isPersonalReview: Boolean(prev?.isPersonalReview ?? inc.isPersonalReview),
+        isManualScore: Boolean(prev?.isManualScore ?? inc.isManualScore),
+      };
+    })
+    .sort((a, b) => a.seasonNumber - b.seasonNumber);
+
+  if (merged.length === 0) return [];
+
+  if (isSeriesUpcoming || seriesFoundersCutScore <= 0) {
+    return merged.map((s) => ({
+      ...s,
+      score: s.isManualScore ? s.score ?? null : null,
+    }));
+  }
+
+  const airedSeasons = merged.filter((s) => !isSeasonUpcoming(s.airDate));
+
+  // Compute anchor TMDB vote across aired seasons that actually have ratings
+  const ratedVotes = airedSeasons
+    .map((s) => s.tmdbVoteAverage)
+    .filter((v): v is number => typeof v === "number" && v > 0);
+
+  const anchorVote =
+    ratedVotes.length > 0
+      ? ratedVotes.reduce((sum, v) => sum + v, 0) / ratedVotes.length
+      : seriesTmdbVoteAverage && seriesTmdbVoteAverage > 0
+        ? seriesTmdbVoteAverage
+        : null;
+
+  return merged.map((season) => {
+    // Founder's manual score is always respected
+    if (season.isManualScore && season.score !== null && season.score !== undefined) {
+      return {
+        ...season,
+        score: snapToSteppedScale(season.score),
+      };
+    }
+
+    // Single-season live show -> always mirror main Founder's Cut score even if TMDB season air_date lags by a few days
+    if (merged.length === 1 && !isSeriesUpcoming && seriesFoundersCutScore > 0) {
+      return {
+        ...season,
+        score: snapToSteppedScale(seriesFoundersCutScore),
+      };
+    }
+
+    // Upcoming season stays unrated
+    if (isSeasonUpcoming(season.airDate)) {
+      return {
+        ...season,
+        score: null,
+      };
+    }
+
+    // Single aired season -> always mirror the main calibrated Founder's Cut score
+    if (airedSeasons.length === 1) {
+      return {
+        ...season,
+        score: snapToSteppedScale(seriesFoundersCutScore),
+      };
+    }
+
+    // Multi-season show: apply relative TMDB delta anchored to seriesFoundersCutScore
+    if (
+      typeof season.tmdbVoteAverage === "number" &&
+      season.tmdbVoteAverage > 0 &&
+      anchorVote !== null
+    ) {
+      const rawDeltaFiveScale = ((season.tmdbVoteAverage - anchorVote) / 10) * 5 * 0.85;
+      const clampedDelta = Math.max(-1.0, Math.min(1.0, rawDeltaFiveScale));
+      const calibrated = Math.max(
+        1.0,
+        Math.min(5.0, seriesFoundersCutScore + clampedDelta)
+      );
+      return {
+        ...season,
+        score: snapToSteppedScale(calibrated),
+      };
+    }
+
+    // Season has no TMDB votes yet (brand-new drop or older regional season with 0 season votes)
+    return {
+      ...season,
+      score: null,
+    };
+  });
+}

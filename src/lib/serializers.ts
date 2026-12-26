@@ -2,9 +2,27 @@ import type { Title, RoomReview } from "@prisma/client";
 import { getVerdict, type MediaType, type VerdictInfo } from "./scoring";
 
 export interface CastDetailDTO {
+  tmdbPersonId?: number | null;
   name: string;
   character: string | null;
   profileUrl: string | null;
+}
+
+export interface SeasonGuideDTO {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number | null;
+  airDate: string | null;
+  posterUrl: string | null;
+  overview: string | null;
+  score: number | null;
+  review: string | null;
+}
+
+export interface AdminSeasonGuideDTO extends SeasonGuideDTO {
+  isPersonalReview: boolean;
+  isManualScore: boolean;
+  tmdbVoteAverage: number | null;
 }
 
 export type WatchProviderType = "THEATER" | "STREAM" | "RENT";
@@ -25,6 +43,12 @@ export interface PublicTitleDTO {
   runtime: string | null;
   status: string | null;
   language: string;
+  tagline: string | null;
+  certification: string | null;
+  directorOrCreator: string | null;
+  networkOrStudio: string | null;
+  digitalReleaseDate: string | null;
+  seasons: SeasonGuideDTO[];
   budget: number | null;
   revenue: number | null;
   genres: string[];
@@ -47,7 +71,8 @@ export interface PublicTitleDTO {
   createdAt: string;
 }
 
-export interface AdminTitleDTO extends PublicTitleDTO {
+export interface AdminTitleDTO extends Omit<PublicTitleDTO, "seasons"> {
+  seasons: AdminSeasonGuideDTO[];
   isPersonalReview: boolean;
   imdbScore: number | null;
   rottenTomatoesScore: number | null;
@@ -85,6 +110,8 @@ function normalizeCastDetails(
     return raw
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
       .map((item) => ({
+        tmdbPersonId:
+          typeof item.tmdbPersonId === "number" ? item.tmdbPersonId : null,
         name: String(item.name ?? "").trim(),
         character: item.character ? String(item.character).trim() : null,
         profileUrl: item.profileUrl ? String(item.profileUrl).trim() : null,
@@ -92,9 +119,71 @@ function normalizeCastDetails(
       .filter((item) => Boolean(item.name));
   }
   return fallbackNames.map((name) => ({
+    tmdbPersonId: null,
     name,
     character: null,
     profileUrl: null,
+  }));
+}
+
+function normalizeAdminSeasons(raw: unknown): AdminSeasonGuideDTO[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === "object")
+    )
+    .map((item) => {
+      const num = Number(item.seasonNumber ?? 0);
+      const rawPoster = item.posterUrl ? String(item.posterUrl).trim() : "";
+      const rawDate = item.airDate ? String(item.airDate).trim().slice(0, 10) : "";
+      const ep =
+        item.episodeCount !== null && item.episodeCount !== undefined
+          ? Number(item.episodeCount)
+          : null;
+      const rawScore =
+        item.score !== null && item.score !== undefined && item.score !== ""
+          ? Number(item.score)
+          : null;
+      const rawTmdbVote =
+        item.tmdbVoteAverage !== null &&
+        item.tmdbVoteAverage !== undefined &&
+        item.tmdbVoteAverage !== ""
+          ? Number(item.tmdbVoteAverage)
+          : null;
+      return {
+        seasonNumber: Number.isFinite(num) ? num : 0,
+        name: String(item.name ?? "").trim() || `Season ${num}`,
+        episodeCount: ep !== null && Number.isFinite(ep) && ep > 0 ? ep : null,
+        airDate: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null,
+        posterUrl: rawPoster && isSafeLogoUrl(rawPoster) ? rawPoster : null,
+        overview: item.overview ? String(item.overview).trim() || null : null,
+        score:
+          rawScore !== null && Number.isFinite(rawScore) && rawScore > 0
+            ? rawScore
+            : null,
+        review: item.review ? String(item.review).trim() || null : null,
+        isPersonalReview: Boolean(item.isPersonalReview),
+        isManualScore: Boolean(item.isManualScore),
+        tmdbVoteAverage:
+          rawTmdbVote !== null && Number.isFinite(rawTmdbVote) && rawTmdbVote > 0
+            ? rawTmdbVote
+            : null,
+      };
+    })
+    .filter((s) => s.seasonNumber > 0)
+    .sort((a, b) => a.seasonNumber - b.seasonNumber);
+}
+
+function normalizeSeasons(raw: unknown): SeasonGuideDTO[] {
+  return normalizeAdminSeasons(raw).map((s) => ({
+    seasonNumber: s.seasonNumber,
+    name: s.name,
+    episodeCount: s.episodeCount,
+    airDate: s.airDate,
+    posterUrl: s.posterUrl,
+    overview: s.overview,
+    score: s.score,
+    review: s.review,
   }));
 }
 
@@ -153,6 +242,14 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     runtime: title.runtime,
     status: title.status,
     language: title.language,
+    tagline: title.tagline ?? null,
+    certification: title.certification ?? null,
+    directorOrCreator: title.directorOrCreator ?? null,
+    networkOrStudio: title.networkOrStudio ?? null,
+    digitalReleaseDate: title.digitalReleaseDate
+      ? title.digitalReleaseDate.toISOString().slice(0, 10)
+      : null,
+    seasons: normalizeSeasons(title.seasons),
     budget: title.budget !== null ? Number(title.budget) : null,
     revenue: title.revenue !== null ? Number(title.revenue) : null,
     genres: title.genres,
@@ -184,6 +281,7 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
 export function toAdminTitle(title: Title): AdminTitleDTO {
   return {
     ...toPublicTitle(title),
+    seasons: normalizeAdminSeasons(title.seasons),
     isPersonalReview: title.isPersonalReview,
     imdbScore: title.imdbScore,
     rottenTomatoesScore: title.rottenTomatoesScore,
