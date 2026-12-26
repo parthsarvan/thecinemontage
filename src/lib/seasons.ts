@@ -109,20 +109,31 @@ export function parseStoredSeasons(raw: unknown): SeasonGuideItem[] {
 }
 
 /**
+ * Counts how many seasons in a list have genuinely aired (not upcoming/TBA).
+ */
+export function countAiredSeasons(
+  seasons: Array<{ airDate: string | null | undefined }>
+): number {
+  return seasons.filter((s) => !isSeasonUpcoming(s.airDate)).length;
+}
+
+/**
  * Calibrates per-season CineMontage scores across ALL TV series (Hollywood, Bollywood, Global):
  * 1. Always preserves existing manual scores, personal reviews, and generated reviews.
- * 2. Upcoming seasons (> 3 days ahead) stay unrated (`score: null`) unless manually overridden.
- * 3. Single-season aired shows mirror `seriesFoundersCutScore` so Season 1 never contradicts the Hero
- *    (crucial for Bollywood & brand-new series where TMDB season vote_average can be 0).
+ * 2. Upcoming seasons (> today or TBA) stay unrated (`score: null`) unless manually overridden.
+ * 3. Single-aired-season shows mirror `seriesFoundersCutScore` AND (when provided) mirror
+ *    `seriesFoundersCutReview` onto Season 1 so Hero and Season 1 never contradict each other
+ *    (and avoids duplicate Gemini calls).
  * 4. Multi-season shows anchor around `seriesFoundersCutScore` and apply each season's relative
  *    TMDB rating delta (damped + capped to ±1.0) snapped onto the CineMontage stepped scale.
- * 5. If an individual season has no TMDB vote yet, it stays `score: null` ("New" badge if recent,
- *    or clean card if older) so we never invent a misleading rating.
+ * 5. Aired seasons without TMDB per-season votes yet fall back to `seriesFoundersCutScore`
+ *    and auto-upgrade to distinct per-season scores once TMDB votes arrive.
  */
 export function calibrateSeasonsForSeries(params: {
   incomingSeasons: SeasonGuideItem[];
   existingSeasons?: unknown;
   seriesFoundersCutScore: number;
+  seriesFoundersCutReview?: string | null;
   seriesTmdbVoteAverage?: number | null;
   isSeriesUpcoming?: boolean;
 }): SeasonGuideItem[] {
@@ -130,6 +141,7 @@ export function calibrateSeasonsForSeries(params: {
     incomingSeasons,
     existingSeasons,
     seriesFoundersCutScore,
+    seriesFoundersCutReview = null,
     seriesTmdbVoteAverage = null,
     isSeriesUpcoming = false,
   } = params;
@@ -202,23 +214,18 @@ export function calibrateSeasonsForSeries(params: {
       };
     }
 
-    // Single-season live show -> mirror main Founder's Cut score once premiered
-    if (merged.length === 1 && !isSeriesUpcoming && seriesFoundersCutScore > 0) {
-      const nextScore = snapToSteppedScale(seriesFoundersCutScore);
-      return {
-        ...season,
-        score: nextScore,
-        review: syncSeasonFinalCall(season.review, nextScore, season.isPersonalReview),
-      };
-    }
-
-    // Single aired season -> always mirror the main calibrated Founder's Cut score
+    // Single aired season -> always mirror the main calibrated Founder's Cut score & review
+    // (preserves manual season personal review if Founder explicitly wrote a separate one)
     if (airedSeasons.length === 1) {
       const nextScore = snapToSteppedScale(seriesFoundersCutScore);
+      const mirroredReview =
+        !season.isPersonalReview && seriesFoundersCutReview?.trim()
+          ? syncSeasonFinalCall(seriesFoundersCutReview.trim(), nextScore, false)
+          : syncSeasonFinalCall(season.review, nextScore, season.isPersonalReview);
       return {
         ...season,
         score: nextScore,
-        review: syncSeasonFinalCall(season.review, nextScore, season.isPersonalReview),
+        review: mirroredReview,
       };
     }
 

@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
+import { countAiredSeasons } from "@/lib/seasons";
 import { useAuth, type WatchVenue } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
 import { PosterCard } from "./PosterCard";
@@ -443,6 +444,8 @@ export function TitleDetailClient({
   };
 
   const backdrop = title.backdropUrl || title.posterUrl;
+  const isMultiSeasonSeries =
+    title.type === "TV_SERIES" && countAiredSeasons(title.seasons ?? []) > 1;
 
   return (
     <div className="pb-20">
@@ -830,7 +833,9 @@ export function TitleDetailClient({
                         <div className="min-w-0 leading-tight space-y-0.5">
                           <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-yellow-400">
                             <Award className="h-3.5 w-3.5 shrink-0" />
-                            Founder&apos;s Cut
+                            {isMultiSeasonSeries
+                              ? "Founder's Cut · Overall"
+                              : "Founder's Cut"}
                           </p>
                           <p
                             className={`text-xs sm:text-sm font-extrabold truncate ${title.foundersCutVerdict.accentText}`}
@@ -1151,6 +1156,7 @@ export function TitleDetailClient({
               score={title.foundersCutScore}
               mediaType={title.type}
               titleName={title.title}
+              isOverallSeriesVerdict={isMultiSeasonSeries}
             />
           )}
 

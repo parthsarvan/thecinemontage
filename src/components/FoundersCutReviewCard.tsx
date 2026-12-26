@@ -122,6 +122,7 @@ interface FoundersCutReviewCardProps {
   score: number;
   mediaType: MediaType;
   titleName: string;
+  isOverallSeriesVerdict?: boolean;
 }
 
 export function FoundersCutReviewCard({
@@ -129,6 +130,7 @@ export function FoundersCutReviewCard({
   score,
   mediaType,
   titleName,
+  isOverallSeriesVerdict = false,
 }: FoundersCutReviewCardProps) {
   const [readerOpen, setReaderOpen] = useState(false);
 
@@ -189,11 +191,16 @@ export function FoundersCutReviewCard({
       {/* Row 1: Compact Featured Critic Card (RT-inspired, flagship 1-review layout) */}
       <section className="space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="h-5 w-1 rounded-full bg-yellow-400" />
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
               The Founder&apos;s Cut Review
             </h2>
+            {isOverallSeriesVerdict && (
+              <span className="rounded-full border border-yellow-400/35 bg-yellow-400/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-yellow-300">
+                Overall Series Verdict
+              </span>
+            )}
           </div>
           {isLongReview && (
             <button
@@ -241,7 +248,11 @@ export function FoundersCutReviewCard({
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5">
-                    <span>theCineMontage Official Critic Review</span>
+                    <span>
+                      {isOverallSeriesVerdict
+                        ? "Overall Series Verdict • Covers all seasons"
+                        : "theCineMontage Official Critic Review"}
+                    </span>
                     <span>•</span>
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
@@ -348,7 +359,9 @@ export function FoundersCutReviewCard({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-yellow-400 truncate">
-                      The Founder&apos;s Cut • {titleName}
+                      The Founder&apos;s Cut •{" "}
+                      {isOverallSeriesVerdict ? "Overall Series Verdict • " : ""}
+                      {titleName}
                     </span>
                   </div>
                   <p className="text-xs font-bold text-white truncate">
@@ -413,6 +426,7 @@ export function FoundersCutReviewCard({
                     <Sparkles className="h-3.5 w-3.5 text-yellow-400" />
                     <span className="text-xs font-black uppercase tracking-[0.14em] text-yellow-400">
                       The Founder&apos;s Cut Verdict — {titleName}
+                      {isOverallSeriesVerdict ? " (Overall Series)" : ""}
                     </span>
                   </div>
 

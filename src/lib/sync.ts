@@ -206,18 +206,23 @@ async function createTitleFromDetails(params: {
     : null;
 
   // Calibrate per-season scores for TV Series & auto-generate season reviews in 1 Gemini call
+  // Single-aired-season series mirror the main Founder's Cut review directly (zero extra Gemini call!)
   let calibratedSeasons: SeasonGuideItem[] = [];
   if (details.type === "TV_SERIES" && details.seasons.length > 0) {
     calibratedSeasons = calibrateSeasonsForSeries({
       incomingSeasons: details.seasons,
       seriesFoundersCutScore: foundersCutScore,
+      seriesFoundersCutReview: autoReview,
       seriesTmdbVoteAverage: details.tmdbVoteAverage,
       isSeriesUpcoming: isUpcoming,
     });
 
     if (!isUpcoming && isGeminiConfigured()) {
       const airedTargets = calibratedSeasons.filter(
-        (s) => !isSeasonUpcoming(s.airDate) && !s.isPersonalReview
+        (s) =>
+          !isSeasonUpcoming(s.airDate) &&
+          !s.isPersonalReview &&
+          !s.review?.trim()
       );
       if (airedTargets.length > 0) {
         try {
@@ -1132,10 +1137,16 @@ export async function runCatalogRefresh(
           const prevSeasons = parseStoredSeasons(existing.seasons);
           const prevBySeason = new Map(prevSeasons.map((s) => [s.seasonNumber, s]));
 
+          const effectiveMainReview =
+            nextReviewUpdate !== undefined
+              ? nextReviewUpdate
+              : existing.foundersCutReview;
+
           let calibrated = calibrateSeasonsForSeries({
             incomingSeasons: freshIncomingSeasons,
             existingSeasons: existing.seasons,
             seriesFoundersCutScore: nextFoundersCutScore,
+            seriesFoundersCutReview: effectiveMainReview,
             seriesTmdbVoteAverage: freshTmdbAvg > 0 ? freshTmdbAvg : null,
             isSeriesUpcoming: nextIsUpcoming,
           });
@@ -1152,9 +1163,21 @@ export async function runCatalogRefresh(
 
           // Sync Final Call line for same-tier season score changes, and collect seasons that
           // need full Gemini generation (new aired season OR tier-shifted auto-generated season!)
+          // Note: single-aired-season shows already mirrored effectiveMainReview above (0 extra Gemini calls).
+          const airedCalibratedCount = calibrated.filter(
+            (s) => !isSeasonUpcoming(s.airDate)
+          ).length;
+          const mirroredSingleSeason =
+            airedCalibratedCount === 1 && Boolean(effectiveMainReview?.trim());
+
           const seasonsNeedingAiReview: SeasonGuideItem[] = [];
           calibrated = calibrated.map((s) => {
-            if (nextIsUpcoming || isSeasonUpcoming(s.airDate) || s.isPersonalReview) {
+            if (
+              nextIsUpcoming ||
+              isSeasonUpcoming(s.airDate) ||
+              s.isPersonalReview ||
+              mirroredSingleSeason
+            ) {
               return s;
             }
             const prev = prevBySeason.get(s.seasonNumber);

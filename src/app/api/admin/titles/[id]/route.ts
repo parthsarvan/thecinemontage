@@ -9,6 +9,7 @@ import {
 import { dispatchReviewLiveNotifications } from "@/lib/notifications";
 import { parseYouTubeKey } from "@/lib/tmdb";
 import { syncVerdictLineInReview } from "@/lib/aiReview";
+import { calibrateSeasonsForSeries, parseStoredSeasons } from "@/lib/seasons";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -157,6 +158,31 @@ export async function PATCH(
         ? Boolean(body.isPersonalReview)
         : existing.isPersonalReview || manuallyOverrodeScore;
 
+    // Keep single-aired-season TV shows mirrored when Admin updates the main review/score
+    let nextSeasonsPayload: object | undefined = Array.isArray(body.seasons)
+      ? body.seasons
+      : undefined;
+    if (
+      !nextSeasonsPayload &&
+      nextType === "TV_SERIES" &&
+      !nextIsUpcoming &&
+      foundersCutScore > 0
+    ) {
+      const existingSeasons = parseStoredSeasons(existing.seasons);
+      if (existingSeasons.length > 0) {
+        const recalibrated = calibrateSeasonsForSeries({
+          incomingSeasons: existingSeasons,
+          existingSeasons,
+          seriesFoundersCutScore: foundersCutScore,
+          seriesFoundersCutReview: syncedReview,
+          isSeriesUpcoming: false,
+        });
+        if (JSON.stringify(existingSeasons) !== JSON.stringify(recalibrated)) {
+          nextSeasonsPayload = recalibrated as unknown as object;
+        }
+      }
+    }
+
     const updated = await prisma.title.update({
       where: { id },
       data: {
@@ -196,7 +222,7 @@ export async function PATCH(
           body.digitalReleaseDate !== undefined
             ? parseOptionalDate(body.digitalReleaseDate)
             : existing.digitalReleaseDate,
-        seasons: Array.isArray(body.seasons) ? body.seasons : undefined,
+        seasons: nextSeasonsPayload,
         budget:
           body.budget !== undefined
             ? parseOptionalBigInt(body.budget)

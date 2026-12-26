@@ -138,7 +138,7 @@ export function SeasonsGuideSection({
     <>
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="h-5 w-1 rounded-full bg-yellow-400" />
             <h2 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
               <Layers className="h-5 w-5 text-yellow-400" />
@@ -147,6 +147,11 @@ export function SeasonsGuideSection({
             <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-xs font-bold text-zinc-300 tabular-nums">
               {seasons.length} {seasons.length === 1 ? "Season" : "Seasons"}
             </span>
+            {seasons.length > 1 && (
+              <span className="hidden sm:inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-semibold text-zinc-400">
+                Season-by-season verdicts
+              </span>
+            )}
           </div>
           {networkOrStudio && (
             <span className="text-xs font-semibold text-zinc-400">

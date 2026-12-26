@@ -374,6 +374,33 @@ async function main() {
     for (const show of missingSeasonReviews.slice(0, seasonQuota)) {
       if (geminiUsed >= maxGemini || geminiRateLimited) break;
       const seasons = parseStoredSeasons(show.seasons);
+      const airedAll = seasons.filter((s) => !isSeasonUpcoming(s.airDate));
+
+      // Single aired season -> mirror the main Founder's Cut review directly (0 Gemini calls!)
+      if (
+        airedAll.length === 1 &&
+        show.foundersCutReview?.trim() &&
+        !airedAll[0].isPersonalReview
+      ) {
+        const mirroredSeasons = calibrateSeasonsForSeries({
+          incomingSeasons: seasons,
+          existingSeasons: seasons,
+          seriesFoundersCutScore: show.foundersCutScore,
+          seriesFoundersCutReview: show.foundersCutReview,
+          isSeriesUpcoming: false,
+        });
+        await prisma.title.update({
+          where: { id: show.id },
+          data: { seasons: mirroredSeasons as unknown as object },
+        });
+        seasonSetsGenerated += 1;
+        pendingReviewsRemaining = Math.max(0, pendingReviewsRemaining - 1);
+        console.log(
+          `  ✨ [Seasons] ${show.title} (${show.releaseYear}) -> mirrored Season 1 from Founder's Cut (0 Gemini calls)`
+        );
+        continue;
+      }
+
       const targets = seasons.filter(
         (s) =>
           !isSeasonUpcoming(s.airDate) &&
@@ -585,16 +612,6 @@ async function main() {
                   : null;
               if (score === null) continue;
 
-              let calibratedSeasons =
-                slot.type === "TV_SERIES" && details.seasons.length > 0
-                  ? calibrateSeasonsForSeries({
-                      incomingSeasons: details.seasons,
-                      seriesFoundersCutScore: score,
-                      seriesTmdbVoteAverage: details.tmdbVoteAverage,
-                      isSeriesUpcoming: false,
-                    })
-                  : [];
-
               // Generate unified written review if Gemini budget remains
               let mainReview: string | null = null;
               if (isGeminiConfigured() && geminiUsed < maxGemini && !geminiRateLimited) {
@@ -621,7 +638,18 @@ async function main() {
                 }
               }
 
-              // For TV series, also generate season reviews if Gemini budget remains
+              let calibratedSeasons =
+                slot.type === "TV_SERIES" && details.seasons.length > 0
+                  ? calibrateSeasonsForSeries({
+                      incomingSeasons: details.seasons,
+                      seriesFoundersCutScore: score,
+                      seriesFoundersCutReview: mainReview,
+                      seriesTmdbVoteAverage: details.tmdbVoteAverage,
+                      isSeriesUpcoming: false,
+                    })
+                  : [];
+
+              // For multi-season TV series (or if mainReview failed), generate per-season reviews
               if (
                 slot.type === "TV_SERIES" &&
                 calibratedSeasons.length > 0 &&
@@ -630,7 +658,7 @@ async function main() {
                 !geminiRateLimited
               ) {
                 const aired = calibratedSeasons.filter(
-                  (s) => !isSeasonUpcoming(s.airDate)
+                  (s) => !isSeasonUpcoming(s.airDate) && !s.review?.trim()
                 );
                 if (aired.length > 0) {
                   try {

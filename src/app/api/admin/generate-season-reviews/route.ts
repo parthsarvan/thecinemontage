@@ -54,6 +54,34 @@ export async function POST(request: Request) {
       );
     }
 
+    const airedSeasons = seasons.filter((s) => !isSeasonUpcoming(s.airDate));
+
+    // Single-aired-season series: mirror the main Founder's Cut review directly unless
+    // Admin explicitly forced regeneration or targeted a specific season number.
+    if (
+      airedSeasons.length === 1 &&
+      onlySeasonNumber === null &&
+      !forceRegenerate &&
+      title.foundersCutReview?.trim() &&
+      !airedSeasons[0].isPersonalReview
+    ) {
+      const targetNum = airedSeasons[0].seasonNumber;
+      const updatedSeasons = seasons.map((s) =>
+        s.seasonNumber === targetNum
+          ? { ...s, review: title.foundersCutReview!.trim(), isPersonalReview: false }
+          : s
+      );
+      const updated = await prisma.title.update({
+        where: { id: title.id },
+        data: { seasons: updatedSeasons as unknown as object },
+      });
+      return NextResponse.json({
+        title: toAdminTitle(updated),
+        generatedCount: 1,
+        model: "mirrored-from-main",
+      });
+    }
+
     const targets = seasons.filter((s) => {
       if (isSeasonUpcoming(s.airDate)) return false;
       if (onlySeasonNumber !== null) {
