@@ -76,7 +76,16 @@ export default async function TitleDetailPage({
     include: {
       reviews: {
         orderBy: { updatedAt: "desc" },
-        include: { user: { select: { name: true, emailVerified: true } } },
+        include: {
+          user: {
+            select: {
+              name: true,
+              emailVerified: true,
+              isCritic: true,
+              criticPublication: true,
+            },
+          },
+        },
       },
     },
   });

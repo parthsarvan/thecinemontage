@@ -37,6 +37,8 @@ export interface SessionPayload {
   name: string;
   role: "MEMBER" | "ADMIN";
   emailVerified?: boolean;
+  isCritic?: boolean;
+  criticPublication?: string | null;
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
@@ -87,10 +89,18 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
   const session = await verifySessionToken(token);
   if (!session) return null;
 
-  // Verify user still exists and reflect latest role/name/verification
+  // Verify user still exists and reflect latest role/name/verification/critic status
   const dbUser = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true, name: true, role: true, emailVerified: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      emailVerified: true,
+      isCritic: true,
+      criticPublication: true,
+    },
   });
   if (!dbUser) return null;
 
@@ -100,6 +110,8 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
     name: dbUser.name,
     role: dbUser.role,
     emailVerified: dbUser.emailVerified,
+    isCritic: dbUser.isCritic,
+    criticPublication: dbUser.criticPublication,
   };
 }
 

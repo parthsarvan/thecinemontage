@@ -21,9 +21,10 @@ import {
   Sparkles,
   BadgeCheck,
   Send,
+  Star,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
-import { VerifiedBadge } from "./VerifiedBadge";
+import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
 import type { PublicTitleDTO } from "@/lib/serializers";
 
@@ -49,9 +50,24 @@ interface AccountDetails {
   role: "MEMBER" | "ADMIN";
   emailVerified: boolean;
   emailVerifiedAt: string | null;
+  isCritic: boolean;
+  criticPublication: string | null;
+  criticApprovedAt: string | null;
   createdAt: string;
   reviewCount: number;
   reviews: AccountReview[];
+}
+
+interface CriticApplicationSummary {
+  id: string;
+  publicationName: string;
+  existingPlatforms: string | null;
+  portfolioLinks: string;
+  bio: string;
+  status: "PENDING" | "APPROVED" | "DECLINED" | "REVOKED";
+  adminNotes: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
 }
 
 export function AccountClient() {
@@ -93,6 +109,17 @@ export function AccountClient() {
   const [devPreviewCode, setDevPreviewCode] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
+  // Approved Critic application state
+  const [criticApp, setCriticApp] = useState<CriticApplicationSummary | null>(null);
+  const [showCriticForm, setShowCriticForm] = useState(false);
+  const [publicationName, setPublicationName] = useState("");
+  const [existingPlatforms, setExistingPlatforms] = useState("");
+  const [portfolioLinks, setPortfolioLinks] = useState("");
+  const [criticBio, setCriticBio] = useState("");
+  const [submittingCritic, setSubmittingCritic] = useState(false);
+  const [criticError, setCriticError] = useState<string | null>(null);
+  const [criticFeedback, setCriticFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
@@ -102,10 +129,11 @@ export function AccountClient() {
   const loadAccount = useCallback(async () => {
     setLoadingAccount(true);
     try {
-      const [accRes, wlRes, blockRes] = await Promise.all([
+      const [accRes, wlRes, blockRes, criticRes] = await Promise.all([
         fetch("/api/account", { cache: "no-store" }),
         fetch("/api/watchlist", { cache: "no-store" }),
         fetch("/api/members/blocked", { cache: "no-store" }),
+        fetch("/api/account/critic-application", { cache: "no-store" }),
       ]);
       if (!accRes.ok) {
         setAccount(null);
@@ -122,6 +150,10 @@ export function AccountClient() {
       if (blockRes.ok) {
         const bData = await blockRes.json();
         setBlockedUsers(bData.blocked ?? []);
+      }
+      if (criticRes.ok) {
+        const cData = await criticRes.json();
+        setCriticApp(cData.application ?? null);
       }
     } finally {
       setLoadingAccount(false);
@@ -206,6 +238,39 @@ export function AccountClient() {
       setVerifyError("Network error while verifying code.");
     } finally {
       setVerifyingCode(false);
+    }
+  };
+
+  const handleSubmitCriticApplication = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingCritic(true);
+    setCriticError(null);
+    setCriticFeedback(null);
+    try {
+      const res = await fetch("/api/account/critic-application", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          publicationName,
+          existingPlatforms,
+          portfolioLinks,
+          bio: criticBio,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCriticError(data.error || "Could not submit critic application.");
+        return;
+      }
+      setCriticApp(data.application);
+      setShowCriticForm(false);
+      setCriticFeedback(
+        data.message || "Application submitted! We'll email you once reviewed."
+      );
+    } catch {
+      setCriticError("Network error while submitting application.");
+    } finally {
+      setSubmittingCritic(false);
     }
   };
 
@@ -416,12 +481,18 @@ export function AccountClient() {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-extrabold text-white truncate flex items-center gap-1.5">
                   <span className="truncate">{account.name}</span>
-                  {account.emailVerified && <VerifiedBadge size="md" />}
+                  {account.isCritic ? (
+                    <CriticBadge size="md" publication={account.criticPublication} />
+                  ) : account.emailVerified ? (
+                    <VerifiedBadge size="md" />
+                  ) : null}
                 </h2>
                 {account.role === "ADMIN" ? (
                   <span className="rounded-full border border-yellow-400/35 bg-yellow-400/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-300">
                     Founder Admin
                   </span>
+                ) : account.isCritic ? (
+                  <CriticBadge variant="pill" publication={account.criticPublication} />
                 ) : account.emailVerified ? (
                   <VerifiedBadge variant="pill" />
                 ) : (
@@ -581,6 +652,183 @@ export function AccountClient() {
           <p className="text-xs text-emerald-400 flex items-center gap-1.5">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             {verifyFeedback}
+          </p>
+        )}
+      </section>
+
+      {/* Become an Approved Critic (Free, Merit-Based — Requires Verified Member) */}
+      <section
+        id="critic-apply"
+        className="scroll-mt-24 rounded-2xl border border-purple-400/25 bg-[#10131d] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+              <Star className="h-5 w-5 fill-purple-400 text-purple-300" />
+              theCineMontage Approved Critics
+            </h2>
+            <p className="text-xs text-zinc-400 max-w-2xl">
+              {account.isCritic
+                ? `You are an Approved Critic (${account.criticPublication || "theCineMontage Critic"}). Your reviews count toward the dedicated Critics Score pillar on every movie & TV series.`
+                : "Free & merit-based — never paid. If you review films/TV on YouTube, a blog, podcast, Rotten Tomatoes, IMDb, IGN, or Letterboxd, apply to join our Approved Critics circle."}
+            </p>
+          </div>
+
+          {account.isCritic ? (
+            <CriticBadge
+              variant="pill"
+              publication={account.criticPublication}
+              className="self-start sm:self-center shrink-0"
+            />
+          ) : !account.emailVerified ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-400 shrink-0 self-start sm:self-center">
+              <Lock className="h-3 w-3" />
+              Verify Email Above First
+            </span>
+          ) : criticApp?.status === "PENDING" ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shrink-0 self-start sm:self-center">
+              Application Under Review
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShowCriticForm((prev) => !prev);
+                setCriticError(null);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-500 px-4 py-2.5 text-xs font-black text-white hover:bg-purple-400 transition cursor-pointer shrink-0 self-start sm:self-center"
+            >
+              <Star className="h-3.5 w-3.5 fill-white" />
+              {showCriticForm
+                ? "Hide Form"
+                : criticApp?.status === "DECLINED" || criticApp?.status === "REVOKED"
+                  ? "Re-Apply as Critic"
+                  : "Apply as a Critic"}
+            </button>
+          )}
+        </div>
+
+        {!account.isCritic && criticApp && (
+          <div className="rounded-xl border border-white/10 bg-[#08090d] p-4 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-white">
+                Outlet: {criticApp.publicationName}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                  criticApp.status === "PENDING"
+                    ? "bg-amber-400/15 text-amber-300 border border-amber-400/35"
+                    : criticApp.status === "APPROVED"
+                      ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
+                      : "bg-rose-500/15 text-rose-300 border border-rose-500/35"
+                }`}
+              >
+                {criticApp.status}
+              </span>
+            </div>
+            {criticApp.existingPlatforms && (
+              <p className="text-zinc-400">
+                Existing platforms: {criticApp.existingPlatforms}
+              </p>
+            )}
+            {criticApp.adminNotes && (
+              <p className="text-zinc-300 pt-1 border-t border-white/10">
+                Founder Note: {criticApp.adminNotes}
+              </p>
+            )}
+          </div>
+        )}
+
+        {!account.isCritic && account.emailVerified && showCriticForm && (
+          <form
+            onSubmit={handleSubmitCriticApplication}
+            className="pt-4 border-t border-white/10 space-y-3.5"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Publication, YouTube Channel, or Critic Handle *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={publicationName}
+                  onChange={(e) => setPublicationName(e.target.value)}
+                  placeholder="e.g. Cinema Talk YouTube, Film Blog"
+                  className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Existing Critic Accounts (optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={existingPlatforms}
+                  onChange={(e) => setExistingPlatforms(e.target.value)}
+                  placeholder="e.g. Rotten Tomatoes, IMDb, IGN, Letterboxd"
+                  className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                Links to Past Reviews / Critic Profile(s) *
+              </label>
+              <textarea
+                rows={2}
+                required
+                minLength={6}
+                maxLength={800}
+                value={portfolioLinks}
+                onChange={(e) => setPortfolioLinks(e.target.value)}
+                placeholder="Paste URLs to your published movie/TV reviews, YouTube channel, RT/IMDb/Letterboxd critic page (one per line)..."
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none resize-y"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                Short Intro About Your Reviewing Background *
+              </label>
+              <textarea
+                rows={3}
+                required
+                minLength={20}
+                maxLength={1000}
+                value={criticBio}
+                onChange={(e) => setCriticBio(e.target.value)}
+                placeholder="Tell us what cinema you cover (Hollywood, Bollywood, World Cinema, TV) and how long you've been reviewing..."
+                className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none resize-y"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-[11px] text-zinc-500">
+                Reviewed manually by The Sarvan Brothers. You&apos;ll receive an email notification once approved.
+              </p>
+              <button
+                type="submit"
+                disabled={submittingCritic}
+                className="inline-flex items-center gap-2 rounded-xl bg-yellow-400 px-5 py-2.5 text-sm font-black text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
+              >
+                {submittingCritic && <Loader2 className="h-4 w-4 animate-spin" />}
+                Submit Critic Application
+              </button>
+            </div>
+          </form>
+        )}
+
+        {criticError && <p className="text-xs text-rose-400">{criticError}</p>}
+        {criticFeedback && (
+          <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            {criticFeedback}
           </p>
         )}
       </section>

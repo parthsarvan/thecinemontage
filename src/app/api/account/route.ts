@@ -7,8 +7,8 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
-import { snapToSteppedScale } from "@/lib/scoring";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { recalculateTitleScores } from "@/lib/recalculateScores";
 
 export async function GET() {
   try {
@@ -26,6 +26,9 @@ export async function GET() {
         role: true,
         emailVerified: true,
         emailVerifiedAt: true,
+        isCritic: true,
+        criticPublication: true,
+        criticApprovedAt: true,
         googleSub: true,
         appleSub: true,
         createdAt: true,
@@ -60,6 +63,11 @@ export async function GET() {
         emailVerified: user.emailVerified,
         emailVerifiedAt: user.emailVerifiedAt
           ? user.emailVerifiedAt.toISOString()
+          : null,
+        isCritic: user.isCritic,
+        criticPublication: user.criticPublication,
+        criticApprovedAt: user.criticApprovedAt
+          ? user.criticApprovedAt.toISOString()
           : null,
         hasOAuthProvider: Boolean(user.googleSub || user.appleSub),
         createdAt: user.createdAt.toISOString(),
@@ -224,23 +232,9 @@ export async function DELETE(request: Request) {
     // Permanently delete the user (cascades all RoomReviews)
     await prisma.user.delete({ where: { id: dbUser.id } });
 
-    // Recalculate The Room scores on every affected title
+    // Recalculate both Critics & The Room scores on every affected title
     for (const titleId of affectedTitleIds) {
-      const remaining = await prisma.roomReview.findMany({
-        where: { titleId },
-        select: { score: true },
-      });
-      const count = remaining.length;
-      const roomScore =
-        count === 0
-          ? null
-          : snapToSteppedScale(
-              remaining.reduce((sum, r) => sum + r.score, 0) / count
-            );
-      await prisma.title.update({
-        where: { id: titleId },
-        data: { roomScore, roomReviewCount: count },
-      });
+      await recalculateTitleScores(titleId);
     }
 
     await clearSessionCookie();

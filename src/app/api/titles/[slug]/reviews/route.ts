@@ -1,32 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { isValidSteppedScore, snapToSteppedScale } from "@/lib/scoring";
+import { isValidSteppedScore } from "@/lib/scoring";
 import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
 import { checkRateLimit } from "@/lib/rate-limit";
-
-async function recalculateRoomMetrics(titleId: string) {
-  const allReviews = await prisma.roomReview.findMany({
-    where: { titleId },
-    select: { score: true },
-  });
-
-  const count = allReviews.length;
-  const roomScore =
-    count === 0
-      ? null
-      : snapToSteppedScale(
-          allReviews.reduce((acc, r) => acc + r.score, 0) / count
-        );
-
-  return prisma.title.update({
-    where: { id: titleId },
-    data: {
-      roomScore,
-      roomReviewCount: count,
-    },
-  });
-}
+import { recalculateTitleScores } from "@/lib/recalculateScores";
 
 export async function POST(
   request: Request,
@@ -97,11 +75,18 @@ export async function POST(
         comment,
       },
       include: {
-        user: { select: { name: true, emailVerified: true } },
+        user: {
+          select: {
+            name: true,
+            emailVerified: true,
+            isCritic: true,
+            criticPublication: true,
+          },
+        },
       },
     });
 
-    const updatedTitle = await recalculateRoomMetrics(title.id);
+    const updatedTitle = await recalculateTitleScores(title.id);
 
     return NextResponse.json({
       review: toRoomReviewDTO(review),
@@ -165,7 +150,7 @@ export async function DELETE(
       });
     }
 
-    const updatedTitle = await recalculateRoomMetrics(title.id);
+    const updatedTitle = await recalculateTitleScores(title.id);
 
     return NextResponse.json({
       ok: true,

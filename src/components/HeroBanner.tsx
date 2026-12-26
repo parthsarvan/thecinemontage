@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Award, Users, ArrowRight, Sparkles } from "lucide-react";
+import { Award, Users, ArrowRight, Sparkles, Star } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import { formatScore } from "@/lib/scoring";
 
@@ -69,7 +69,7 @@ export function HeroBanner({ featured }: HeroBannerProps) {
             {active.intro}
           </p>
 
-          {/* Dual Score Cards: The Founder's Cut + The Room */}
+          {/* 3-Pillar Score Cards: The Founder's Cut + Approved Critics + The Room */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch gap-3 pt-1">
             <div className="flex items-center gap-3.5 rounded-xl border border-yellow-400/35 bg-black/70 backdrop-blur-xl px-4 py-3">
               <div
@@ -86,6 +86,31 @@ export function HeroBanner({ featured }: HeroBannerProps) {
                   className={`text-xs sm:text-sm font-semibold mt-0.5 sm:max-w-xs ${active.foundersCutVerdict.accentText}`}
                 >
                   {active.foundersCutVerdict.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl border border-purple-400/25 bg-black/60 backdrop-blur-xl px-4 py-3">
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg font-black text-lg tabular-nums ${
+                  active.criticVerdict
+                    ? active.criticVerdict.scoreBgClass
+                    : "bg-purple-500/20 border border-purple-400/30 text-purple-200"
+                }`}
+              >
+                {active.criticScore !== null ? formatScore(active.criticScore) : "—"}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-purple-300">
+                  <Star className="h-3.5 w-3.5 shrink-0 fill-purple-400 text-purple-300" />
+                  Critics
+                </div>
+                <p className="text-xs text-zinc-300 mt-0.5">
+                  {active.criticReviewCount > 0
+                    ? `${active.criticReviewCount} approved ${
+                        active.criticReviewCount === 1 ? "critic" : "critics"
+                      }`
+                    : "No critic reviews yet"}
                 </p>
               </div>
             </div>

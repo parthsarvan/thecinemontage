@@ -221,26 +221,31 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
                 The CineMontage Guide
               </span>
               <h2 className="mt-2 text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Two Perspectives. One Honest Scale.
+                Three Perspectives. One Honest Scale.
               </h2>
               <p className="mt-2 text-sm text-zinc-400 max-w-2xl">
                 Every title carries{" "}
                 <strong className="text-yellow-300">
                   The Founder&apos;s Cut
-                </strong>{" "}
-                alongside{" "}
+                </strong>
+                ,{" "}
+                <strong className="text-purple-300">Approved Critics</strong>{" "}
+                (merit-based, never paid), and{" "}
                 <strong className="text-indigo-300">The Room</strong> (our
-                member community score), rated on our signature stepped 0–5
-                scale so you always know exactly{" "}
+                audience community score) — all on one stepped 0–5 scale so you
+                always know exactly{" "}
                 <em className="text-zinc-200 not-italic font-semibold">
                   where
                 </em>{" "}
                 to watch.
               </p>
             </div>
-            <div className="flex items-center gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1.5 font-semibold text-yellow-300">
                 <Award className="h-3.5 w-3.5" /> The Founder&apos;s Cut
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/15 px-3 py-1.5 font-semibold text-purple-200">
+                <Sparkles className="h-3.5 w-3.5" /> Approved Critics
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1.5 font-semibold text-indigo-300">
                 <Users className="h-3.5 w-3.5" /> The Room

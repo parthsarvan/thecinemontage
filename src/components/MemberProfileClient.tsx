@@ -24,7 +24,7 @@ import { formatScore, getVerdict } from "@/lib/scoring";
 import type { MemberPublicProfileDTO } from "@/lib/memberProfile";
 import { useAuth } from "./AuthProvider";
 import { tierStripeClass, formatRelativeDate } from "./RoomReviewCard";
-import { VerifiedBadge } from "./VerifiedBadge";
+import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import {
   ShareVerdictCardModal,
   type VerdictCardData,
@@ -34,6 +34,8 @@ interface ConnectionUser {
   id: string;
   name: string;
   emailVerified?: boolean;
+  isCritic?: boolean;
+  criticPublication?: string | null;
   reviewCount: number;
   since: string;
   isFollowing: boolean;
@@ -246,12 +248,23 @@ export function MemberProfileClient({
             </div>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                {member.emailVerified ? (
+                {member.isCritic ? (
+                  <CriticBadge
+                    variant="pill"
+                    publication={member.criticPublication}
+                  />
+                ) : member.emailVerified ? (
                   <VerifiedBadge variant="pill" />
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-zinc-300">
                     <Users className="h-3 w-3" />
                     Standard Member
+                  </span>
+                )}
+
+                {member.isCritic && member.criticPublication && (
+                  <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold text-zinc-200">
+                    {member.criticPublication}
                   </span>
                 )}
 
@@ -274,7 +287,11 @@ export function MemberProfileClient({
 
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
                 <span>{member.name}</span>
-                {member.emailVerified && <VerifiedBadge size="md" />}
+                {member.isCritic ? (
+                  <CriticBadge size="md" publication={member.criticPublication} />
+                ) : member.emailVerified ? (
+                  <VerifiedBadge size="md" />
+                ) : null}
               </h1>
 
               {/* Clickable Followers & Following Counters */}
@@ -695,7 +712,11 @@ export function MemberProfileClient({
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-white group-hover:text-yellow-300 transition truncate flex items-center gap-1.5">
                           <span className="truncate">{u.name}</span>
-                          {u.emailVerified && <VerifiedBadge />}
+                          {u.isCritic ? (
+                            <CriticBadge publication={u.criticPublication} />
+                          ) : u.emailVerified ? (
+                            <VerifiedBadge />
+                          ) : null}
                         </p>
                         <p className="text-[11px] text-zinc-500">
                           {u.reviewCount}{" "}

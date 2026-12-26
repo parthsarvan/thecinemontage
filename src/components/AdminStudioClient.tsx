@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
+import { AdminCriticsPanel } from "./AdminCriticsPanel";
 import type {
   AdminSeasonGuideDTO,
   AdminTitleDTO,
@@ -1003,6 +1004,9 @@ export function AdminStudioClient() {
           New Title
         </button>
       </div>
+
+      {/* Approved Critics & Applications Queue */}
+      <AdminCriticsPanel />
 
       {/* 2020-2026 TMDB + IMDb/RT Smart Batch Importer */}
       <section className="rounded-2xl border border-indigo-400/25 bg-gradient-to-br from-[#121628] via-[#10131d] to-[#0d1019] p-5 sm:p-6 space-y-4">

@@ -17,7 +17,16 @@ export async function GET(
       include: {
         reviews: {
           orderBy: { updatedAt: "desc" },
-          include: { user: { select: { name: true, emailVerified: true } } },
+          include: {
+            user: {
+              select: {
+                name: true,
+                emailVerified: true,
+                isCritic: true,
+                criticPublication: true,
+              },
+            },
+          },
         },
       },
     });

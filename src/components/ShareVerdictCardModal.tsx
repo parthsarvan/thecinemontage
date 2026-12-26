@@ -17,8 +17,14 @@ export interface VerdictCardData {
   mediaType: MediaType;
   posterUrl: string;
   score: number;
-  reviewerLabel: string; // e.g. "THE FOUNDER'S CUT" or "RAJ SARVAN • THE ROOM"
+  reviewerLabel: string; // e.g. "THE FOUNDER'S CUT", "★ APPROVED CRITIC • OUTLET", or "RAJ SARVAN • THE ROOM"
+  isCriticCard?: boolean;
   quote?: string | null;
+  /** Optional extra pillars shown in a sleek strip when rated */
+  criticScore?: number | null;
+  criticCount?: number;
+  roomScore?: number | null;
+  roomCount?: number;
 }
 
 type CardAspect = "story" | "square";
@@ -301,22 +307,30 @@ export function ShareVerdictCardModal({
         ctx.fillText(metaLine, W / 2, curY + 6);
 
         // Verdict Scorecard Panel
+        const hasExtraPillars =
+          !activeData.quote &&
+          ((activeData.criticScore !== null &&
+            activeData.criticScore !== undefined) ||
+            (activeData.roomScore !== null &&
+              activeData.roomScore !== undefined));
         const boxX = 84;
         const boxY = curY + 46;
         const boxW = W - 168;
-        const boxH = activeData.quote ? 420 : 300;
+        const boxH = activeData.quote ? 420 : hasExtraPillars ? 366 : 300;
 
         ctx.fillStyle = "rgba(16, 19, 29, 0.92)";
         drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 32);
         ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.14)";
+        ctx.strokeStyle = activeData.isCriticCard
+          ? "rgba(192, 132, 252, 0.45)"
+          : "rgba(255,255,255,0.14)";
         ctx.lineWidth = 2;
         ctx.stroke();
 
         // Reviewer label pill
         ctx.textAlign = "left";
         ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillStyle = "#FACC15";
+        ctx.fillStyle = activeData.isCriticCard ? "#C084FC" : "#FACC15";
         ctx.fillText(activeData.reviewerLabel.toUpperCase(), boxX + 44, boxY + 62);
 
         // Big score tile
@@ -351,7 +365,7 @@ export function ShareVerdictCardModal({
           vy += 42;
         }
 
-        // Optional quote
+        // Optional quote OR sleek Critics / The Room mini-strip (only when rated!)
         if (activeData.quote) {
           ctx.fillStyle = "#E4E4E7";
           ctx.font =
@@ -361,6 +375,44 @@ export function ShareVerdictCardModal({
           for (const ql of qLines) {
             ctx.fillText(ql, boxX + 44, qy);
             qy += 38;
+          }
+        } else if (hasExtraPillars) {
+          const stripY = tileY + tileH + 34;
+          const parts: Array<{ text: string; color: string; bg: string; border: string }> = [];
+          if (activeData.criticScore !== null && activeData.criticScore !== undefined) {
+            parts.push({
+              text: `★ CRITICS  ${formatScore(activeData.criticScore)}/5${activeData.criticCount ? ` (${activeData.criticCount})` : ""}`,
+              color: "#E9D5FF",
+              bg: "rgba(168, 85, 247, 0.22)",
+              border: "rgba(192, 132, 252, 0.45)",
+            });
+          }
+          if (activeData.roomScore !== null && activeData.roomScore !== undefined) {
+            parts.push({
+              text: `THE ROOM  ${formatScore(activeData.roomScore)}/5${activeData.roomCount ? ` (${activeData.roomCount})` : ""}`,
+              color: "#C7D2FE",
+              bg: "rgba(99, 102, 241, 0.22)",
+              border: "rgba(129, 140, 248, 0.45)",
+            });
+          }
+
+          ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          let pillX = boxX + 44;
+          for (const part of parts) {
+            const tw = ctx.measureText(part.text).width;
+            const pw = tw + 40;
+            const ph = 48;
+            ctx.fillStyle = part.bg;
+            drawRoundedRect(ctx, pillX, stripY, pw, ph, 14);
+            ctx.fill();
+            ctx.strokeStyle = part.border;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.textAlign = "left";
+            ctx.fillStyle = part.color;
+            ctx.fillText(part.text, pillX + 20, stripY + 32);
+            pillX += pw + 18;
           }
         }
 
@@ -387,7 +439,7 @@ export function ShareVerdictCardModal({
         ctx.fillStyle = "#FFFFFF";
         ctx.fillText("theCineMontage", 138, 88);
         ctx.font = "700 18px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillStyle = "#FACC15";
+        ctx.fillStyle = activeData.isCriticCard ? "#C084FC" : "#FACC15";
         ctx.fillText(activeData.reviewerLabel.toUpperCase(), 138, 114);
 
         // Left poster
@@ -472,6 +524,48 @@ export function ShareVerdictCardModal({
           for (const ql of qLines) {
             ctx.fillText(ql, 64, qy);
             qy += 36;
+          }
+        } else if (
+          (activeData.criticScore !== null &&
+            activeData.criticScore !== undefined) ||
+          (activeData.roomScore !== null && activeData.roomScore !== undefined)
+        ) {
+          const stripY = 760;
+          const parts: Array<{ text: string; color: string; bg: string; border: string }> = [];
+          if (activeData.criticScore !== null && activeData.criticScore !== undefined) {
+            parts.push({
+              text: `★ CRITICS  ${formatScore(activeData.criticScore)}/5${activeData.criticCount ? ` (${activeData.criticCount})` : ""}`,
+              color: "#E9D5FF",
+              bg: "rgba(168, 85, 247, 0.22)",
+              border: "rgba(192, 132, 252, 0.45)",
+            });
+          }
+          if (activeData.roomScore !== null && activeData.roomScore !== undefined) {
+            parts.push({
+              text: `THE ROOM  ${formatScore(activeData.roomScore)}/5${activeData.roomCount ? ` (${activeData.roomCount})` : ""}`,
+              color: "#C7D2FE",
+              bg: "rgba(99, 102, 241, 0.22)",
+              border: "rgba(129, 140, 248, 0.45)",
+            });
+          }
+
+          ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          let pillX = 64;
+          for (const part of parts) {
+            const tw = ctx.measureText(part.text).width;
+            const pw = tw + 40;
+            const ph = 48;
+            ctx.fillStyle = part.bg;
+            drawRoundedRect(ctx, pillX, stripY, pw, ph, 14);
+            ctx.fill();
+            ctx.strokeStyle = part.border;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.textAlign = "left";
+            ctx.fillStyle = part.color;
+            ctx.fillText(part.text, pillX + 20, stripY + 32);
+            pillX += pw + 18;
           }
         }
 

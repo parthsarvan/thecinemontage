@@ -65,6 +65,9 @@ export interface PublicTitleDTO {
   foundersCutScore: number;
   foundersCutVerdict: VerdictInfo;
   foundersCutReview: string | null;
+  criticScore: number | null;
+  criticVerdict: VerdictInfo | null;
+  criticReviewCount: number;
   roomScore: number | null;
   roomVerdict: VerdictInfo | null;
   roomReviewCount: number;
@@ -93,6 +96,8 @@ export interface RoomReviewDTO {
   userId: string;
   userName: string;
   userVerified: boolean;
+  userIsCritic: boolean;
+  userCriticPublication: string | null;
   score: number;
   comment: string | null;
   createdAt: string;
@@ -269,6 +274,12 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
       ? UPCOMING_VERDICT
       : getVerdict(title.foundersCutScore, mediaType),
     foundersCutReview: title.isUpcoming ? null : title.foundersCutReview,
+    criticScore: title.isUpcoming ? null : title.criticScore,
+    criticVerdict:
+      !title.isUpcoming && title.criticScore !== null
+        ? getVerdict(title.criticScore, mediaType)
+        : null,
+    criticReviewCount: title.isUpcoming ? 0 : title.criticReviewCount,
     roomScore: title.isUpcoming ? null : title.roomScore,
     roomVerdict:
       !title.isUpcoming && title.roomScore !== null
@@ -299,7 +310,14 @@ export function toAdminTitle(title: Title): AdminTitleDTO {
 }
 
 export function toRoomReviewDTO(
-  review: RoomReview & { user: { name: string; emailVerified?: boolean } }
+  review: RoomReview & {
+    user: {
+      name: string;
+      emailVerified?: boolean;
+      isCritic?: boolean;
+      criticPublication?: string | null;
+    };
+  }
 ): RoomReviewDTO {
   return {
     id: review.id,
@@ -307,6 +325,8 @@ export function toRoomReviewDTO(
     userId: review.userId,
     userName: review.user.name,
     userVerified: Boolean(review.user.emailVerified),
+    userIsCritic: Boolean(review.user.isCritic),
+    userCriticPublication: review.user.criticPublication ?? null,
     score: review.score,
     comment: review.comment,
     createdAt: review.createdAt.toISOString(),

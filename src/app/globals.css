@@ -198,7 +198,7 @@ html[data-theme="light"] .divide-white\/10 > :not([hidden]) ~ :not([hidden]) {
 }
 
 /* Crisp Editorial Typography (outside Heroes, official dark badges & solid dark pills) */
-html[data-theme="light"] .text-white:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"]):not([data-keep-dark="true"] *):not(.bg-emerald-800):not(.bg-emerald-800\/90):not(.bg-emerald-700):not(.bg-red-700):not(.bg-red-700\/80):not(.bg-red-600):not(.bg-rose-600):not(.bg-indigo-600):not(.bg-sky-500):not(.bg-black) {
+html[data-theme="light"] .text-white:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"]):not([data-keep-dark="true"] *):not(.bg-emerald-800):not(.bg-emerald-800\/90):not(.bg-emerald-700):not(.bg-emerald-600):not(.bg-red-700):not(.bg-red-700\/80):not(.bg-red-600):not(.bg-rose-600):not(.bg-indigo-600):not(.bg-sky-500):not(.bg-purple-500):not(.bg-black) {
   color: #111318 !important;
 }
 
@@ -276,6 +276,12 @@ html[data-theme="light"] .text-indigo-200:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-indigo-300:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-indigo-400:not([data-cinema-hero="true"] *) {
   color: #4338ca !important;
+}
+
+html[data-theme="light"] .text-purple-200:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-purple-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .text-purple-400:not([data-cinema-hero="true"] *) {
+  color: #7e22ce !important;
 }
 
 /* Danger Zone & Red action buttons in Light Mode (true crimson red, not pink-rose) */

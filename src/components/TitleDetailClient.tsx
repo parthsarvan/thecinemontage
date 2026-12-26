@@ -37,6 +37,7 @@ import {
   Building2,
   Layers,
   Sparkles,
+  Star,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { formatScore, getVerdict } from "@/lib/scoring";
@@ -360,6 +361,9 @@ export function TitleDetailClient({
     return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
   });
 
+  const criticReviews = sortedReviews.filter((r) => r.userIsCritic);
+  const audienceReviews = sortedReviews.filter((r) => !r.userIsCritic);
+
   const handleLogDiary = async (venue: WatchVenue) => {
     setSavingDiary(true);
     try {
@@ -391,6 +395,10 @@ export function TitleDetailClient({
       score: title.foundersCutScore,
       reviewerLabel: "THE FOUNDER'S CUT",
       quote: null,
+      criticScore: title.criticScore,
+      criticCount: title.criticReviewCount,
+      roomScore: title.roomScore,
+      roomCount: title.roomReviewCount,
     };
     const myCard: VerdictCardData | null = existingUserReview
       ? {
@@ -401,7 +409,13 @@ export function TitleDetailClient({
           mediaType: title.type,
           posterUrl: title.posterUrl,
           score: existingUserReview.score,
-          reviewerLabel: `${existingUserReview.userName} • THE ROOM`,
+          isCriticCard: existingUserReview.userIsCritic,
+          reviewerLabel: existingUserReview.userIsCritic
+            ? `★ APPROVED CRITIC • ${
+                existingUserReview.userCriticPublication ||
+                existingUserReview.userName
+              }`
+            : `${existingUserReview.userName} • THE ROOM`,
           quote: existingUserReview.comment?.trim() || null,
         }
       : null;
@@ -418,7 +432,10 @@ export function TitleDetailClient({
         mediaType: title.type,
         posterUrl: title.posterUrl,
         score: rev.score,
-        reviewerLabel: `${rev.userName} • THE ROOM`,
+        isCriticCard: rev.userIsCritic,
+        reviewerLabel: rev.userIsCritic
+          ? `★ APPROVED CRITIC • ${rev.userCriticPublication || rev.userName}`
+          : `${rev.userName} • THE ROOM`,
         quote: rev.comment?.trim() || null,
       },
       alternate: null,
@@ -786,17 +803,24 @@ export function TitleDetailClient({
                   </p>
                 </div>
               ) : (
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={scrollToReviews}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      scrollToReviews();
+                    }
+                  }}
                   className="group w-full text-left rounded-2xl border border-white/15 bg-[#111420]/95 hover:border-yellow-400/45 transition shadow-2xl overflow-hidden cursor-pointer"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
-                    {/* Left: The Founder's Cut */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/10">
+                    {/* Pillar 1: The Founder's Cut */}
                     <div className="p-4 sm:p-5 space-y-3">
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <span
-                          className={`flex h-12 min-w-[66px] items-center justify-center rounded-xl px-3 text-xl sm:text-2xl font-black tabular-nums shadow-md ${title.foundersCutVerdict.scoreBgClass}`}
+                          className={`flex h-12 min-w-[62px] items-center justify-center rounded-xl px-2.5 text-xl font-black tabular-nums shadow-md ${title.foundersCutVerdict.scoreBgClass}`}
                         >
                           {formatScore(title.foundersCutScore)}
                           <span className="text-xs font-bold opacity-75 ml-0.5">
@@ -804,12 +828,12 @@ export function TitleDetailClient({
                           </span>
                         </span>
                         <div className="min-w-0 leading-tight space-y-0.5">
-                          <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-yellow-400">
+                          <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-yellow-400">
                             <Award className="h-3.5 w-3.5 shrink-0" />
-                            The Founder&apos;s Cut
+                            Founder&apos;s Cut
                           </p>
                           <p
-                            className={`text-sm font-extrabold ${title.foundersCutVerdict.accentText}`}
+                            className={`text-xs sm:text-sm font-extrabold truncate ${title.foundersCutVerdict.accentText}`}
                           >
                             {title.foundersCutVerdict.shortTag}
                           </p>
@@ -826,17 +850,92 @@ export function TitleDetailClient({
                       </div>
 
                       <div
-                        className={`rounded-xl border px-3 py-2 text-xs font-bold leading-snug ${title.foundersCutVerdict.badgeClass}`}
+                        className={`rounded-xl border px-3 py-2 text-[11px] font-bold leading-snug ${title.foundersCutVerdict.badgeClass}`}
                       >
                         {title.foundersCutVerdict.message}
                       </div>
                     </div>
 
-                    {/* Right: The Room */}
+                    {/* Pillar 2: Approved Critics */}
                     <div className="p-4 sm:p-5 space-y-3">
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <span
-                          className={`flex h-12 min-w-[66px] items-center justify-center rounded-xl px-3 text-xl sm:text-2xl font-black tabular-nums shadow-md ${
+                          className={`flex h-12 min-w-[62px] items-center justify-center rounded-xl px-2.5 text-xl font-black tabular-nums shadow-md ${
+                            title.criticVerdict
+                              ? title.criticVerdict.scoreBgClass
+                              : "border border-purple-400/25 bg-purple-500/10 text-purple-300"
+                          }`}
+                        >
+                          {title.criticScore !== null ? (
+                            <>
+                              {formatScore(title.criticScore)}
+                              <span className="text-xs font-bold opacity-75 ml-0.5">
+                                /5
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </span>
+                        <div className="min-w-0 leading-tight space-y-0.5">
+                          <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
+                            <Star className="h-3.5 w-3.5 shrink-0 fill-purple-400 text-purple-300" />
+                            Critics
+                          </p>
+                          <p className="text-xs sm:text-sm font-bold text-zinc-200 truncate">
+                            {title.criticReviewCount > 0
+                              ? `${title.criticReviewCount} ${
+                                  title.criticReviewCount === 1
+                                    ? "critic"
+                                    : "critics"
+                                }`
+                              : "No critic reviews"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className={`h-full rounded-full ${
+                            title.criticVerdict
+                              ? title.criticVerdict.barClass
+                              : "bg-purple-500/35"
+                          }`}
+                          style={{
+                            width: `${
+                              title.criticScore !== null
+                                ? (title.criticScore / 5) * 100
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+
+                      {title.criticVerdict ? (
+                        <div
+                          className={`rounded-xl border px-3 py-2 text-[11px] font-bold leading-snug ${title.criticVerdict.badgeClass}`}
+                        >
+                          {title.criticVerdict.message}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-purple-400/20 bg-purple-500/10 px-3 py-2 text-[11px] font-semibold leading-snug text-zinc-300 flex items-center justify-between gap-2">
+                          <span className="truncate">Approved critics only</span>
+                          <Link
+                            href="/account#critic-apply"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-purple-300 hover:text-purple-200 font-extrabold shrink-0 underline underline-offset-2"
+                          >
+                            Apply →
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Pillar 3: The Room (Audience) */}
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`flex h-12 min-w-[62px] items-center justify-center rounded-xl px-2.5 text-xl font-black tabular-nums shadow-md ${
                             title.roomVerdict
                               ? title.roomVerdict.scoreBgClass
                               : "border border-white/10 bg-white/5 text-zinc-400"
@@ -854,11 +953,11 @@ export function TitleDetailClient({
                           )}
                         </span>
                         <div className="min-w-0 leading-tight space-y-0.5">
-                          <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-300">
+                          <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">
                             <Users className="h-3.5 w-3.5 shrink-0" />
                             The Room
                           </p>
-                          <p className="text-sm font-bold text-zinc-200">
+                          <p className="text-xs sm:text-sm font-bold text-zinc-200 truncate">
                             {title.roomReviewCount > 0
                               ? `${title.roomReviewCount} ${
                                   title.roomReviewCount === 1
@@ -888,7 +987,7 @@ export function TitleDetailClient({
                       </div>
 
                       <div
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold leading-snug ${
+                        className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-snug ${
                           title.roomVerdict
                             ? title.roomVerdict.badgeClass
                             : "border-white/10 bg-white/5 text-zinc-400"
@@ -896,7 +995,7 @@ export function TitleDetailClient({
                       >
                         {title.roomVerdict
                           ? title.roomVerdict.message
-                          : "No audience ratings yet — be the first in The Room"}
+                          : "Be the first member to rate in The Room"}
                       </div>
                     </div>
                   </div>
@@ -904,9 +1003,7 @@ export function TitleDetailClient({
                   {/* Action Footer Bar */}
                   <div className="flex items-center justify-between gap-2 border-t border-white/10 bg-white/[0.03] px-4 sm:px-5 py-2.5">
                     <span className="text-[11px] font-semibold text-zinc-400">
-                      {title.foundersCutReview
-                        ? "Full editorial review & member ratings below"
-                        : "Member ratings & reviews below"}
+                      Three perspectives · Founder&apos;s Cut, Approved Critics &amp; The Room below
                     </span>
                     <span className="text-xs font-extrabold text-yellow-300 group-hover:text-yellow-200 transition shrink-0">
                       {title.foundersCutReview
@@ -914,7 +1011,7 @@ export function TitleDetailClient({
                         : "Jump to Reviews ↓"}
                     </span>
                   </div>
-                </button>
+                </div>
               )}
             </div>
           </div>
@@ -1057,7 +1154,104 @@ export function TitleDetailClient({
             />
           )}
 
-        {/* Row 2: THE ROOM — Full-Width Horizontal Scrollable Carousel (RT Audience Style) */}
+        {/* Row 2A: APPROVED CRITICS — Dedicated Critic Reviews Section */}
+        {!title.isUpcoming && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-5 w-1 rounded-full bg-purple-400" />
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                    Approved Critics
+                  </h2>
+                  <span className="rounded-full bg-purple-500/15 border border-purple-400/30 px-2.5 py-0.5 text-xs font-bold text-purple-200 tabular-nums">
+                    {criticReviews.length}
+                  </span>
+                </div>
+
+                {title.criticScore !== null && title.criticVerdict && (
+                  <div className="inline-flex items-center gap-2 rounded-full border border-purple-400/25 bg-[#10131d] pl-1.5 pr-3 py-1">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-black tabular-nums ${title.criticVerdict.scoreBgClass}`}
+                    >
+                      {formatScore(title.criticScore)}/5
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold ${title.criticVerdict.accentText}`}
+                    >
+                      {title.criticVerdict.shortTag}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {user?.isCritic ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setFeedback(null);
+                      setShowRateModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition cursor-pointer"
+                  >
+                    <Star className="h-3.5 w-3.5 fill-white" />
+                    {existingUserReview
+                      ? `Edit My Critic Review (${formatScore(existingUserReview.score)}/5)`
+                      : "Post Critic Review"}
+                  </button>
+                ) : (
+                  <Link
+                    href="/account#critic-apply"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/10 px-3.5 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/20 transition"
+                  >
+                    <Star className="h-3.5 w-3.5 fill-purple-300 text-purple-300" />
+                    Apply as a Critic →
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {criticReviews.length > 0 ? (
+              <div className="flex gap-4 overflow-x-auto pb-3 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {criticReviews.map((rev) => (
+                  <RoomReviewCard
+                    key={rev.id}
+                    review={rev}
+                    mediaType={title.type}
+                    isCurrentUser={user?.userId === rev.userId}
+                    isFollowedReviewer={followingIds.has(rev.userId)}
+                    canAdminDelete={user?.role === "ADMIN"}
+                    onDelete={handleDeleteReview}
+                    carouselMode
+                    onExpandReview={(r) => setExpandedRoomReview(r)}
+                    onShareCard={openRoomReviewCard}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-purple-400/20 bg-purple-500/[0.05] px-5 py-4">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-white">
+                    No Approved Critic reviews for {title.title} yet
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Critic scores stay separate from audience ratings so they are never skewed by review-bombing. Publish on YouTube, RT, IMDb, IGN, or a film blog?
+                  </p>
+                </div>
+                <Link
+                  href="/account#critic-apply"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition shrink-0"
+                >
+                  Apply to Join Critics →
+                </Link>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Row 2B: THE ROOM — Audience Reviews Carousel (Standard + Verified Members) */}
         {title.isUpcoming ? (
           <section className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-8 text-center space-y-2">
             <Users className="mx-auto h-6 w-6 text-indigo-400" />
@@ -1082,7 +1276,7 @@ export function TitleDetailClient({
                     The Room Reviews
                   </h2>
                   <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-xs font-bold text-zinc-300 tabular-nums">
-                    {reviews.length}
+                    {audienceReviews.length}
                   </span>
                 </div>
 
@@ -1103,29 +1297,31 @@ export function TitleDetailClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setFeedback(null);
-                    setShowRateModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-4 py-2 text-xs font-black text-black hover:bg-yellow-300 transition shadow-md shadow-yellow-400/15 cursor-pointer"
-                >
-                  {existingUserReview ? (
-                    <>
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit My Review ({formatScore(existingUserReview.score)}/5)
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="h-4 w-4" />
-                      Rate in The Room
-                    </>
-                  )}
-                </button>
+                {!user?.isCritic && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setFeedback(null);
+                      setShowRateModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-4 py-2 text-xs font-black text-black hover:bg-yellow-300 transition shadow-md shadow-yellow-400/15 cursor-pointer"
+                  >
+                    {existingUserReview ? (
+                      <>
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit My Review ({formatScore(existingUserReview.score)}/5)
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Rate in The Room
+                      </>
+                    )}
+                  </button>
+                )}
 
-                {reviews.length > 0 && (
+                {audienceReviews.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowAllReviewsModal(true)}
@@ -1135,7 +1331,7 @@ export function TitleDetailClient({
                   </button>
                 )}
 
-                {reviews.length > 1 && (
+                {audienceReviews.length > 1 && (
                   <div className="hidden sm:flex items-center gap-1.5 ml-1">
                     <button
                       type="button"
@@ -1186,7 +1382,7 @@ export function TitleDetailClient({
               </div>
             )}
 
-            {reviews.length === 0 ? (
+            {audienceReviews.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/15 bg-[#10131d]/60 p-10 text-center space-y-3">
                 <Users className="mx-auto h-6 w-6 text-indigo-400" />
                 <div>
@@ -1194,26 +1390,28 @@ export function TitleDetailClient({
                     The Room is quiet so far
                   </p>
                   <p className="text-sm text-zinc-400 mt-1">
-                    Be the first member to rate{" "}
+                    Be the first audience member to rate{" "}
                     <span className="text-zinc-200">{title.title}</span> on the
                     0–5 stepped scale.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRateModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-5 py-2.5 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  Be the First to Rate
-                </button>
+                {!user?.isCritic && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRateModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-5 py-2.5 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Be the First to Rate
+                  </button>
+                )}
               </div>
             ) : (
               <div
                 ref={roomCarouselRef}
                 className="flex gap-4 overflow-x-auto pb-3 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
-                {sortedReviews.map((rev) => (
+                {audienceReviews.map((rev) => (
                   <RoomReviewCard
                     key={rev.id}
                     review={rev}
@@ -1280,12 +1478,31 @@ export function TitleDetailClient({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-black text-white flex items-center gap-2">
-                  <Users className="h-5 w-5 text-indigo-400" />
-                  Enter The Room
+                  {user?.isCritic ? (
+                    <>
+                      <Star className="h-5 w-5 fill-purple-400 text-purple-300" />
+                      Post Approved Critic Review
+                    </>
+                  ) : (
+                    <>
+                      <Users className="h-5 w-5 text-indigo-400" />
+                      Enter The Room
+                    </>
+                  )}
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Rate <strong className="text-zinc-200">{title.title}</strong> on
-                  the 0–5 stepped CineMontage scale.
+                  {user?.isCritic ? (
+                    <>
+                      Your score counts toward the official{" "}
+                      <strong className="text-purple-300">Critics Score</strong>{" "}
+                      for <strong className="text-zinc-200">{title.title}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Rate <strong className="text-zinc-200">{title.title}</strong>{" "}
+                      on the 0–5 stepped CineMontage scale.
+                    </>
+                  )}
                 </p>
               </div>
               <button

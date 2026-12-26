@@ -8,6 +8,7 @@ import {
   BellRing,
   CalendarClock,
   Heart,
+  Star,
   Ticket,
   Tv,
   Users,
@@ -221,29 +222,47 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
           </div>
         ) : (
           <div className="space-y-2">
-            {/* Scores Row: Founder's Cut + The Room */}
-            <div className="flex items-center justify-between gap-1.5">
+            {/* 3-Pillar Scores Row: Founder's Cut | Critics | The Room */}
+            <div className="grid grid-cols-3 gap-1">
               <span
                 title="The Founder's Cut"
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-black tabular-nums ${title.foundersCutVerdict.scoreBgClass}`}
+                className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${title.foundersCutVerdict.scoreBgClass}`}
               >
-                <Award className="h-3 w-3" />
+                <Award className="h-3 w-3 shrink-0" />
                 {formatScore(title.foundersCutScore)}
               </span>
 
-              {title.roomScore !== null && title.roomVerdict ? (
-                <span
-                  title="The Room (Public Score)"
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${title.roomVerdict.badgeClass}`}
-                >
-                  <Users className="h-3 w-3" />
-                  {formatScore(title.roomScore)}
-                </span>
-              ) : (
-                <span className="text-[10px] font-medium text-zinc-500">
-                  No Room score
-                </span>
-              )}
+              <span
+                title={
+                  title.criticScore !== null
+                    ? `Approved Critics (${title.criticReviewCount})`
+                    : "Approved Critics — No reviews yet"
+                }
+                className={`inline-flex items-center justify-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  title.criticScore !== null && title.criticVerdict
+                    ? title.criticVerdict.badgeClass
+                    : "border-purple-400/25 bg-purple-500/10 text-purple-300/80"
+                }`}
+              >
+                <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
+                {title.criticScore !== null ? formatScore(title.criticScore) : "—"}
+              </span>
+
+              <span
+                title={
+                  title.roomScore !== null
+                    ? `The Room (${title.roomReviewCount} audience)`
+                    : "The Room — No audience reviews yet"
+                }
+                className={`inline-flex items-center justify-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  title.roomScore !== null && title.roomVerdict
+                    ? title.roomVerdict.badgeClass
+                    : "border-white/10 bg-white/[0.04] text-zinc-400"
+                }`}
+              >
+                <Users className="h-3 w-3 shrink-0" />
+                {title.roomScore !== null ? formatScore(title.roomScore) : "—"}
+              </span>
             </div>
 
             {/* Dedicated Full-Width Verdict Tag */}

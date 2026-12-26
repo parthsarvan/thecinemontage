@@ -17,6 +17,13 @@ enum MediaType {
   TV_SERIES
 }
 
+enum CriticApplicationStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  REVOKED
+}
+
 model User {
   id                        String             @id @default(cuid())
   email                     String             @unique
@@ -31,18 +38,42 @@ model User {
   verificationCodeExpiresAt DateTime?
   verificationLastSentAt    DateTime?
   verificationAttempts      Int                @default(0)
+  isCritic                  Boolean            @default(false)
+  criticPublication         String?
+  criticApprovedAt          DateTime?
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
-  reviews       RoomReview[]
-  watchlist     WatchlistItem[]
-  interests     UpcomingInterest[]
-  notifications Notification[]
-  deviceTokens  DeviceToken[]
-  followers      UserFollow[]       @relation("UserFollowers")
-  following      UserFollow[]       @relation("UserFollowing")
-  blockedUsers   UserBlock[]        @relation("UserBlocker")
-  blockedByUsers UserBlock[]        @relation("UserBlocked")
-  diaryEntries   WatchDiaryEntry[]
+  reviews            RoomReview[]
+  watchlist          WatchlistItem[]
+  interests          UpcomingInterest[]
+  notifications      Notification[]
+  deviceTokens       DeviceToken[]
+  followers          UserFollow[]       @relation("UserFollowers")
+  following          UserFollow[]       @relation("UserFollowing")
+  blockedUsers       UserBlock[]        @relation("UserBlocker")
+  blockedByUsers     UserBlock[]        @relation("UserBlocked")
+  diaryEntries       WatchDiaryEntry[]
+  criticApplications CriticApplication[]
+}
+
+model CriticApplication {
+  id                String                  @id @default(cuid())
+  userId            String
+  publicationName   String
+  existingPlatforms String?
+  portfolioLinks    String
+  bio               String
+  status            CriticApplicationStatus @default(PENDING)
+  adminNotes        String?
+  reviewedAt        DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model Title {
@@ -95,7 +126,11 @@ model Title {
   bollywoodHungamaScore Float?
   moctaleScore          Float?
 
-  // Cached aggregates for "The Room" (Public reviews)
+  // Cached aggregates for "The Critics" (Approved Critics only)
+  criticScore           Float?
+  criticReviewCount     Int          @default(0)
+
+  // Cached aggregates for "The Room" (Audience: Standard + Verified members)
   roomScore             Float?
   roomReviewCount       Int          @default(0)
 

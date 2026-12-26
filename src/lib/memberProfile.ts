@@ -31,6 +31,8 @@ export interface MemberPublicProfileDTO {
   id: string;
   name: string;
   emailVerified: boolean;
+  isCritic: boolean;
+  criticPublication: string | null;
   memberSince: string;
   reviewCount: number;
   movieCount: number;
@@ -59,6 +61,8 @@ export async function loadPublicMemberProfile(
         id: true,
         name: true,
         emailVerified: true,
+        isCritic: true,
+        criticPublication: true,
         createdAt: true,
         _count: {
           select: {
@@ -198,6 +202,8 @@ export async function loadPublicMemberProfile(
     id: member.id,
     name: member.name,
     emailVerified: member.emailVerified,
+    isCritic: member.isCritic,
+    criticPublication: member.criticPublication,
     memberSince: member.createdAt.toISOString(),
     reviewCount,
     movieCount,
