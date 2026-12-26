@@ -1,6 +1,9 @@
 package com.thecinemontage.android.models
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import com.thecinemontage.android.ui.theme.CinemaTheme
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
@@ -53,15 +56,30 @@ enum class VerdictTier {
             SKIP -> "0 – 1.7 • Hard Pass"
         }
 
-    // Exact 5-Tier Semantic Color Scale matching Web & iOS v1.2.0:
-    // 4–5 Dark Emerald Green | 3.5–3.7 Bright Lime Green | 3–3.3 Golden Yellow | 2–2.7 Warm Coral | 0–1.7 Deep Crimson Red
-    val accentColor: Color
+    // Dark-mode canonical accent color (safe on dark surfaces & hero banners)
+    val accentColorDark: Color
         get() = when (this) {
-            PREMIUM -> Color(0xFF34D399) // Emerald-400
-            THEATER -> Color(0xFFBEF264) // Lime-300
-            FLEX -> Color(0xFFFDE047)    // Yellow-300
-            HOME -> Color(0xFFFDBA74)    // Orange-300 coral
-            SKIP -> Color(0xFFF87171)    // Red-400
+            PREMIUM -> Color(0xFF34D399)
+            THEATER -> Color(0xFFBEF264)
+            FLEX -> Color(0xFFFDE047)
+            HOME -> Color(0xFFFDBA74)
+            SKIP -> Color(0xFFF87171)
+        }
+
+    // Adaptive accent color (WCAG-AA high contrast in Cool Slate Light Mode!)
+    val accentColor: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (CinemaTheme.isLight) {
+            when (this) {
+                PREMIUM -> Color(0xFF047857)
+                THEATER -> Color(0xFF4D7C0F)
+                FLEX -> Color(0xFFA16207)
+                HOME -> Color(0xFFC2410C)
+                SKIP -> Color(0xFFB91C1C)
+            }
+        } else {
+            accentColorDark
         }
 
     val scoreBadgeFill: Color
@@ -69,18 +87,18 @@ enum class VerdictTier {
             PREMIUM -> Color(0xFF065F46) // Emerald-800 dark green
             THEATER -> Color(0xFFA3E635) // Lime-400 bright light green
             FLEX -> Color(0xFFFACC15)    // Yellow-400
-            HOME -> Color(0xFFFB923C)    // Orange-400 warm light red
+            HOME -> Color(0xFFFB923C)    // Orange-400 warm coral
             SKIP -> Color(0xFFB91C1C)    // Red-700 deep crimson red
         }
 
     val scoreBadgeText: Color
         get() = when (this) {
-            PREMIUM -> Color(0xFFECFDF5) // Crisp Emerald-50
+            PREMIUM -> Color(0xFFECFDF5)
             SKIP -> Color.White
             THEATER, FLEX, HOME -> Color.Black
         }
 
-    val badgeBackground: Color
+    val badgeBackgroundDark: Color
         get() = when (this) {
             PREMIUM -> Color(0xFF065F46).copy(alpha = 0.90f)
             THEATER -> Color(0xFFA3E635).copy(alpha = 0.20f)
@@ -89,7 +107,22 @@ enum class VerdictTier {
             SKIP -> Color(0xFFB91C1C).copy(alpha = 0.80f)
         }
 
-    val badgeForeground: Color
+    val badgeBackground: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (CinemaTheme.isLight) {
+            when (this) {
+                PREMIUM -> Color(0xFF065F46).copy(alpha = 0.14f)
+                THEATER -> Color(0xFF65A30D).copy(alpha = 0.15f)
+                FLEX -> Color(0xFFCA8A04).copy(alpha = 0.15f)
+                HOME -> Color(0xFFEA580C).copy(alpha = 0.14f)
+                SKIP -> Color(0xFFDC2626).copy(alpha = 0.14f)
+            }
+        } else {
+            badgeBackgroundDark
+        }
+
+    val badgeForegroundDark: Color
         get() = when (this) {
             PREMIUM -> Color(0xFFECFDF5)
             THEATER -> Color(0xFFD9F99D)
@@ -98,20 +131,35 @@ enum class VerdictTier {
             SKIP -> Color(0xFFFEF2F2)
         }
 
+    val badgeForeground: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (CinemaTheme.isLight) {
+            when (this) {
+                PREMIUM -> Color(0xFF065F46)
+                THEATER -> Color(0xFF3F6212)
+                FLEX -> Color(0xFF854D0E)
+                HOME -> Color(0xFF9A3412)
+                SKIP -> Color(0xFF991B1B)
+            }
+        } else {
+            badgeForegroundDark
+        }
+
     val badgeBorder: Color
         get() = when (this) {
-            PREMIUM -> Color(0xFF10B981).copy(alpha = 0.75f)
-            THEATER -> Color(0xFFA3E635).copy(alpha = 0.55f)
-            FLEX -> Color(0xFFFACC15).copy(alpha = 0.55f)
-            HOME -> Color(0xFFFB923C).copy(alpha = 0.55f)
-            SKIP -> Color(0xFFEF4444).copy(alpha = 0.75f)
+            PREMIUM -> Color(0xFF10B981).copy(alpha = 0.72f)
+            THEATER -> Color(0xFF84CC16).copy(alpha = 0.55f)
+            FLEX -> Color(0xFFEAB308).copy(alpha = 0.55f)
+            HOME -> Color(0xFFF97316).copy(alpha = 0.55f)
+            SKIP -> Color(0xFFEF4444).copy(alpha = 0.72f)
         }
 
     val barFill: Color
         get() = when (this) {
             PREMIUM -> Color(0xFF059669)
-            THEATER -> Color(0xFFA3E635)
-            FLEX -> Color(0xFFFACC15)
+            THEATER -> Color(0xFF84CC16)
+            FLEX -> Color(0xFFEAB308)
             HOME -> Color(0xFFFB923C)
             SKIP -> Color(0xFFDC2626)
         }

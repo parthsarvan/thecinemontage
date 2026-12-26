@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,11 +50,11 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CinemaTheme.TextPrimary)
             }
             Text(
                 text = "Privacy Policy",
-                color = Color.White,
+                color = CinemaTheme.TextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Black
             )
@@ -72,13 +71,13 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Filled.Shield, contentDescription = null, tint = CinemaTheme.Gold, modifier = Modifier.size(14.dp))
-                        Text("PRIVACY POLICY", color = CinemaTheme.Gold, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Icon(Icons.Filled.Shield, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(14.dp))
+                        Text("PRIVACY POLICY", color = CinemaTheme.GoldText, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                    Text("Your Privacy on theCineMontage", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("Your Privacy on theCineMontage", color = CinemaTheme.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Text(
                         "Applies to theCineMontage Web, iOS & Android Apps • Zero Ads & Zero Trackers",
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = CinemaTheme.TextMuted,
                         fontSize = 12.sp
                     )
                 }
@@ -87,7 +86,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
             item {
                 PolicySection(
                     "1. Information We Collect",
-                    "You can browse theCineMontage, read The Founder's Cut, and read reviews in The Room as a guest without sharing personal data. If you create an account, we store only your display name, email address, securely hashed password, your Watchlist, and the reviews you publish in The Room."
+                    "You can browse theCineMontage, read The Founder's Cut, and read reviews in The Room as a guest without sharing personal data. If you create an account, we store only your display name, email address, securely hashed password (or OAuth link), your Watchlist, Watch Diary, and the reviews you publish."
                 )
             }
 
@@ -101,7 +100,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
             item {
                 PolicySection(
                     "3. Permanent Account Deletion",
-                    "You can permanently delete your entire account directly inside the Account tab at any time. Deleting your account immediately removes your profile, sign-in credentials, Watchlist, and all reviews from our servers."
+                    "You can permanently delete your entire account directly inside the Account tab at any time. Deleting your account immediately removes your profile, sign-in credentials, Watchlist, Watch Diary, and all reviews from our servers."
                 )
             }
 
@@ -138,13 +137,13 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
-                        tint = CinemaTheme.Gold,
+                        tint = CinemaTheme.GoldText,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "View Full Policy on thecinemontage.com",
-                        color = CinemaTheme.Gold,
+                        color = CinemaTheme.GoldText,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -165,7 +164,7 @@ private fun PolicySection(title: String, body: String) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(title, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
-        Text(body, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 19.sp)
+        Text(title, color = CinemaTheme.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+        Text(body, color = CinemaTheme.TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
     }
 }

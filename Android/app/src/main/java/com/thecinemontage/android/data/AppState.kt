@@ -8,10 +8,23 @@ import androidx.compose.runtime.setValue
 import com.thecinemontage.android.models.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import java.time.Instant
 
 enum class AuthSheetMode { LOGIN, REGISTER }
 
+enum class AppTheme(val rawValue: String) {
+    DARK("dark"),
+    LIGHT("light");
+
+    companion object {
+        fun fromRaw(raw: String?): AppTheme = if (raw == "light") LIGHT else DARK
+    }
+}
+
 class AppState {
+    var theme by mutableStateOf(AppTheme.DARK)
+        private set
+
     var user by mutableStateOf<AuthUser?>(null)
     var isAuthLoading by mutableStateOf(true)
     var showAuthSheet by mutableStateOf(false)
@@ -25,7 +38,14 @@ class AppState {
     var unreadNotificationCount by mutableIntStateOf(0)
     var showNotificationsSheet by mutableStateOf(false)
 
-    // Instant 0ms Room score synchronization across Home, Movies, TV Series, Explore & Watchlist
+    // v1.3–1.5 Social, Diary & OAuth state
+    var followingIds by mutableStateOf<Set<String>>(emptySet())
+    var blockedIds by mutableStateOf<Set<String>>(emptySet())
+    var blockedUsers by mutableStateOf<List<BlockedUserDTO>>(emptyList())
+    var diaryByTitleId by mutableStateOf<Map<String, DiaryEntrySummaryDTO>>(emptyMap())
+    var oauthGoogleEnabled by mutableStateOf(true)
+
+    // Instant 0ms Room/Critic score synchronization across Home, Movies, TV Series, Explore & Watchlist
     var lastUpdatedTitle by mutableStateOf<PublicTitleDTO?>(null)
     var lastUpdatedTimestamp by mutableLongStateOf(0L)
 
@@ -34,9 +54,27 @@ class AppState {
     // Contextual Android 13+ notification permission trigger (fires when tapping Notify Me)
     var notificationPermissionRequestTick by mutableLongStateOf(0L)
 
+    fun loadSavedTheme() {
+        theme = AppTheme.fromRaw(TokenStore.loadTheme())
+    }
+
+    fun updateTheme(next: AppTheme) {
+        if (theme == next) return
+        theme = next
+        TokenStore.saveTheme(next.rawValue)
+    }
+
+    fun toggleTheme() {
+        updateTheme(if (theme == AppTheme.DARK) AppTheme.LIGHT else AppTheme.DARK)
+    }
+
     suspend fun bootstrap() {
+        loadSavedTheme()
         isAuthLoading = true
         try {
+            runCatching { ApiClient.fetchOAuthStatus() }.onSuccess {
+                oauthGoogleEnabled = it.google
+            }
             if (TokenStore.loadToken() == null) {
                 clearUserLibrary()
                 return
@@ -62,6 +100,10 @@ class AppState {
         notifyingIds = emptySet()
         notifications = emptyList()
         unreadNotificationCount = 0
+        followingIds = emptySet()
+        blockedIds = emptySet()
+        blockedUsers = emptyList()
+        diaryByTitleId = emptyMap()
     }
 
     fun presentAuth(mode: AuthSheetMode = AuthSheetMode.LOGIN) {
@@ -87,6 +129,19 @@ class AppState {
         PushNotificationHelper.syncTokenIfSignedIn()
     }
 
+    suspend fun completeOAuthTokenLogin(token: String) {
+        TokenStore.saveToken(token)
+        val me = ApiClient.fetchMe()
+            ?: run {
+                TokenStore.deleteToken()
+                throw ApiException("Could not complete Google sign-in. Please try again.")
+            }
+        user = me
+        showAuthSheet = false
+        refreshUserLibrary()
+        PushNotificationHelper.syncTokenIfSignedIn()
+    }
+
     fun signOut() {
         PushNotificationHelper.unregisterOnSignOut()
         TokenStore.deleteToken()
@@ -97,7 +152,10 @@ class AppState {
         val w = async { refreshWatchlist() }
         val n = async { refreshNotifying() }
         val a = async { refreshNotifications() }
-        w.await(); n.await(); a.await()
+        val f = async { refreshFollowing() }
+        val b = async { refreshBlocked() }
+        val d = async { refreshDiary() }
+        w.await(); n.await(); a.await(); f.await(); b.await(); d.await()
     }
 
     suspend fun refreshWatchlist() {
@@ -131,6 +189,38 @@ class AppState {
         runCatching { ApiClient.fetchNotifications() }.onSuccess { res ->
             notifications = res.notifications
             unreadNotificationCount = res.unreadCount
+        }
+    }
+
+    suspend fun refreshFollowing() {
+        if (user == null) {
+            followingIds = emptySet()
+            return
+        }
+        runCatching { ApiClient.fetchFollowingIds() }.onSuccess { ids ->
+            followingIds = ids.toSet()
+        }
+    }
+
+    suspend fun refreshBlocked() {
+        if (user == null) {
+            blockedIds = emptySet()
+            blockedUsers = emptyList()
+            return
+        }
+        runCatching { ApiClient.fetchBlockedUsers() }.onSuccess { res ->
+            blockedIds = res.blockedIds.toSet()
+            blockedUsers = res.blocked
+        }
+    }
+
+    suspend fun refreshDiary() {
+        if (user == null) {
+            diaryByTitleId = emptyMap()
+            return
+        }
+        runCatching { ApiClient.fetchDiary() }.onSuccess { map ->
+            diaryByTitleId = map
         }
     }
 
@@ -192,6 +282,90 @@ class AppState {
                 null
             }
         )
+    }
+
+    suspend fun toggleFollow(memberId: String): FollowToggleResponse? {
+        if (user == null) {
+            presentAuth(AuthSheetMode.REGISTER)
+            return null
+        }
+        val wasFollowing = followingIds.contains(memberId)
+        followingIds = if (wasFollowing) followingIds - memberId else followingIds + memberId
+        return runCatching { ApiClient.toggleFollow(memberId) }.fold(
+            onSuccess = { res ->
+                followingIds = if (res.following) followingIds + memberId else followingIds - memberId
+                res
+            },
+            onFailure = {
+                refreshFollowing()
+                null
+            }
+        )
+    }
+
+    suspend fun blockUser(memberId: String): Boolean {
+        if (user == null) {
+            presentAuth(AuthSheetMode.LOGIN)
+            return false
+        }
+        return runCatching { ApiClient.blockUser(memberId) }.fold(
+            onSuccess = { ok ->
+                if (ok) {
+                    blockedIds = blockedIds + memberId
+                    followingIds = followingIds - memberId
+                    refreshBlocked()
+                }
+                ok
+            },
+            onFailure = { false }
+        )
+    }
+
+    suspend fun unblockUser(memberId: String): Boolean {
+        if (user == null) return false
+        return runCatching { ApiClient.unblockUser(memberId) }.fold(
+            onSuccess = {
+                blockedIds = blockedIds - memberId
+                blockedUsers = blockedUsers.filterNot { it.id == memberId }
+                true
+            },
+            onFailure = { false }
+        )
+    }
+
+    suspend fun removeFollower(followerId: String): Int? {
+        if (user == null) return null
+        return runCatching { ApiClient.removeFollower(followerId).followerCount }.getOrNull()
+    }
+
+    suspend fun logDiary(titleId: String, venue: WatchVenue): Boolean {
+        if (user == null) {
+            presentAuth(AuthSheetMode.REGISTER)
+            return false
+        }
+        val previous = diaryByTitleId[titleId]
+        diaryByTitleId = diaryByTitleId + (titleId to DiaryEntrySummaryDTO(venue, Instant.now().toString()))
+        return runCatching { ApiClient.logDiary(titleId, venue) }.fold(
+            onSuccess = { saved ->
+                diaryByTitleId = diaryByTitleId + (titleId to saved)
+                true
+            },
+            onFailure = {
+                diaryByTitleId = if (previous != null) diaryByTitleId + (titleId to previous) else diaryByTitleId - titleId
+                false
+            }
+        )
+    }
+
+    suspend fun removeDiary(titleId: String) {
+        if (user == null) return
+        val previous = diaryByTitleId[titleId]
+        diaryByTitleId = diaryByTitleId - titleId
+        runCatching { ApiClient.removeDiary(titleId) }.onFailure {
+            if (previous != null) {
+                diaryByTitleId = diaryByTitleId + (titleId to previous)
+            }
+        }
     }
 
     suspend fun markNotificationRead(item: AppNotificationDTO) {

@@ -33,6 +33,7 @@ fun SteppedScorePicker(
     selectedScore: Double,
     onScoreChange: (Double) -> Unit,
     mediaType: MediaType,
+    isCritic: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -55,22 +56,22 @@ fun SteppedScorePicker(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "YOUR ROOM SCORE",
-                color = Color.White.copy(alpha = 0.55f),
+                text = if (isCritic) "YOUR CRITIC SCORE" else "YOUR ROOM SCORE",
+                color = if (isCritic) CinemaTheme.PurpleAccent else CinemaTheme.TextMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = CineScoring.format(selectedScore),
-                    color = Color.White,
+                    color = CinemaTheme.TextPrimary,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Black
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = "/ 5",
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = CinemaTheme.TextMuted,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 3.dp)
@@ -93,11 +94,10 @@ fun SteppedScorePicker(
             colors = SliderDefaults.colors(
                 thumbColor = verdict.tier.barFill,
                 activeTrackColor = verdict.tier.barFill,
-                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                inactiveTrackColor = CinemaTheme.SubtleBorder
             )
         )
 
-        // 21 Exact Stepped Scale Pills: 7 columns (3 full rows!) on Foldables/Tablets, 5 on Phones
         val isWide = rememberIsExpandedScreen()
         val columnCount = if (isWide) 7 else 5
         val rows = scale.chunked(columnCount)
@@ -116,7 +116,7 @@ fun SteppedScorePicker(
                                 .weight(1f)
                                 .clip(pillShape)
                                 .background(
-                                    if (isSelected) stepTier.scoreBadgeFill else Color.White.copy(alpha = 0.07f),
+                                    if (isSelected) stepTier.scoreBadgeFill else CinemaTheme.SubtleFill,
                                     pillShape
                                 )
                                 .then(
@@ -135,14 +135,13 @@ fun SteppedScorePicker(
                         ) {
                             Text(
                                 text = CineScoring.format(step),
-                                color = if (isSelected) stepTier.scoreBadgeText else Color.White.copy(alpha = 0.85f),
+                                color = if (isSelected) stepTier.scoreBadgeText else CinemaTheme.TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                         }
                     }
-                    // Pad final row cleanly so pills stay aligned
                     repeat(columnCount - rowItems.size) {
                         Spacer(Modifier.weight(1f))
                     }
@@ -150,7 +149,6 @@ fun SteppedScorePicker(
             }
         }
 
-        // Live 5-Tier Verdict Preview Banner
         val bannerShape = RoundedCornerShape(12.dp)
         Row(
             modifier = Modifier
@@ -177,7 +175,7 @@ fun SteppedScorePicker(
                 fontWeight = FontWeight.Black,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.32f))
+                    .background(if (CinemaTheme.isLight) Color.Black.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.32f))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }

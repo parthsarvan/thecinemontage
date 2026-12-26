@@ -34,7 +34,6 @@ import com.thecinemontage.android.models.CineScoring
 import com.thecinemontage.android.models.PublicTitleDTO
 import com.thecinemontage.android.models.VerdictTier
 import com.thecinemontage.android.ui.theme.CinemaTheme
-import com.thecinemontage.android.ui.theme.cinemaCard
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
 import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.delay
@@ -53,7 +52,6 @@ fun HeroSpotlight(
     val pagerState = rememberPagerState(pageCount = { titles.size })
     val scope = rememberCoroutineScope()
 
-    // Gentle auto-advance every 8s (matches website & iOS feel)
     LaunchedEffect(titles.size) {
         if (titles.size <= 1) return@LaunchedEffect
         while (true) {
@@ -66,15 +64,14 @@ fun HeroSpotlight(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (isWide) 530.dp else 485.dp)
+            .height(if (isWide) 540.dp else 495.dp)
     ) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize()
         ) { page ->
-            val item = titles[page]
             HeroSlide(
-                item = item,
+                item = titles[page],
                 appState = appState,
                 onSelect = onSelect
             )
@@ -85,7 +82,7 @@ fun HeroSpotlight(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)
-                    .cinemaGlassPill()
+                    .cinemaGlassPill(forceDark = true)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .animateContentSize(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -98,7 +95,7 @@ fun HeroSpotlight(
                             .height(6.dp)
                             .width(if (active) 22.dp else 7.dp)
                             .clip(CircleShape)
-                            .background(if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.32f))
+                            .background(if (active) CinemaTheme.HeroGold else Color.White.copy(alpha = 0.35f))
                             .clickable {
                                 scope.launch { pagerState.animateScrollToPage(idx) }
                             }
@@ -119,6 +116,7 @@ private fun HeroSlide(
     val isWide = rememberIsExpandedScreen()
     val inWatchlist = appState.watchlistIds.contains(item.id)
     val fcTier = item.foundersCutVerdict.tier
+    val heroDark = CinemaTheme.HeroDarkBackground
 
     Box(
         modifier = Modifier
@@ -132,28 +130,27 @@ private fun HeroSlide(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Vertical cinematic scrim
+        // Vertical cinematic scrim (always dark over photography for crisp contrast in both modes)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to CinemaTheme.Background.copy(alpha = 0.30f),
-                        0.38f to CinemaTheme.Background.copy(alpha = 0.52f),
-                        0.82f to CinemaTheme.Background.copy(alpha = 0.94f),
-                        1.0f to CinemaTheme.Background
+                        0.0f to heroDark.copy(alpha = 0.35f),
+                        0.40f to heroDark.copy(alpha = 0.56f),
+                        0.84f to heroDark.copy(alpha = 0.94f),
+                        1.0f to heroDark
                     )
                 )
         )
 
-        // Left-side vignette for crisp text readability
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to CinemaTheme.Background.copy(alpha = 0.72f),
-                        0.65f to CinemaTheme.Background.copy(alpha = 0.18f),
+                        0.0f to heroDark.copy(alpha = 0.74f),
+                        0.65f to heroDark.copy(alpha = 0.18f),
                         1.0f to Color.Transparent
                     )
                 )
@@ -173,8 +170,8 @@ private fun HeroSlide(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(CinemaTheme.Surface.copy(alpha = 0.88f))
-                        .border(1.dp, CinemaTheme.Gold.copy(alpha = 0.45f), CircleShape)
+                        .background(Color(0xE011141E))
+                        .border(1.dp, CinemaTheme.HeroGold.copy(alpha = 0.48f), CircleShape)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -182,12 +179,12 @@ private fun HeroSlide(
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
                         contentDescription = null,
-                        tint = CinemaTheme.Gold,
+                        tint = CinemaTheme.HeroGold,
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
                         text = "FEATURED ${item.type.displayName.uppercase()}",
-                        color = CinemaTheme.Gold,
+                        color = CinemaTheme.HeroGold,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -195,7 +192,7 @@ private fun HeroSlide(
 
                 Text(
                     text = "${item.formattedReleaseBadge} • ${item.language}",
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.88f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -215,7 +212,7 @@ private fun HeroSlide(
 
             Text(
                 text = item.intro,
-                color = Color.White.copy(alpha = 0.82f),
+                color = Color.White.copy(alpha = 0.84f),
                 fontSize = 13.5.sp,
                 lineHeight = 19.sp,
                 maxLines = if (isWide) 3 else 2,
@@ -223,210 +220,239 @@ private fun HeroSlide(
                 modifier = if (isWide) Modifier.widthIn(max = 580.dp) else Modifier.fillMaxWidth()
             )
 
-            // Dual Score Cards side-by-side on Foldables/Tablets, Founder's Cut card on Phones
+            // 3 Score Cards side-by-side on Foldables/Tablets, Founder's Cut card on Phones
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .cinemaCard(cornerRadius = 15.dp, accentBorder = CinemaTheme.Gold)
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val boxShape = RoundedCornerShape(10.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(boxShape)
-                            .background(fcTier.scoreBadgeFill, boxShape)
-                            .then(
-                                if (fcTier == VerdictTier.PREMIUM) {
-                                    Modifier.border(1.dp, fcTier.badgeBorder, boxShape)
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = CineScoring.format(item.foundersCutScore),
-                            color = fcTier.scoreBadgeText,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.WorkspacePremium,
-                                contentDescription = null,
-                                tint = CinemaTheme.Gold,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "THE FOUNDER'S CUT",
-                                color = CinemaTheme.Gold,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Text(
-                            text = item.foundersCutVerdict.message,
-                            color = fcTier.accentColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                // 1. Founder's Cut Card
+                HeroScorePillCard(
+                    scoreText = CineScoring.format(item.foundersCutScore),
+                    boxFill = fcTier.scoreBadgeFill,
+                    boxText = fcTier.scoreBadgeText,
+                    boxBorder = if (fcTier == VerdictTier.PREMIUM) fcTier.badgeBorder else null,
+                    accentBorder = CinemaTheme.HeroGold,
+                    icon = Icons.Filled.WorkspacePremium,
+                    iconTint = CinemaTheme.HeroGold,
+                    label = "THE FOUNDER'S CUT",
+                    subtitle = item.foundersCutVerdict.message,
+                    subtitleColor = fcTier.accentColorDark
+                )
 
                 if (isWide) {
+                    // 2. Approved Critics Card
+                    val crTier = item.criticVerdict?.tier
+                    HeroScorePillCard(
+                        scoreText = item.criticScore?.let(CineScoring::format) ?: "—",
+                        boxFill = crTier?.scoreBadgeFill ?: CinemaTheme.HeroPurple.copy(alpha = 0.22f),
+                        boxText = crTier?.scoreBadgeText ?: Color.White,
+                        boxBorder = crTier?.badgeBorder ?: CinemaTheme.HeroPurple.copy(alpha = 0.45f),
+                        accentBorder = CinemaTheme.HeroPurple,
+                        icon = Icons.Filled.Star,
+                        iconTint = CinemaTheme.HeroPurple,
+                        label = "APPROVED CRITICS",
+                        subtitle = if (item.criticCount > 0) {
+                            "${item.criticCount} ${if (item.criticCount == 1) "critic" else "critics"}"
+                        } else {
+                            "Awaiting critics"
+                        },
+                        subtitleColor = Color.White.copy(alpha = 0.85f)
+                    )
+
+                    // 3. The Room Card
                     val roomTier = item.roomVerdict?.tier
-                    val roomBoxShape = RoundedCornerShape(10.dp)
-                    Row(
-                        modifier = Modifier
-                            .cinemaCard(cornerRadius = 15.dp, accentBorder = CinemaTheme.Indigo)
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(roomBoxShape)
-                                .background(
-                                    roomTier?.scoreBadgeFill ?: CinemaTheme.Indigo.copy(alpha = 0.25f),
-                                    roomBoxShape
-                                )
-                                .border(
-                                    1.dp,
-                                    roomTier?.badgeBorder ?: CinemaTheme.Indigo.copy(alpha = 0.45f),
-                                    roomBoxShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = item.roomScore?.let(CineScoring::format) ?: "—",
-                                color = roomTier?.scoreBadgeText ?: Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Groups,
-                                    contentDescription = null,
-                                    tint = CinemaTheme.Indigo,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = "THE ROOM",
-                                    color = CinemaTheme.Indigo,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            Text(
-                                text = if (item.roomReviewCount > 0) {
-                                    "${item.roomReviewCount} audience ${if (item.roomReviewCount == 1) "review" else "reviews"}"
-                                } else {
-                                    "Be first to rate"
-                                },
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
+                    HeroScorePillCard(
+                        scoreText = item.roomScore?.let(CineScoring::format) ?: "—",
+                        boxFill = roomTier?.scoreBadgeFill ?: CinemaTheme.HeroIndigo.copy(alpha = 0.25f),
+                        boxText = roomTier?.scoreBadgeText ?: Color.White,
+                        boxBorder = roomTier?.badgeBorder ?: CinemaTheme.HeroIndigo.copy(alpha = 0.45f),
+                        accentBorder = CinemaTheme.HeroIndigo,
+                        icon = Icons.Filled.Groups,
+                        iconTint = CinemaTheme.HeroIndigo,
+                        label = "THE ROOM",
+                        subtitle = if (item.roomReviewCount > 0) {
+                            "${item.roomReviewCount} audience ${if (item.roomReviewCount == 1) "review" else "reviews"}"
+                        } else {
+                            "Be first to rate"
+                        },
+                        subtitleColor = Color.White.copy(alpha = 0.85f)
+                    )
                 }
             }
 
-            // Action Row: Open Review + Watchlist + Compact Room Score Pill
+            // Action Row: Open Review + Watchlist + Compact Critics/Room Score Pills on Phones
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.White)
                         .clickable { onSelect(item) }
-                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = "Open Review",
                         color = Color.Black,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
                         tint = Color.Black,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
                 Row(
                     modifier = Modifier
-                        .cinemaGlassPill(borderTint = if (inWatchlist) CinemaTheme.Gold else null)
+                        .cinemaGlassPill(
+                            borderTint = if (inWatchlist) CinemaTheme.HeroGold else null,
+                            forceDark = true
+                        )
                         .clickable { scope.launch { appState.toggleWatchlist(item) } }
-                        .padding(horizontal = 15.dp, vertical = 11.dp),
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = if (inWatchlist) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = null,
-                        tint = if (inWatchlist) CinemaTheme.Gold else Color.White,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (inWatchlist) CinemaTheme.HeroGold else Color.White,
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = if (inWatchlist) "Saved" else "Watchlist",
                         color = Color.White,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                val roomScore = item.roomScore
-                val roomVerdict = item.roomVerdict
-                if (!isWide && roomScore != null && roomVerdict != null) {
-                    Row(
-                        modifier = Modifier
-                            .cinemaGlassPill(borderTint = roomVerdict.tier.badgeBorder)
-                            .padding(horizontal = 11.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Groups,
-                            contentDescription = null,
-                            tint = roomVerdict.tier.accentColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = CineScoring.format(roomScore),
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Black
-                        )
+                if (!isWide) {
+                    item.criticScore?.let { cs ->
+                        Row(
+                            modifier = Modifier
+                                .cinemaGlassPill(borderTint = CinemaTheme.HeroPurple, forceDark = true)
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Approved Critics",
+                                tint = CinemaTheme.HeroPurple,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = CineScoring.format(cs),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+
+                    val roomScore = item.roomScore
+                    val roomVerdict = item.roomVerdict
+                    if (roomScore != null && roomVerdict != null) {
+                        Row(
+                            modifier = Modifier
+                                .cinemaGlassPill(borderTint = roomVerdict.tier.badgeBorder, forceDark = true)
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Groups,
+                                contentDescription = "The Room",
+                                tint = roomVerdict.tier.accentColorDark,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = CineScoring.format(roomScore),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HeroScorePillCard(
+    scoreText: String,
+    boxFill: Color,
+    boxText: Color,
+    boxBorder: Color?,
+    accentBorder: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    label: String,
+    subtitle: String,
+    subtitleColor: Color,
+) {
+    val cardShape = RoundedCornerShape(15.dp)
+    val boxShape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .clip(cardShape)
+            .background(Color(0xE011141E), cardShape)
+            .border(1.dp, accentBorder.copy(alpha = 0.42f), cardShape)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(boxShape)
+                .background(boxFill, boxShape)
+                .then(if (boxBorder != null) Modifier.border(1.dp, boxBorder, boxShape) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = scoreText,
+                color = boxText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = label,
+                    color = iconTint,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Text(
+                text = subtitle,
+                color = subtitleColor,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -6,12 +6,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.models.PublicTitleDTO
+import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 
 @Composable
@@ -26,7 +26,7 @@ fun PosterCarousel(
     if (titles.isEmpty()) return
     val isWide = rememberIsExpandedScreen()
     val horizontalPad = if (isWide) 24.dp else 16.dp
-    val cardWidth = if (isWide) 184.dp else 162.dp
+    val cardWidth = if (isWide) 186.dp else 166.dp
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -38,14 +38,14 @@ fun PosterCarousel(
         ) {
             Text(
                 text = heading,
-                color = Color.White,
+                color = CinemaTheme.TextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    color = Color.White.copy(alpha = 0.58f),
+                    color = CinemaTheme.TextMuted,
                     fontSize = 12.sp
                 )
             }

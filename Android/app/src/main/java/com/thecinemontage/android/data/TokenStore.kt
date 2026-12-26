@@ -16,6 +16,7 @@ import javax.crypto.spec.GCMParameterSpec
 object TokenStore {
     private const val PREFS_NAME = "cinemontage_secure_prefs"
     private const val KEY_TOKEN = "auth_session_token_enc"
+    private const val KEY_THEME = "cinemontage_theme"
     private const val KEYSTORE_ALIAS = "com.thecinemontage.android.sessionkey"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 
@@ -87,5 +88,19 @@ object TokenStore {
             .edit()
             .remove(KEY_TOKEN)
             .apply()
+    }
+
+    fun saveTheme(themeValue: String) {
+        if (!::appContext.isInitialized) return
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME, themeValue)
+            .apply()
+    }
+
+    fun loadTheme(): String? {
+        if (!::appContext.isInitialized) return null
+        return appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_THEME, null)
     }
 }

@@ -73,19 +73,19 @@ fun TrailerPlayer(
                     Icon(
                         imageVector = Icons.Filled.Movie,
                         contentDescription = null,
-                        tint = CinemaTheme.Gold,
+                        tint = CinemaTheme.GoldText,
                         modifier = Modifier.size(19.dp)
                     )
                     Text(
                         text = "Official Trailer",
-                        color = Color.White,
+                        color = CinemaTheme.TextPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Text(
                     text = "Watch the official preview for $title in HD",
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = CinemaTheme.TextMuted,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -108,14 +108,14 @@ fun TrailerPlayer(
             ) {
                 Text(
                     text = "YouTube",
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = CinemaTheme.TextPrimary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = "Watch on YouTube",
-                    tint = Color.White.copy(alpha = 0.85f),
+                    tint = CinemaTheme.TextSecondary,
                     modifier = Modifier.size(12.dp)
                 )
             }

@@ -1,7 +1,6 @@
 package com.thecinemontage.android.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -30,6 +29,7 @@ import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.PosterCard
 import com.thecinemontage.android.ui.theme.CinemaTheme
+import com.thecinemontage.android.ui.theme.QuickActionsMenuButton
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
 import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.launch
@@ -38,6 +38,7 @@ private enum class ExploreReleaseStatus { RELEASED, UPCOMING, ALL }
 private enum class ExploreSortOption(val label: String) {
     NEWEST("Newest Release"),
     FOUNDERS_CUT("Highest Founder's Cut"),
+    CRITICS("Highest Critics"),
     ROOM("Highest The Room"),
 }
 
@@ -46,6 +47,7 @@ private enum class ExploreSortOption(val label: String) {
 fun ExploreScreen(
     appState: AppState,
     onSelectTitle: (PublicTitleDTO) -> Unit,
+    onOpenWrapped: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val isWide = rememberIsExpandedScreen()
@@ -75,7 +77,7 @@ fun ExploreScreen(
         if (allTitles.isEmpty()) loadTitles()
     }
 
-    // 0ms instant Room score sync
+    // 0ms instant Room/Critic score sync
     LaunchedEffect(appState.lastUpdatedTimestamp) {
         val updated = appState.lastUpdatedTitle ?: return@LaunchedEffect
         if (allTitles.any { it.id == updated.id }) {
@@ -148,6 +150,9 @@ fun ExploreScreen(
                 ExploreSortOption.FOUNDERS_CUT -> list.sortedWith(
                     compareByDescending<PublicTitleDTO> { it.foundersCutScore }.thenByDescending { it.releaseTimestamp }
                 )
+                ExploreSortOption.CRITICS -> list.sortedWith(
+                    compareByDescending<PublicTitleDTO> { it.criticScore ?: -1.0 }.thenByDescending { it.foundersCutScore }
+                )
                 ExploreSortOption.ROOM -> list.sortedWith(
                     compareByDescending<PublicTitleDTO> { it.roomScore ?: -1.0 }.thenByDescending { it.foundersCutScore }
                 )
@@ -161,7 +166,7 @@ fun ExploreScreen(
             .background(CinemaTheme.Background)
             .statusBarsPadding()
     ) {
-        // Header + Bell
+        // Header + Quick Actions Menu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -171,13 +176,14 @@ fun ExploreScreen(
         ) {
             Text(
                 text = "Explore",
-                color = Color.White,
+                color = CinemaTheme.TextPrimary,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Black
             )
-            if (appState.user != null) {
-                NotificationBellButton(appState = appState)
-            }
+            QuickActionsMenuButton(
+                appState = appState,
+                onOpenWrapped = onOpenWrapped
+            )
         }
 
         // Search Bar
@@ -187,7 +193,7 @@ fun ExploreScreen(
             placeholder = {
                 Text(
                     "Title, actor, genre, language…",
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = CinemaTheme.TextMuted,
                     fontSize = 14.sp
                 )
             },
@@ -195,7 +201,7 @@ fun ExploreScreen(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.55f)
+                    tint = CinemaTheme.TextMuted
                 )
             },
             trailingIcon = {
@@ -204,7 +210,7 @@ fun ExploreScreen(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Clear search",
-                            tint = Color.White.copy(alpha = 0.65f)
+                            tint = CinemaTheme.TextSecondary
                         )
                     }
                 }
@@ -216,8 +222,8 @@ fun ExploreScreen(
                 unfocusedContainerColor = CinemaTheme.Surface,
                 focusedBorderColor = CinemaTheme.Gold,
                 unfocusedBorderColor = CinemaTheme.SubtleBorder,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedTextColor = CinemaTheme.TextPrimary,
+                unfocusedTextColor = CinemaTheme.TextPrimary,
                 cursorColor = CinemaTheme.Gold,
             ),
             modifier = Modifier
@@ -244,10 +250,8 @@ fun ExploreScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    // Filter Controls Header
                     item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            // Row 1: Release Status + MediaType + 5-Tier Verdicts
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -283,7 +287,7 @@ fun ExploreScreen(
                                     Modifier
                                         .width(1.dp)
                                         .height(18.dp)
-                                        .background(Color.White.copy(alpha = 0.16f))
+                                        .background(CinemaTheme.SubtleBorder)
                                 )
 
                                 FilterPill("All", selectedType == null, CinemaTheme.Gold, Color.Black) { selectedType = null }
@@ -295,7 +299,7 @@ fun ExploreScreen(
                                         Modifier
                                             .width(1.dp)
                                             .height(18.dp)
-                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .background(CinemaTheme.SubtleBorder)
                                     )
                                     VerdictTier.entries.forEach { tier ->
                                         FilterPill(
@@ -310,7 +314,6 @@ fun ExploreScreen(
                                 }
                             }
 
-                            // Row 2: Genre, Language, Year, Sort Dropdowns
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -347,7 +350,6 @@ fun ExploreScreen(
                                 )
                             }
 
-                            // Match Count + Reset
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +357,7 @@ fun ExploreScreen(
                             ) {
                                 Text(
                                     text = "Showing ${filteredTitles.size} of ${allTitles.size} titles",
-                                    color = Color.White.copy(alpha = 0.6f),
+                                    color = CinemaTheme.TextMuted,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -371,12 +373,12 @@ fun ExploreScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = null,
-                                            tint = CinemaTheme.Gold,
+                                            tint = CinemaTheme.GoldText,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             text = "Reset",
-                                            color = CinemaTheme.Gold,
+                                            color = CinemaTheme.GoldText,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -398,18 +400,18 @@ fun ExploreScreen(
                                 Icon(
                                     imageVector = Icons.Filled.MovieFilter,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.3f),
+                                    tint = CinemaTheme.TextMuted,
                                     modifier = Modifier.size(44.dp)
                                 )
                                 Text(
                                     text = "No matching titles",
-                                    color = Color.White,
+                                    color = CinemaTheme.TextPrimary,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "Try clearing a filter or broadening your search.",
-                                    color = Color.White.copy(alpha = 0.6f),
+                                    color = CinemaTheme.TextMuted,
                                     fontSize = 12.5.sp
                                 )
                                 Button(
@@ -449,7 +451,7 @@ private fun FilterPill(
 ) {
     Text(
         text = label,
-        color = if (active) activeTextColor else Color.White.copy(alpha = 0.85f),
+        color = if (active) activeTextColor else CinemaTheme.TextPrimary,
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier
@@ -479,7 +481,7 @@ private fun DropdownFilterChip(
     Box {
         Row(
             modifier = Modifier
-                .cinemaGlassPill(borderTint = if (active) CinemaTheme.Gold else null)
+                .cinemaGlassPill(borderTint = if (active) CinemaTheme.GoldText else null)
                 .clickable { expanded = true }
                 .padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -488,12 +490,12 @@ private fun DropdownFilterChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.8f),
+                tint = if (active) CinemaTheme.GoldText else CinemaTheme.TextSecondary,
                 modifier = Modifier.size(13.dp)
             )
             Text(
                 text = label,
-                color = if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.85f),
+                color = if (active) CinemaTheme.GoldText else CinemaTheme.TextPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
@@ -501,7 +503,7 @@ private fun DropdownFilterChip(
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,
-                tint = if (active) CinemaTheme.Gold else Color.White.copy(alpha = 0.7f),
+                tint = if (active) CinemaTheme.GoldText else CinemaTheme.TextMuted,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -513,7 +515,7 @@ private fun DropdownFilterChip(
         ) {
             options.forEach { (value, display) ->
                 DropdownMenuItem(
-                    text = { Text(display, color = Color.White, fontSize = 13.sp) },
+                    text = { Text(display, color = CinemaTheme.TextPrimary, fontSize = 13.sp) },
                     onClick = {
                         expanded = false
                         onSelect(value)

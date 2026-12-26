@@ -14,8 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import com.thecinemontage.android.data.PushNotificationHelper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -23,13 +21,15 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.thecinemontage.android.data.ApiClient
 import com.thecinemontage.android.data.AppState
+import com.thecinemontage.android.data.AppTheme
+import com.thecinemontage.android.data.PushNotificationHelper
 import com.thecinemontage.android.models.PublicTitleDTO
 import com.thecinemontage.android.ui.components.AuthSheet
 import com.thecinemontage.android.ui.components.NotificationsSheet
@@ -52,16 +52,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-        )
+        appState.loadSavedTheme()
 
         incomingDeepLinkUri = intent?.data
         incomingPushSlug = extractPushSlug(intent)
 
         setContent {
-            TheCineMontageTheme {
+            val isLight = appState.theme == AppTheme.LIGHT
+            LaunchedEffect(isLight) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isLight) {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isLight) {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    },
+                )
+            }
+
+            TheCineMontageTheme(appTheme = appState.theme) {
                 RootCineMontageApp(
                     appState = appState,
                     incomingUri = incomingDeepLinkUri,
@@ -95,6 +108,9 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 
 private sealed interface OverlayRoute {
     data class TitleDetail(val title: PublicTitleDTO) : OverlayRoute
+    data class MemberProfile(val memberId: String) : OverlayRoute
+    data object Wrapped : OverlayRoute
+    data object WhyCineMontage : OverlayRoute
     data object Founders : OverlayRoute
     data object Privacy : OverlayRoute
 }
@@ -112,7 +128,6 @@ private fun RootCineMontageApp(
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
     val backStack = remember { mutableStateListOf<OverlayRoute>() }
 
-    // Contextual Android 13+ notification permission launcher (fires when user taps Notify Me)
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -124,10 +139,7 @@ private fun RootCineMontageApp(
     LaunchedEffect(appState.notificationPermissionRequestTick) {
         if (appState.notificationPermissionRequestTick == 0L) return@LaunchedEffect
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val status = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            )
+            val status = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             if (status != PackageManager.PERMISSION_GRANTED) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -153,12 +165,10 @@ private fun RootCineMontageApp(
         }
     }
 
-    // Bootstrap Auth + Watchlist + Alerts on startup
     LaunchedEffect(Unit) {
         appState.bootstrap()
     }
 
-    // Handle tapped FCM Push Notification (cold launch OR warm launch)
     LaunchedEffect(incomingPushSlug) {
         val slug = incomingPushSlug ?: return@LaunchedEffect
         onConsumedPushSlug()
@@ -167,37 +177,40 @@ private fun RootCineMontageApp(
         appState.refreshNotifications()
     }
 
-    // Handle Android App Links (https://thecinemontage.com/title/...)
+    // Handle Android App Links & Google OAuth Callback (thecinemontage://oauth?token=...)
     LaunchedEffect(incomingUri) {
         val uri = incomingUri ?: return@LaunchedEffect
         onConsumedUri()
+
+        if (uri.scheme?.equals("thecinemontage", ignoreCase = true) == true &&
+            uri.host?.equals("oauth", ignoreCase = true) == true
+        ) {
+            val token = uri.getQueryParameter("token")
+            if (!token.isNullOrBlank()) {
+                scope.launch {
+                    runCatching { appState.completeOAuthTokenLogin(token) }
+                }
+            }
+            return@LaunchedEffect
+        }
+
         val host = uri.host?.lowercase() ?: return@LaunchedEffect
         if (host != "thecinemontage.com" && host != "www.thecinemontage.com") return@LaunchedEffect
 
         val segments = uri.pathSegments.orEmpty()
         when (segments.firstOrNull()?.lowercase()) {
             "title" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }?.let(::openBySlug)
-            "movies" -> {
-                backStack.clear()
-                selectedTab = AppTab.MOVIES
-            }
-            "series" -> {
-                backStack.clear()
-                selectedTab = AppTab.SERIES
-            }
-            "explore" -> {
-                backStack.clear()
-                selectedTab = AppTab.EXPLORE
-            }
+            "members" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { pushRoute(OverlayRoute.MemberProfile(it)) }
+            "wrapped" -> pushRoute(OverlayRoute.Wrapped)
+            "why" -> pushRoute(OverlayRoute.WhyCineMontage)
+            "movies" -> { backStack.clear(); selectedTab = AppTab.MOVIES }
+            "series" -> { backStack.clear(); selectedTab = AppTab.SERIES }
+            "explore" -> { backStack.clear(); selectedTab = AppTab.EXPLORE }
             "founder" -> pushRoute(OverlayRoute.Founders)
-            else -> {
-                backStack.clear()
-                selectedTab = AppTab.HOME
-            }
+            else -> { backStack.clear(); selectedTab = AppTab.HOME }
         }
     }
 
-    // Hardware / Gesture Back Button handling
     BackHandler(enabled = backStack.isNotEmpty()) {
         popRoute()
     }
@@ -219,12 +232,7 @@ private fun RootCineMontageApp(
                         NavigationBarItem(
                             selected = selected,
                             onClick = { selectedTab = tab },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label
-                                )
-                            },
+                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
                             label = {
                                 Text(
                                     text = tab.label,
@@ -234,11 +242,11 @@ private fun RootCineMontageApp(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = CinemaTheme.Gold,
-                                selectedTextColor = CinemaTheme.Gold,
-                                indicatorColor = CinemaTheme.Gold.copy(alpha = 0.16f),
-                                unselectedIconColor = Color.White.copy(alpha = 0.52f),
-                                unselectedTextColor = Color.White.copy(alpha = 0.52f),
+                                selectedIconColor = CinemaTheme.GoldText,
+                                selectedTextColor = CinemaTheme.GoldText,
+                                indicatorColor = CinemaTheme.Gold.copy(alpha = 0.18f),
+                                unselectedIconColor = CinemaTheme.TextMuted,
+                                unselectedTextColor = CinemaTheme.TextMuted,
                             )
                         )
                     }
@@ -252,7 +260,6 @@ private fun RootCineMontageApp(
                 .background(CinemaTheme.Background)
                 .padding(bottom = if (activeOverlay == null && !isWide) innerPadding.calculateBottomPadding() else 0.dp)
         ) {
-            // Left NavigationRail when unfolded on Galaxy Z Fold / Fold 8 Ultra / Tablets (matches iOS sidebarAdaptable!)
             if (activeOverlay == null && isWide) {
                 NavigationRail(
                     containerColor = CinemaTheme.NavBarSurface,
@@ -264,12 +271,7 @@ private fun RootCineMontageApp(
                         NavigationRailItem(
                             selected = selected,
                             onClick = { selectedTab = tab },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label
-                                )
-                            },
+                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
                             label = {
                                 Text(
                                     text = tab.label,
@@ -279,18 +281,18 @@ private fun RootCineMontageApp(
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = CinemaTheme.Gold,
-                                selectedTextColor = CinemaTheme.Gold,
-                                indicatorColor = CinemaTheme.Gold.copy(alpha = 0.16f),
-                                unselectedIconColor = Color.White.copy(alpha = 0.52f),
-                                unselectedTextColor = Color.White.copy(alpha = 0.52f),
+                                selectedIconColor = CinemaTheme.GoldText,
+                                selectedTextColor = CinemaTheme.GoldText,
+                                indicatorColor = CinemaTheme.Gold.copy(alpha = 0.18f),
+                                unselectedIconColor = CinemaTheme.TextMuted,
+                                unselectedTextColor = CinemaTheme.TextMuted,
                             )
                         )
                     }
                 }
                 HorizontalDivider(
                     modifier = Modifier.fillMaxHeight().width(1.dp),
-                    color = Color.White.copy(alpha = 0.08f)
+                    color = CinemaTheme.SubtleBorder
                 )
             }
 
@@ -306,7 +308,32 @@ private fun RootCineMontageApp(
                             initialTitle = activeOverlay.title,
                             appState = appState,
                             onBack = { popRoute() },
+                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                            onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) }
+                        )
+                    }
+                    is OverlayRoute.MemberProfile -> {
+                        MemberProfileScreen(
+                            memberId = activeOverlay.memberId,
+                            appState = appState,
+                            onBack = { popRoute() },
+                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                            onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) }
+                        )
+                    }
+                    OverlayRoute.Wrapped -> {
+                        WrappedScreen(
+                            appState = appState,
+                            onBack = { popRoute() },
                             onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                        )
+                    }
+                    OverlayRoute.WhyCineMontage -> {
+                        WhyCineMontageScreen(
+                            appState = appState,
+                            onBack = { popRoute() },
+                            onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
+                            onOpenFounders = { pushRoute(OverlayRoute.Founders) }
                         )
                     }
                     OverlayRoute.Founders -> {
@@ -320,25 +347,32 @@ private fun RootCineMontageApp(
                             AppTab.HOME -> ShowcaseFeedScreen(
                                 mode = ShowcaseMode.ALL,
                                 appState = appState,
-                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
                             AppTab.MOVIES -> ShowcaseFeedScreen(
                                 mode = ShowcaseMode.MOVIES,
                                 appState = appState,
-                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
                             AppTab.SERIES -> ShowcaseFeedScreen(
                                 mode = ShowcaseMode.SERIES,
                                 appState = appState,
-                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
                             AppTab.EXPLORE -> ExploreScreen(
                                 appState = appState,
-                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) }
+                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
                             AppTab.ACCOUNT -> AccountScreen(
                                 appState = appState,
                                 onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                                onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
+                                onOpenWhyCineMontage = { pushRoute(OverlayRoute.WhyCineMontage) },
                                 onOpenFounders = { pushRoute(OverlayRoute.Founders) },
                                 onOpenPrivacy = { pushRoute(OverlayRoute.Privacy) }
                             )

@@ -29,23 +29,48 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Custom Scheme OAuth Return (Google Sign-In) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="thecinemontage" android:host="oauth" />
+            </intent-filter>
+
             <!-- Android App Links (Universal Links equivalent for thecinemontage.com) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="thecinemontage.com" android:pathPrefix="/title/" />
+                <data android:scheme="https" android:host="thecinemontage.com" android:pathPrefix="/members/" />
+                <data android:scheme="https" android:host="thecinemontage.com" android:path="/wrapped" />
+                <data android:scheme="https" android:host="thecinemontage.com" android:path="/why" />
                 <data android:scheme="https" android:host="thecinemontage.com" android:path="/movies" />
                 <data android:scheme="https" android:host="thecinemontage.com" android:path="/series" />
                 <data android:scheme="https" android:host="thecinemontage.com" android:path="/explore" />
                 <data android:scheme="https" android:host="thecinemontage.com" android:path="/founder" />
                 <data android:scheme="https" android:host="www.thecinemontage.com" android:pathPrefix="/title/" />
+                <data android:scheme="https" android:host="www.thecinemontage.com" android:pathPrefix="/members/" />
+                <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/wrapped" />
+                <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/why" />
                 <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/movies" />
                 <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/series" />
                 <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/explore" />
                 <data android:scheme="https" android:host="www.thecinemontage.com" android:path="/founder" />
             </intent-filter>
         </activity>
+
+        <!-- FileProvider for HD Verdict Card PNG Sharing -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Native Firebase Cloud Messaging Service (Review Alerts) -->
         <service

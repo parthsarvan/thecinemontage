@@ -105,8 +105,10 @@ object ApiClient {
         return send("/api/titles/${enc(slug)}")
     }
 
-    // MARK: - Auth
+    // MARK: - Auth & OAuth
     suspend fun fetchMe(): AuthUser? = send<MeResponse>("/api/auth/me").user
+
+    suspend fun fetchOAuthStatus(): OAuthStatusResponse = send("/api/auth/oauth/status")
 
     suspend fun login(email: String, password: String): AuthResponse = send(
         path = "/api/auth/login",
@@ -124,7 +126,7 @@ object ApiClient {
         )
     )
 
-    // MARK: - The Room Reviews
+    // MARK: - The Room & Approved Critics Reviews
     suspend fun submitReview(slug: String, score: Double, comment: String): ReviewSaveResponse = send(
         path = "/api/titles/${enc(slug)}/reviews",
         method = "POST",
@@ -231,4 +233,142 @@ object ApiClient {
             requiresAuth = true
         )
     }
+
+    // MARK: - Tonight's Pick (10-Second Finder)
+    suspend fun fetchPicks(
+        platform: String,
+        type: String,
+        lang: String,
+        genre: String,
+        minScore: String,
+    ): PicksResponse {
+        val qs = buildString {
+            append("/api/picks?platform=").append(enc(platform))
+            append("&type=").append(enc(type))
+            append("&lang=").append(enc(lang))
+            append("&genre=").append(enc(genre))
+            append("&minScore=").append(enc(minScore))
+        }
+        return send(qs)
+    }
+
+    // MARK: - Member Profiles, Follow, Remove Follower & Block
+    suspend fun fetchMemberProfile(id: String): MemberPublicProfileDTO =
+        send<MemberProfileResponse>("/api/members/${enc(id)}").member
+
+    suspend fun fetchMemberConnections(id: String, tab: String): List<MemberConnectionDTO> =
+        send<MemberConnectionsResponse>("/api/members/${enc(id)}/connections?tab=${enc(tab)}").users
+
+    suspend fun toggleFollow(memberId: String): FollowToggleResponse = send(
+        path = "/api/members/${enc(memberId)}/follow",
+        method = "POST",
+        requiresAuth = true
+    )
+
+    suspend fun fetchFollowingIds(): List<String> =
+        send<FollowingIdsResponse>("/api/members/following").followingIds
+
+    suspend fun removeFollower(followerId: String): RemoveFollowerResponse = send(
+        path = "/api/members/followers/${enc(followerId)}",
+        method = "DELETE",
+        requiresAuth = true
+    )
+
+    suspend fun fetchBlockedUsers(): BlockedUsersResponse = send("/api/members/blocked")
+
+    suspend fun blockUser(memberId: String): Boolean = send<BlockToggleResponse>(
+        path = "/api/members/${enc(memberId)}/block",
+        method = "POST",
+        requiresAuth = true
+    ).blocked
+
+    suspend fun unblockUser(memberId: String): Boolean = send<BlockToggleResponse>(
+        path = "/api/members/${enc(memberId)}/block",
+        method = "DELETE",
+        requiresAuth = true
+    ).blocked
+
+    // MARK: - Watch Diary & CineMontage Wrapped
+    suspend fun fetchDiary(): Map<String, DiaryEntrySummaryDTO> =
+        send<DiaryListResponse>("/api/diary").byTitleId
+
+    suspend fun logDiary(titleId: String, venue: WatchVenue): DiaryEntrySummaryDTO {
+        val entry = send<DiarySaveResponse>(
+            path = "/api/diary",
+            method = "POST",
+            bodyFields = mapOf(
+                "titleId" to JsonPrimitive(titleId),
+                "venue" to JsonPrimitive(venue.apiValue)
+            ),
+            requiresAuth = true
+        ).entry
+        return DiaryEntrySummaryDTO(venue = entry.venue, watchedOn = entry.watchedOn)
+    }
+
+    suspend fun removeDiary(titleId: String) {
+        send<BasicOkResponse>(
+            path = "/api/diary?titleId=${enc(titleId)}",
+            method = "DELETE",
+            requiresAuth = true
+        )
+    }
+
+    suspend fun fetchWrapped(year: Int): WrappedDTO =
+        send<WrappedResponse>("/api/wrapped?year=$year", requiresAuth = true).wrapped
+
+    // MARK: - Cast Actor Profile & Filmography (v1.5)
+    suspend fun fetchCastProfile(
+        personId: Int?,
+        name: String,
+        releaseDate: String?,
+        releaseYear: Int,
+        excludeSlug: String,
+    ): CastProfileResponse {
+        val qs = buildString {
+            append("/api/cast?")
+            if (personId != null) append("personId=$personId&")
+            append("name=").append(enc(name))
+            append("&releaseYear=").append(releaseYear)
+            append("&excludeSlug=").append(enc(excludeSlug))
+            append("&filmography=1")
+            if (!releaseDate.isNullOrBlank()) {
+                append("&releaseDate=").append(enc(releaseDate))
+            }
+        }
+        return send(qs)
+    }
+
+    // MARK: - Email Verification OTP & Approved Critics (v1.5)
+    suspend fun sendEmailVerificationCode(): EmailVerifySendResponse = send(
+        path = "/api/account/verify-email/send",
+        method = "POST",
+        requiresAuth = true
+    )
+
+    suspend fun confirmEmailVerificationCode(code: String): EmailVerifyConfirmResponse = send(
+        path = "/api/account/verify-email/confirm",
+        method = "POST",
+        bodyFields = mapOf("code" to JsonPrimitive(code)),
+        requiresAuth = true
+    )
+
+    suspend fun fetchCriticApplication(): CriticApplicationDTO? =
+        send<CriticApplicationResponse>("/api/account/critic-application", requiresAuth = true).application
+
+    suspend fun submitCriticApplication(
+        publicationName: String,
+        existingPlatforms: String,
+        portfolioLinks: String,
+        bio: String,
+    ): CriticApplicationResponse = send(
+        path = "/api/account/critic-application",
+        method = "POST",
+        bodyFields = mapOf(
+            "publicationName" to JsonPrimitive(publicationName),
+            "existingPlatforms" to JsonPrimitive(existingPlatforms),
+            "portfolioLinks" to JsonPrimitive(portfolioLinks),
+            "bio" to JsonPrimitive(bio),
+        ),
+        requiresAuth = true
+    )
 }

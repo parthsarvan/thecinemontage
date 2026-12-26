@@ -1,5 +1,6 @@
 package com.thecinemontage.android.models
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -13,6 +14,7 @@ data class CastDetailDTO(
     val name: String,
     val character: String? = null,
     val profileUrl: String? = null,
+    val tmdbPersonId: Int? = null,
 ) {
     val initials: String
         get() = name.split(" ")
@@ -34,6 +36,80 @@ data class WatchProviderDTO(
 }
 
 @Serializable
+data class SeasonGuideDTO(
+    val seasonNumber: Int,
+    val name: String = "",
+    val episodeCount: Int = 0,
+    val airDate: String? = null,
+    val posterUrl: String? = null,
+    val overview: String? = null,
+    val score: Double? = null,
+    val review: String? = null,
+) {
+    val displayName: String get() = name.ifBlank { "Season $seasonNumber" }
+
+    val isUpcomingSeason: Boolean
+        get() {
+            val raw = airDate?.trim()
+            if (raw.isNullOrEmpty()) return true
+            return try {
+                LocalDate.parse(raw).isAfter(LocalDate.now())
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+    val isRecentSeason: Boolean
+        get() {
+            if (isUpcomingSeason) return false
+            val raw = airDate?.trim() ?: return false
+            return try {
+                val aired = LocalDate.parse(raw)
+                !aired.isBefore(LocalDate.now().minusDays(45))
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+    val formattedAirDate: String?
+        get() {
+            val raw = airDate?.trim() ?: return null
+            return try {
+                LocalDate.parse(raw).format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.US))
+            } catch (_: Exception) {
+                raw
+            }
+        }
+
+    val liveVerdict: VerdictInfo?
+        get() {
+            if (isUpcomingSeason) return null
+            val s = score ?: return null
+            return CineScoring.verdict(s, MediaType.TV_SERIES)
+        }
+}
+
+@Serializable
+data class CastPersonProfileDTO(
+    val id: Int? = null,
+    val name: String = "",
+    val birthday: String? = null,
+    val deathday: String? = null,
+    val age: Int? = null,
+    val ageAtRelease: Int? = null,
+    val placeOfBirth: String? = null,
+    val knownForDepartment: String? = null,
+    val biography: String? = null,
+    val profileUrl: String? = null,
+)
+
+@Serializable
+data class CastProfileResponse(
+    val person: CastPersonProfileDTO? = null,
+    val alsoOnCineMontage: List<PublicTitleDTO> = emptyList(),
+)
+
+@Serializable
 data class PublicTitleDTO(
     val id: String,
     val slug: String,
@@ -50,6 +126,12 @@ data class PublicTitleDTO(
     val castMembers: List<String> = emptyList(),
     val castDetails: List<CastDetailDTO> = emptyList(),
     val intro: String = "",
+    val tagline: String? = null,
+    val certification: String? = null,
+    val directorOrCreator: String? = null,
+    val networkOrStudio: String? = null,
+    val digitalReleaseDate: String? = null,
+    val seasons: List<SeasonGuideDTO>? = null,
     val posterUrl: String = "",
     val backdropUrl: String? = null,
     val trailerKey: String? = null,
@@ -60,6 +142,9 @@ data class PublicTitleDTO(
     val foundersCutScore: Double = 0.0,
     val foundersCutVerdict: VerdictInfo = VerdictInfo(),
     val foundersCutReview: String? = null,
+    val criticScore: Double? = null,
+    val criticVerdict: VerdictInfo? = null,
+    val criticReviewCount: Int? = null,
     val roomScore: Double? = null,
     val roomVerdict: VerdictInfo? = null,
     val roomReviewCount: Int = 0,
@@ -68,9 +153,14 @@ data class PublicTitleDTO(
     val isUpcomingRelease: Boolean get() = isUpcoming ?: false
     val waitingCount: Int get() = notifyCount ?: 0
     val watchProvidersList: List<WatchProviderDTO> get() = watchProviders.orEmpty()
+    val seasonsList: List<SeasonGuideDTO> get() = seasons.orEmpty()
+    val criticCount: Int get() = criticReviewCount ?: 0
 
     val cleanTrailerKey: String?
         get() = trailerKey?.trim()?.takeIf { it.length == 11 }
+
+    val formattedDigitalDate: String?
+        get() = CineDateUtils.formatYmd(digitalReleaseDate)
 
     private fun parsedLocalDate(): LocalDate? = try {
         releaseDate?.let { LocalDate.parse(it) }
@@ -128,7 +218,7 @@ data class PublicTitleDTO(
         get() = if (isUpcomingRelease) {
             "\"$title\" is Coming Soon on theCineMontage — tap Notify Me to get alerted when The Founder's Cut verdict drops! $webShareUrl"
         } else {
-            "Check out the review for \"$title\" on theCineMontage — see The Founder's Cut & The Room verdict! $webShareUrl"
+            "Check out the review for \"$title\" on theCineMontage — see The Founder's Cut, Approved Critics & The Room verdict! $webShareUrl"
         }
 }
 
@@ -138,11 +228,20 @@ data class RoomReviewDTO(
     val titleId: String,
     val userId: String,
     val userName: String,
+    val userVerified: Boolean? = null,
+    val userIsCritic: Boolean? = null,
+    val userCriticPublication: String? = null,
     val score: Double,
     val comment: String? = null,
     val createdAt: String = "",
     val updatedAt: String = "",
-)
+) {
+    val isVerifiedMember: Boolean get() = userVerified ?: false
+    val isApprovedCritic: Boolean get() = userIsCritic ?: false
+
+    val relativeTime: String
+        get() = CineDateUtils.relativeTime(updatedAt.ifBlank { createdAt })
+}
 
 @Serializable
 data class HomeFeedDTO(
@@ -191,20 +290,7 @@ data class AppNotificationDTO(
     val read: Boolean = false,
     val createdAt: String = "",
 ) {
-    val relativeTime: String
-        get() {
-            val instant = try {
-                Instant.parse(createdAt)
-            } catch (_: Exception) {
-                return ""
-            }
-            val mins = ((System.currentTimeMillis() - instant.toEpochMilli()) / 60_000L).coerceAtLeast(1)
-            return when {
-                mins < 60 -> "${mins}m ago"
-                mins < 1440 -> "${mins / 60}h ago"
-                else -> "${mins / 1440}d ago"
-            }
-        }
+    val relativeTime: String get() = CineDateUtils.relativeTime(createdAt)
 }
 
 @Serializable
@@ -213,8 +299,13 @@ data class AuthUser(
     val email: String,
     val name: String,
     val role: String = "MEMBER",
+    val emailVerified: Boolean? = null,
+    val isCritic: Boolean? = null,
+    val criticPublication: String? = null,
 ) {
     val isAdmin: Boolean get() = role == "ADMIN"
+    val isVerifiedMember: Boolean get() = emailVerified ?: false
+    val isApprovedCritic: Boolean get() = isCritic ?: false
 }
 
 @Serializable
@@ -242,10 +333,258 @@ data class AccountDetailsDTO(
     val email: String,
     val name: String,
     val role: String = "MEMBER",
+    val emailVerified: Boolean? = null,
+    val emailVerifiedAt: String? = null,
+    val isCritic: Boolean? = null,
+    val criticPublication: String? = null,
+    val criticApprovedAt: String? = null,
+    val hasOAuthProvider: Boolean? = null,
     val createdAt: String = "",
     val reviewCount: Int = 0,
     val reviews: List<AccountReviewDTO> = emptyList(),
+) {
+    val isOAuthUser: Boolean get() = hasOAuthProvider ?: false
+    val isVerifiedMember: Boolean get() = emailVerified ?: false
+    val isApprovedCritic: Boolean get() = isCritic ?: false
+}
+
+// Email Verification OTP & Approved Critics (v1.5)
+@Serializable
+data class EmailVerifySendResponse(
+    val ok: Boolean? = null,
+    val alreadyVerified: Boolean? = null,
+    val email: String? = null,
+    val cooldownSeconds: Int? = null,
+    val message: String? = null,
 )
+
+@Serializable
+data class EmailVerifyConfirmResponse(
+    val ok: Boolean? = null,
+    val user: AuthUser? = null,
+    val message: String? = null,
+)
+
+@Serializable
+data class CriticApplicationDTO(
+    val id: String,
+    val publicationName: String,
+    val existingPlatforms: String? = null,
+    val portfolioLinks: String = "",
+    val bio: String = "",
+    val status: String = "PENDING", // PENDING | APPROVED | DECLINED | REVOKED
+    val adminNotes: String? = null,
+    val reviewedAt: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class CriticApplicationResponse(
+    val application: CriticApplicationDTO? = null,
+    val message: String? = null,
+)
+
+// Watch Diary, Wrapped, Picks, Member Profiles, Follow & Block (v1.3–1.5)
+@Serializable
+enum class WatchVenue {
+    @SerialName("IMAX")
+    IMAX,
+
+    @SerialName("THEATER")
+    THEATER,
+
+    @SerialName("COUCH")
+    COUCH;
+
+    val label: String
+        get() = when (this) {
+            IMAX -> "IMAX / Dolby"
+            THEATER -> "Theater"
+            COUCH -> "Couch / Home"
+        }
+
+    val shortLabel: String
+        get() = when (this) {
+            IMAX -> "IMAX"
+            THEATER -> "Theater"
+            COUCH -> "Couch"
+        }
+
+    val apiValue: String
+        get() = name
+}
+
+@Serializable
+data class DiaryEntrySummaryDTO(
+    val venue: WatchVenue = WatchVenue.COUCH,
+    val watchedOn: String = "",
+)
+
+@Serializable
+data class DiaryEntryRecordDTO(
+    val id: String = "",
+    val titleId: String = "",
+    val venue: WatchVenue = WatchVenue.COUCH,
+    val watchedOn: String = "",
+)
+
+@Serializable data class DiaryListResponse(val byTitleId: Map<String, DiaryEntrySummaryDTO> = emptyMap())
+@Serializable data class DiarySaveResponse(val entry: DiaryEntryRecordDTO)
+
+@Serializable
+data class PicksResponse(
+    val totalMatches: Int = 0,
+    val picks: List<PublicTitleDTO> = emptyList(),
+)
+
+@Serializable
+data class TasteMatchDTO(
+    val percentage: Int = 0,
+    val sharedCount: Int = 0,
+)
+
+@Serializable
+data class MemberReviewTitleDTO(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val type: MediaType = MediaType.MOVIE,
+    val releaseYear: Int = 2026,
+    val posterUrl: String = "",
+    val language: String = "English",
+    val foundersCutScore: Double = 0.0,
+    val foundersCutVerdict: VerdictInfo = VerdictInfo(),
+)
+
+@Serializable
+data class MemberPublicReviewDTO(
+    val id: String,
+    val score: Double,
+    val verdict: VerdictInfo = VerdictInfo(),
+    val comment: String? = null,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val title: MemberReviewTitleDTO,
+)
+
+@Serializable
+data class MemberPublicProfileDTO(
+    val id: String,
+    val name: String,
+    val emailVerified: Boolean? = null,
+    val isCritic: Boolean? = null,
+    val criticPublication: String? = null,
+    val memberSince: String = "",
+    val reviewCount: Int = 0,
+    val movieCount: Int = 0,
+    val seriesCount: Int = 0,
+    val averageScore: Double? = null,
+    val followerCount: Int = 0,
+    val followingCount: Int = 0,
+    val isFollowing: Boolean = false,
+    val isSelf: Boolean = false,
+    val isBlockedByViewer: Boolean = false,
+    val viewerIsBlocked: Boolean = false,
+    val tasteMatch: TasteMatchDTO? = null,
+    val reviews: List<MemberPublicReviewDTO> = emptyList(),
+) {
+    val isVerifiedMember: Boolean get() = emailVerified ?: false
+    val isApprovedCritic: Boolean get() = isCritic ?: false
+}
+
+@Serializable data class MemberProfileResponse(val member: MemberPublicProfileDTO)
+
+@Serializable
+data class MemberConnectionDTO(
+    val id: String,
+    val name: String,
+    val emailVerified: Boolean? = null,
+    val isCritic: Boolean? = null,
+    val criticPublication: String? = null,
+    val reviewCount: Int = 0,
+    val since: String = "",
+    val isFollowing: Boolean = false,
+    val isSelf: Boolean = false,
+) {
+    val isVerifiedMember: Boolean get() = emailVerified ?: false
+    val isApprovedCritic: Boolean get() = isCritic ?: false
+}
+
+@Serializable
+data class MemberConnectionsResponse(
+    val tab: String = "followers",
+    val users: List<MemberConnectionDTO> = emptyList(),
+)
+
+@Serializable data class FollowToggleResponse(val following: Boolean = false, val followerCount: Int = 0)
+@Serializable data class FollowingIdsResponse(val followingIds: List<String> = emptyList())
+@Serializable data class BlockedUserDTO(val id: String, val name: String, val blockedAt: String = "")
+@Serializable data class BlockedUsersResponse(
+    val blocked: List<BlockedUserDTO> = emptyList(),
+    val blockedIds: List<String> = emptyList(),
+)
+@Serializable data class BlockToggleResponse(val blocked: Boolean = false)
+@Serializable data class RemoveFollowerResponse(val removed: Boolean = false, val followerCount: Int = 0)
+
+@Serializable data class WrappedCountItemDTO(val name: String, val count: Int)
+@Serializable data class WrappedVenueCountsDTO(val IMAX: Int = 0, val THEATER: Int = 0, val COUCH: Int = 0)
+
+@Serializable
+data class WrappedTopTitleDTO(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val type: MediaType = MediaType.MOVIE,
+    val releaseYear: Int = 2026,
+    val posterUrl: String = "",
+    val score: Double = 0.0,
+    val verdict: VerdictInfo = VerdictInfo(),
+)
+
+@Serializable
+data class WrappedTimelineTitleDTO(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val type: MediaType = MediaType.MOVIE,
+    val releaseYear: Int = 2026,
+    val language: String = "English",
+    val posterUrl: String = "",
+    val foundersCutScore: Double = 0.0,
+)
+
+@Serializable
+data class WrappedTimelineEntryDTO(
+    val id: String,
+    val titleId: String,
+    val venue: WatchVenue = WatchVenue.COUCH,
+    val watchedOn: String = "",
+    val myScore: Double? = null,
+    val myVerdict: VerdictInfo? = null,
+    val title: WrappedTimelineTitleDTO,
+)
+
+@Serializable
+data class WrappedDTO(
+    val year: Int,
+    val memberName: String = "",
+    val memberId: String = "",
+    val persona: String = "Cinema Explorer",
+    val totalTitles: Int = 0,
+    val movieCount: Int = 0,
+    val seriesCount: Int = 0,
+    val totalHours: Int = 0,
+    val reviewCount: Int = 0,
+    val averageScore: Double? = null,
+    val venueCounts: WrappedVenueCountsDTO = WrappedVenueCountsDTO(),
+    val topGenres: List<WrappedCountItemDTO> = emptyList(),
+    val topLanguages: List<WrappedCountItemDTO> = emptyList(),
+    val highestRatedTitle: WrappedTopTitleDTO? = null,
+    val diaryTimeline: List<WrappedTimelineEntryDTO> = emptyList(),
+)
+
+@Serializable data class WrappedResponse(val wrapped: WrappedDTO)
+@Serializable data class OAuthStatusResponse(val google: Boolean = true, val apple: Boolean = true)
 
 // API Response Envelopes
 @Serializable data class FeedResponse(val feed: HomeFeedDTO)
@@ -293,3 +632,40 @@ data class AccountDetailsDTO(
 @Serializable data class AccountUpdateResponse(val user: AuthUser)
 @Serializable data class BasicOkResponse(val ok: Boolean? = null, val message: String? = null)
 @Serializable data class ApiErrorBody(val error: String? = null)
+
+object CineDateUtils {
+    fun formatYmd(raw: String?): String? {
+        val clean = raw?.trim()?.take(10) ?: return null
+        if (clean.isEmpty()) return null
+        return try {
+            LocalDate.parse(clean).format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun formatMonthYear(isoString: String): String {
+        return try {
+            val instant = Instant.parse(isoString)
+            instant.atZone(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.US))
+        } catch (_: Exception) {
+            "2026"
+        }
+    }
+
+    fun relativeTime(isoString: String): String {
+        if (isoString.isBlank()) return ""
+        val instant = try {
+            Instant.parse(isoString)
+        } catch (_: Exception) {
+            return ""
+        }
+        val mins = ((System.currentTimeMillis() - instant.toEpochMilli()) / 60_000L).coerceAtLeast(1)
+        return when {
+            mins < 60 -> "${mins}m ago"
+            mins < 1440 -> "${mins / 60}h ago"
+            mins < 43200 -> "${mins / 1440}d ago"
+            else -> formatMonthYear(isoString)
+        }
+    }
+}

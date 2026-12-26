@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,7 +46,7 @@ fun NotificationsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = CinemaTheme.Background,
-        contentColor = Color.White,
+        contentColor = CinemaTheme.TextPrimary,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
@@ -65,7 +64,7 @@ fun NotificationsSheet(
             ) {
                 Text(
                     text = "Review Alerts",
-                    color = Color.White,
+                    color = CinemaTheme.TextPrimary,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Black
                 )
@@ -75,16 +74,16 @@ fun NotificationsSheet(
                 ) {
                     if (appState.unreadNotificationCount > 0) {
                         TextButton(onClick = { scope.launch { appState.markAllNotificationsRead() } }) {
-                            Text("Mark All Read", color = CinemaTheme.Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Mark All Read", color = CinemaTheme.GoldText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("Done", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Done", color = CinemaTheme.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = CinemaTheme.SubtleBorder)
 
             if (appState.notifications.isEmpty()) {
                 Column(
@@ -97,13 +96,13 @@ fun NotificationsSheet(
                     Icon(
                         imageVector = Icons.Filled.NotificationsOff,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.25f),
+                        tint = CinemaTheme.TextMuted,
                         modifier = Modifier.size(44.dp)
                     )
-                    Text("No Alerts Yet", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("No Alerts Yet", color = CinemaTheme.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = "Tap Notify Me on any Coming Soon movie or TV series and we'll alert you the moment The Founder's Cut verdict drops.",
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = CinemaTheme.TextSecondary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
@@ -120,11 +119,11 @@ fun NotificationsSheet(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (item.read) CinemaTheme.Surface else CinemaTheme.Gold.copy(alpha = 0.10f)
+                                    if (item.read) CinemaTheme.Surface else CinemaTheme.Gold.copy(alpha = 0.12f)
                                 )
                                 .border(
                                     0.8.dp,
-                                    if (item.read) CinemaTheme.SubtleBorder else CinemaTheme.Gold.copy(alpha = 0.35f),
+                                    if (item.read) CinemaTheme.SubtleBorder else CinemaTheme.GoldText.copy(alpha = 0.40f),
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable {
@@ -133,7 +132,7 @@ fun NotificationsSheet(
                                     item.linkSlug?.takeIf { it.isNotBlank() }?.let(onOpenSlug)
                                 }
                                 .padding(12.dp)
-                                .alpha(if (item.read) 0.72f else 1f),
+                                .alpha(if (item.read) 0.75f else 1f),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
                         ) {
@@ -159,7 +158,7 @@ fun NotificationsSheet(
                                     Icon(
                                         imageVector = Icons.Filled.NotificationsActive,
                                         contentDescription = null,
-                                        tint = CinemaTheme.Gold,
+                                        tint = CinemaTheme.GoldText,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -175,7 +174,7 @@ fun NotificationsSheet(
                                 ) {
                                     Text(
                                         text = item.heading,
-                                        color = Color.White,
+                                        color = CinemaTheme.TextPrimary,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -193,7 +192,7 @@ fun NotificationsSheet(
                                 }
                                 Text(
                                     text = item.message,
-                                    color = Color.White.copy(alpha = 0.76f),
+                                    color = CinemaTheme.TextSecondary,
                                     fontSize = 12.sp,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
@@ -201,7 +200,7 @@ fun NotificationsSheet(
                                 if (item.relativeTime.isNotEmpty()) {
                                     Text(
                                         text = item.relativeTime,
-                                        color = Color.White.copy(alpha = 0.42f),
+                                        color = CinemaTheme.TextMuted,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Medium
                                     )

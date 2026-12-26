@@ -48,11 +48,11 @@ fun FounderScreen(onBack: () -> Unit) {
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CinemaTheme.TextPrimary)
             }
             Text(
                 text = "The Founders",
-                color = Color.White,
+                color = CinemaTheme.TextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Black
             )
@@ -73,15 +73,15 @@ fun FounderScreen(onBack: () -> Unit) {
                 ) {
                     Row(
                         modifier = Modifier
-                            .cinemaGlassPill(borderTint = CinemaTheme.Gold)
+                            .cinemaGlassPill(borderTint = CinemaTheme.GoldText)
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Filled.Movie, contentDescription = null, tint = CinemaTheme.Gold, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.Movie, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(13.dp))
                         Text(
                             text = "BEHIND THECINEMONTAGE",
-                            color = CinemaTheme.Gold,
+                            color = CinemaTheme.GoldText,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -106,13 +106,13 @@ fun FounderScreen(onBack: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "The Sarvan Brothers",
-                                color = Color.White,
+                                color = CinemaTheme.TextPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
                                 text = "Founders & Creators of theCineMontage",
-                                color = CinemaTheme.Gold,
+                                color = CinemaTheme.GoldText,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -120,8 +120,8 @@ fun FounderScreen(onBack: () -> Unit) {
                     }
 
                     Text(
-                        text = "theCineMontage was born from a simple frustration: deciding what to watch shouldn't mean dodging pop-ups, auto-playing video ads, or bouncing between multiple review apps. We built it to feel like cinema itself — dark, calm, fast, and brutally honest about where a movie or series deserves to be watched.",
-                        color = Color.White.copy(alpha = 0.85f),
+                        text = "theCineMontage was born from a simple frustration: deciding what to watch shouldn't mean dodging pop-ups, auto-playing video ads, or bouncing between multiple review apps. We built it to feel like cinema itself — calm, fast, and brutally honest about where a movie or series deserves to be watched.",
+                        color = CinemaTheme.TextSecondary,
                         fontSize = 14.sp,
                         lineHeight = 21.sp
                     )
@@ -131,9 +131,18 @@ fun FounderScreen(onBack: () -> Unit) {
             item {
                 PillarCard(
                     icon = Icons.Filled.WorkspacePremium,
-                    color = CinemaTheme.Gold,
+                    color = CinemaTheme.GoldText,
                     title = "The Founder's Cut",
                     body = "Every score is distilled onto our signature 21-point stepped scale (0 to 5) and translated into a clear watch verdict — from IMAX & Dolby must-sees to couch-night watches and hard passes."
+                )
+            }
+
+            item {
+                PillarCard(
+                    icon = Icons.Filled.Star,
+                    color = CinemaTheme.PurpleAccent,
+                    title = "Approved Critics",
+                    body = "Vetted film & TV critics from YouTube, publications, and review platforms rate on the same honest 0–5 scale, giving you a clean, dedicated critic consensus."
                 )
             }
 
@@ -142,23 +151,23 @@ fun FounderScreen(onBack: () -> Unit) {
                     icon = Icons.Filled.Groups,
                     color = CinemaTheme.Indigo,
                     title = "The Room",
-                    body = "Members rate every movie and TV series on the exact same stepped scale inside The Room, standing right alongside The Founder's Cut."
+                    body = "Members rate every movie and TV series on the exact same stepped scale inside The Room, standing right alongside The Founder's Cut and Approved Critics."
                 )
             }
 
             item {
                 PillarCard(
                     icon = Icons.Filled.VisibilityOff,
-                    color = Color(0xFF4ADE80),
+                    color = CinemaTheme.EmeraldText,
                     title = "Zero Ads. Forever Clean.",
-                    body = "No ad banners, no cross-app trackers, no clutter — just real posters, cast headshots, box office facts, and honest verdicts."
+                    body = "No ad banners, no cross-app trackers, no clutter — just real posters, cast profiles, box office facts, and honest verdicts."
                 )
             }
 
             item {
                 Text(
                     text = "Movie & TV metadata, posters, and streaming availability data provided by TMDB / JustWatch.",
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = CinemaTheme.TextMuted,
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -180,7 +189,7 @@ private fun PillarCard(icon: ImageVector, color: Color, title: String, body: Str
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(body, color = Color.White.copy(alpha = 0.76f), fontSize = 13.sp, lineHeight = 19.sp)
+        Text(title, color = CinemaTheme.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(body, color = CinemaTheme.TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
     }
 }

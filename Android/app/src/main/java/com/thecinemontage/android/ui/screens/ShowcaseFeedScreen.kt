@@ -2,7 +2,6 @@ package com.thecinemontage.android.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -25,9 +24,11 @@ import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.HeroSpotlight
 import com.thecinemontage.android.ui.components.PosterCarousel
+import com.thecinemontage.android.ui.components.TonightsPickBanner
+import com.thecinemontage.android.ui.components.TonightsPickSheet
 import com.thecinemontage.android.ui.theme.CinemaTheme
+import com.thecinemontage.android.ui.theme.QuickActionsMenuButton
 import com.thecinemontage.android.ui.theme.cinemaCard
-import com.thecinemontage.android.ui.theme.cinemaGlassPill
 import kotlinx.coroutines.launch
 
 enum class ShowcaseMode(val mediaType: MediaType?, val navTitle: String) {
@@ -42,12 +43,14 @@ fun ShowcaseFeedScreen(
     mode: ShowcaseMode,
     appState: AppState,
     onSelectTitle: (PublicTitleDTO) -> Unit,
+    onOpenWrapped: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var feed by remember(mode) { mutableStateOf<HomeFeedDTO?>(null) }
     var isLoading by remember(mode) { mutableStateOf(true) }
     var isRefreshing by remember(mode) { mutableStateOf(false) }
     var errorMessage by remember(mode) { mutableStateOf<String?>(null) }
+    var showTonightsPick by remember { mutableStateOf(false) }
 
     suspend fun loadFeed(fromRefresh: Boolean = false) {
         if (fromRefresh) isRefreshing = true else isLoading = true
@@ -69,7 +72,7 @@ fun ShowcaseFeedScreen(
         if (feed == null) loadFeed()
     }
 
-    // 0ms instant Room score sync across Home, Movies & TV Series
+    // 0ms instant Room/Critic score sync across Home, Movies & TV Series
     LaunchedEffect(appState.lastUpdatedTimestamp) {
         val updated = appState.lastUpdatedTitle ?: return@LaunchedEffect
         feed?.let { current -> feed = current.replacing(updated) }
@@ -90,7 +93,7 @@ fun ShowcaseFeedScreen(
                     CircularProgressIndicator(color = CinemaTheme.Gold)
                     Text(
                         text = "Loading ${mode.navTitle}…",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = CinemaTheme.TextSecondary,
                         fontSize = 14.sp
                     )
                 }
@@ -106,18 +109,18 @@ fun ShowcaseFeedScreen(
                     Icon(
                         imageVector = Icons.Filled.WifiOff,
                         contentDescription = null,
-                        tint = CinemaTheme.Gold,
+                        tint = CinemaTheme.GoldText,
                         modifier = Modifier.size(40.dp)
                     )
                     Text(
                         text = "Couldn't load catalog",
-                        color = Color.White,
+                        color = CinemaTheme.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = errorMessage.orEmpty(),
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = CinemaTheme.TextMuted,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
@@ -151,6 +154,15 @@ fun ShowcaseFeedScreen(
                                 appState = appState,
                                 onSelect = onSelectTitle
                             )
+                        }
+
+                        if (mode == ShowcaseMode.ALL) {
+                            item(key = "tonights_pick") {
+                                TonightsPickBanner(
+                                    onOpen = { showTonightsPick = true },
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
                         }
 
                         item(key = "latest") {
@@ -315,60 +327,24 @@ fun ShowcaseFeedScreen(
             }
         }
 
-        // Top-right Floating Notification Bell (when signed in)
-        if (appState.user != null) {
-            NotificationBellButton(
-                appState = appState,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 10.dp, end = 14.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun NotificationBellButton(
-    appState: AppState,
-    modifier: Modifier = Modifier,
-) {
-    val scope = rememberCoroutineScope()
-    val unread = appState.unreadNotificationCount
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .cinemaGlassPill(borderTint = if (unread > 0) CinemaTheme.Gold else null)
-            .clickable {
-                appState.showNotificationsSheet = true
-                scope.launch { appState.refreshNotifications() }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = if (unread > 0) Icons.Filled.NotificationsActive else Icons.Filled.Notifications,
-            contentDescription = "Review Alerts",
-            tint = if (unread > 0) CinemaTheme.Gold else Color.White.copy(alpha = 0.9f),
-            modifier = Modifier.size(20.dp)
+        // Top-right Unified Quick Actions Menu (Alerts + Diary & Wrapped + Dark/Light Mode)
+        QuickActionsMenuButton(
+            appState = appState,
+            onOpenWrapped = onOpenWrapped,
+            forceDarkSurface = true,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 10.dp, end = 14.dp)
         )
-        if (unread > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-3).dp, y = 3.dp)
-                    .clip(CircleShape)
-                    .background(CinemaTheme.Gold)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (unread > 9) "9+" else unread.toString(),
-                    color = Color.Black,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
-        }
+    }
+
+    if (showTonightsPick) {
+        TonightsPickSheet(
+            appState = appState,
+            onDismiss = { showTonightsPick = false },
+            onSelectTitle = onSelectTitle
+        )
     }
 }
 
@@ -381,7 +357,7 @@ private fun VerdictGuideSection(mode: ShowcaseMode) {
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -389,21 +365,27 @@ private fun VerdictGuideSection(mode: ShowcaseMode) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    tint = CinemaTheme.Gold,
+                    tint = CinemaTheme.GoldText,
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = "THE CINEMONTAGE GUIDE",
-                    color = CinemaTheme.Gold,
+                    color = CinemaTheme.GoldText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
             Text(
-                text = "Two Perspectives. One Honest Scale.",
-                color = Color.White,
+                text = "Three Perspectives. One Honest Scale.",
+                color = CinemaTheme.TextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Black
+            )
+            Text(
+                text = "The Founder's Cut · Approved Critics (★) · The Room — all rated on our signature 21-point stepped 0–5 watch scale.",
+                color = CinemaTheme.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
             )
         }
 
@@ -430,7 +412,8 @@ private fun VerdictLadderCard(title: String, isSeries: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(CinemaTheme.Elevated)
+            .border(0.8.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(16.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
@@ -441,12 +424,12 @@ private fun VerdictLadderCard(title: String, isSeries: Boolean) {
             Icon(
                 imageVector = if (isSeries) Icons.Filled.Tv else Icons.Filled.Movie,
                 contentDescription = null,
-                tint = if (isSeries) CinemaTheme.Indigo else CinemaTheme.Gold,
+                tint = if (isSeries) CinemaTheme.Indigo else CinemaTheme.GoldText,
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 text = title,
-                color = Color.White,
+                color = CinemaTheme.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -473,7 +456,7 @@ private fun VerdictLadderCard(title: String, isSeries: Boolean) {
                 )
                 Text(
                     text = v.message,
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = CinemaTheme.TextPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)

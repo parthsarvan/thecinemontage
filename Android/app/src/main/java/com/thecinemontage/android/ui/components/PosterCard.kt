@@ -52,7 +52,7 @@ fun PosterCard(
 
     val cardShape = RoundedCornerShape(16.dp)
     val borderColor = if (title.isUpcomingRelease) {
-        CinemaTheme.Gold.copy(alpha = 0.30f)
+        CinemaTheme.GoldText.copy(alpha = 0.35f)
     } else {
         CinemaTheme.SubtleBorder
     }
@@ -96,7 +96,7 @@ fun PosterCard(
             ) {
                 Text(
                     text = "${title.type.shortName} • ${title.formattedReleaseBadge.uppercase()}",
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = CinemaTheme.TextMuted,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -106,7 +106,7 @@ fun PosterCard(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = title.language,
-                    color = Color.White.copy(alpha = 0.40f),
+                    color = CinemaTheme.TextMuted.copy(alpha = 0.75f),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -121,7 +121,7 @@ fun PosterCard(
             ) {
                 Text(
                     text = title.title,
-                    color = Color.White,
+                    color = CinemaTheme.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -142,7 +142,7 @@ fun PosterCard(
                     Icon(
                         imageVector = if (inWatchlist) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = if (inWatchlist) "Remove from Watchlist" else "Add to Watchlist",
-                        tint = if (inWatchlist) CinemaTheme.HeartRed else Color.White.copy(alpha = 0.45f),
+                        tint = if (inWatchlist) CinemaTheme.HeartRed else CinemaTheme.TextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -161,14 +161,14 @@ fun PosterCard(
                             .weight(1f, fill = false)
                             .clip(pillShape)
                             .background(
-                                if (primaryProvider.isTheater) CinemaTheme.Gold.copy(alpha = 0.12f)
-                                else Color.White.copy(alpha = 0.05f),
+                                if (primaryProvider.isTheater) CinemaTheme.Gold.copy(alpha = 0.14f)
+                                else CinemaTheme.SubtleFill,
                                 pillShape
                             )
                             .border(
                                 0.7.dp,
-                                if (primaryProvider.isTheater) CinemaTheme.Gold.copy(alpha = 0.35f)
-                                else Color.White.copy(alpha = 0.12f),
+                                if (primaryProvider.isTheater) CinemaTheme.GoldText.copy(alpha = 0.35f)
+                                else CinemaTheme.SubtleBorder,
                                 pillShape
                             )
                             .padding(horizontal = 6.dp, vertical = 3.dp),
@@ -179,7 +179,7 @@ fun PosterCard(
                             primaryProvider.isTheater -> Icon(
                                 imageVector = Icons.Filled.ConfirmationNumber,
                                 contentDescription = null,
-                                tint = CinemaTheme.Gold,
+                                tint = CinemaTheme.GoldText,
                                 modifier = Modifier.size(11.dp)
                             )
                             primaryProvider.logoUrl != null -> AsyncImage(
@@ -193,13 +193,13 @@ fun PosterCard(
                             else -> Icon(
                                 imageVector = Icons.Filled.Tv,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.65f),
+                                tint = CinemaTheme.TextSecondary,
                                 modifier = Modifier.size(11.dp)
                             )
                         }
                         Text(
                             text = primaryProvider.name,
-                            color = if (primaryProvider.isTheater) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.84f),
+                            color = if (primaryProvider.isTheater) CinemaTheme.GoldText else CinemaTheme.TextSecondary,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -210,13 +210,13 @@ fun PosterCard(
                     if (extraProviderCount > 0) {
                         Text(
                             text = "+$extraProviderCount",
-                            color = Color.White.copy(alpha = 0.58f),
+                            color = CinemaTheme.TextMuted,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
+                                .background(CinemaTheme.SubtleFill)
+                                .border(0.7.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 5.dp, vertical = 3.dp)
                         )
                     }
@@ -229,7 +229,7 @@ fun PosterCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(CinemaTheme.Gold.copy(alpha = 0.14f))
-                        .border(0.8.dp, CinemaTheme.Gold.copy(alpha = 0.34f), RoundedCornerShape(6.dp))
+                        .border(0.8.dp, CinemaTheme.GoldText.copy(alpha = 0.34f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 7.dp, vertical = 3.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -237,12 +237,12 @@ fun PosterCard(
                     Icon(
                         imageVector = Icons.Filled.Schedule,
                         contentDescription = null,
-                        tint = Color(0xFFFCD34D),
+                        tint = CinemaTheme.GoldText,
                         modifier = Modifier.size(11.dp)
                     )
                     Text(
                         text = title.countdownBadge,
-                        color = Color(0xFFFDE68A),
+                        color = CinemaTheme.GoldText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -256,10 +256,10 @@ fun PosterCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(btnShape)
-                        .background(if (isNotifying) CinemaTheme.Gold else CinemaTheme.Gold.copy(alpha = 0.12f), btnShape)
+                        .background(if (isNotifying) CinemaTheme.Gold else CinemaTheme.Gold.copy(alpha = 0.14f), btnShape)
                         .border(
                             0.8.dp,
-                            CinemaTheme.Gold.copy(alpha = if (isNotifying) 1f else 0.38f),
+                            CinemaTheme.GoldText.copy(alpha = if (isNotifying) 1f else 0.42f),
                             btnShape
                         )
                         .clickable {
@@ -273,13 +273,13 @@ fun PosterCard(
                     Icon(
                         imageVector = if (isNotifying) Icons.Filled.NotificationsActive else Icons.Outlined.Notifications,
                         contentDescription = null,
-                        tint = if (isNotifying) Color.Black else CinemaTheme.Gold,
+                        tint = if (isNotifying) Color.Black else CinemaTheme.GoldText,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = if (isNotifying) "Notification Set ✓" else "Notify Me",
-                        color = if (isNotifying) Color.Black else CinemaTheme.Gold,
+                        color = if (isNotifying) Color.Black else CinemaTheme.GoldText,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -287,13 +287,19 @@ fun PosterCard(
                     )
                 }
             } else {
-                // Scores Row: 5-Tier Color-Coded Founder's Cut + The Room
+                // 3-Pillar Scores Row: Founder's Cut · ★ Critics · 👥 The Room
                 val fcTier = title.foundersCutVerdict.tier
+                val criticScore = title.criticScore
+                val criticVerdict = title.criticVerdict
+                val roomScore = title.roomScore
+                val roomVerdict = title.roomVerdict
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    // 1. Founder's Cut
                     val fcShape = RoundedCornerShape(6.dp)
                     Row(
                         modifier = Modifier
@@ -306,57 +312,122 @@ fun PosterCard(
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.WorkspacePremium,
                             contentDescription = "The Founder's Cut",
                             tint = fcTier.scoreBadgeText,
-                            modifier = Modifier.size(11.dp)
+                            modifier = Modifier.size(10.5.dp)
                         )
                         Text(
                             text = CineScoring.format(title.foundersCutScore),
                             color = fcTier.scoreBadgeText,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Black
                         )
                     }
 
-                    val roomScore = title.roomScore
-                    val roomVerdict = title.roomVerdict
+                    // 2. Approved Critics (★)
+                    val crShape = RoundedCornerShape(6.dp)
+                    if (criticScore != null && criticVerdict != null) {
+                        Row(
+                            modifier = Modifier
+                                .clip(crShape)
+                                .background(CinemaTheme.PurpleAccent.copy(alpha = 0.16f), crShape)
+                                .border(0.8.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.45f), crShape)
+                                .padding(horizontal = 5.5.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Approved Critics",
+                                tint = CinemaTheme.PurpleAccent,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = CineScoring.format(criticScore),
+                                color = CinemaTheme.PurpleAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .clip(crShape)
+                                .background(CinemaTheme.SubtleFill, crShape)
+                                .border(0.7.dp, CinemaTheme.SubtleBorder, crShape)
+                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Approved Critics",
+                                tint = CinemaTheme.PurpleAccent.copy(alpha = 0.55f),
+                                modifier = Modifier.size(9.5.dp)
+                            )
+                            Text(
+                                text = "—",
+                                color = CinemaTheme.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // 3. The Room (👥)
+                    val rvShape = RoundedCornerShape(6.dp)
                     if (roomScore != null && roomVerdict != null) {
-                        val rvShape = RoundedCornerShape(6.dp)
                         Row(
                             modifier = Modifier
                                 .clip(rvShape)
                                 .background(roomVerdict.tier.badgeBackground, rvShape)
                                 .border(0.8.dp, roomVerdict.tier.badgeBorder, rvShape)
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                                .padding(horizontal = 5.5.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Groups,
                                 contentDescription = "The Room",
                                 tint = roomVerdict.tier.badgeForeground,
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.5.dp)
                             )
                             Text(
                                 text = CineScoring.format(roomScore),
                                 color = roomVerdict.tier.badgeForeground,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     } else {
-                        Text(
-                            text = "No Room score",
-                            color = Color.White.copy(alpha = 0.38f),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(rvShape)
+                                .background(CinemaTheme.SubtleFill, rvShape)
+                                .border(0.7.dp, CinemaTheme.SubtleBorder, rvShape)
+                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Groups,
+                                contentDescription = "The Room",
+                                tint = CinemaTheme.Indigo.copy(alpha = 0.55f),
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = "—",
+                                color = CinemaTheme.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 

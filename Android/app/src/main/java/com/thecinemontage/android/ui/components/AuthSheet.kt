@@ -1,5 +1,7 @@
 package com.thecinemontage.android.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thecinemontage.android.R
+import com.thecinemontage.android.data.ApiClient
 import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.data.AuthSheetMode
 import com.thecinemontage.android.ui.screens.cinemaInputColors
@@ -42,6 +46,7 @@ fun AuthSheet(
     onDismiss: () -> Unit,
     onOpenPrivacy: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by remember(appState.authSheetInitialMode) { mutableStateOf(appState.authSheetInitialMode) }
     var name by remember { mutableStateOf("") }
@@ -53,7 +58,7 @@ fun AuthSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = CinemaTheme.Background,
-        contentColor = Color.White,
+        contentColor = CinemaTheme.TextPrimary,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
@@ -63,14 +68,14 @@ fun AuthSheet(
                 .padding(horizontal = 22.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.75f))
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = CinemaTheme.TextSecondary)
                 }
             }
 
@@ -79,14 +84,14 @@ fun AuthSheet(
                 contentDescription = "theCineMontage",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(70.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, CinemaTheme.Gold.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .border(1.dp, CinemaTheme.GoldText.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             )
 
             Text(
                 text = if (mode == AuthSheetMode.LOGIN) "Sign in to theCineMontage" else "Join The Room",
-                color = Color.White,
+                color = CinemaTheme.TextPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
                 textAlign = TextAlign.Center
@@ -94,14 +99,65 @@ fun AuthSheet(
 
             Text(
                 text = if (mode == AuthSheetMode.LOGIN) {
-                    "Access your Watchlist and rate titles on our stepped scale."
+                    "Access your Watchlist, Diary, and rate titles on our stepped scale."
                 } else {
                     "Create a free account to rate movies & TV shows in The Room."
                 },
-                color = Color.White.copy(alpha = 0.65f),
+                color = CinemaTheme.TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
+
+            // 1-Tap Google Sign-In (auto-verifies email & returns via thecinemontage://oauth?token=...)
+            if (appState.oauthGoogleEnabled) {
+                Button(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("${ApiClient.BASE_URL}/api/auth/google?platform=ios")
+                        )
+                        runCatching { context.startActivity(intent) }
+                            .onFailure { errorMessage = "Couldn't open browser for Google sign-in." }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (CinemaTheme.isLight) Color.White else Color.White,
+                        contentColor = Color(0xFF0F172A)
+                    ),
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .border(1.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(13.dp))
+                ) {
+                    Text(
+                        text = "G",
+                        color = Color(0xFF4285F4),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Continue with Google",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = CinemaTheme.SubtleBorder)
+                    Text(
+                        text = "OR WITH EMAIL",
+                        color = CinemaTheme.TextMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = CinemaTheme.SubtleBorder)
+                }
+            }
 
             // Segmented Toggle (Sign In / Create Account)
             Row(
@@ -128,7 +184,7 @@ fun AuthSheet(
                     ) {
                         Text(
                             text = label,
-                            color = if (active) Color.Black else Color.White.copy(alpha = 0.78f),
+                            color = if (active) Color.Black else CinemaTheme.TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -180,13 +236,14 @@ fun AuthSheet(
             errorMessage?.let { err ->
                 Text(
                     text = err,
-                    color = CinemaTheme.HeartRed,
+                    color = CinemaTheme.DangerText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(CinemaTheme.HeartRed.copy(alpha = 0.14f))
+                        .background(CinemaTheme.DangerFill)
+                        .border(0.8.dp, CinemaTheme.DangerBorder, RoundedCornerShape(12.dp))
                         .padding(12.dp)
                 )
             }
@@ -239,8 +296,8 @@ fun AuthSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Zero ads. You can permanently delete your account anytime in Account Settings.",
-                        color = Color.White.copy(alpha = 0.5f),
+                        text = "Zero ads. Verify your email inside Account anytime for your Verified Member badge.",
+                        color = CinemaTheme.TextMuted,
                         fontSize = 11.sp,
                         textAlign = TextAlign.Center
                     )
@@ -248,7 +305,7 @@ fun AuthSheet(
                         onDismiss()
                         onOpenPrivacy()
                     }) {
-                        Text("Read Privacy Policy", color = CinemaTheme.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Read Privacy Policy", color = CinemaTheme.GoldText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
