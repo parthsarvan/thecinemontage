@@ -333,34 +333,87 @@ struct CriticBadgeView: View {
 }
 
 /// Smoothly hides floating navigation & tab bars while scrolling down and reveals them on scroll up.
+/// Hardened against bottom overscroll / rubber-band bounce and safe-area inset feedback loops.
 private struct ScrollDirectionToolbarHider: ViewModifier {
     @Binding var isHidden: Bool
-    @State private var lastOffset: CGFloat = 0
+    @State private var anchorOffset: CGFloat = 0
+    @State private var isUserDragging = false
+    @State private var lastToggleTime: Date = .distantPast
+
+    private struct ScrollMetrics: Equatable {
+        let offset: CGFloat
+        let distanceFromBottom: CGFloat
+        let isScrollable: Bool
+        let insetsHeight: CGFloat
+    }
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, newOffset in
-                if newOffset <= 24 {
-                    if isHidden {
-                        isHidden = false
+            content
+                .onScrollPhaseChange { _, newPhase in
+                    isUserDragging = (newPhase == .interacting)
+                }
+                .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
+                    let topInset = geo.contentInsets.top
+                    let bottomInset = geo.contentInsets.bottom
+                    let offset = geo.contentOffset.y + topInset
+                    let maxScrollable = max(0, geo.contentSize.height + topInset + bottomInset - geo.containerSize.height)
+                    let distanceFromBottom = maxScrollable - offset
+                    let isScrollable = maxScrollable > 120
+                    return ScrollMetrics(
+                        offset: offset,
+                        distanceFromBottom: distanceFromBottom,
+                        isScrollable: isScrollable,
+                        insetsHeight: (topInset + bottomInset).rounded()
+                    )
+                } action: { oldMetrics, newMetrics in
+                    // Always restore chrome at the very top (including status-bar tap-to-top)
+                    if newMetrics.offset <= 24 || !newMetrics.isScrollable {
+                        if isHidden {
+                            isHidden = false
+                            lastToggleTime = Date()
+                        }
+                        anchorOffset = max(0, newMetrics.offset)
+                        return
                     }
-                    lastOffset = max(0, newOffset)
-                    return
-                }
 
-                let delta = newOffset - lastOffset
-                if delta > 20 && !isHidden {
-                    isHidden = true
-                    lastOffset = newOffset
-                } else if delta < -8 && isHidden {
-                    isHidden = false
-                    lastOffset = newOffset
-                } else if (delta > 0 && isHidden) || (delta < 0 && !isHidden) {
-                    lastOffset = newOffset
+                    // Absorb safe-area inset changes caused by the nav/tab bar animating in or out
+                    if oldMetrics.insetsHeight != newMetrics.insetsHeight {
+                        anchorOffset = newMetrics.offset
+                        return
+                    }
+
+                    // Ignore bottom overscroll & rubber-band bounce zone so the page never jitters at the end
+                    if newMetrics.distanceFromBottom < 64 {
+                        anchorOffset = newMetrics.offset
+                        return
+                    }
+
+                    // Only flip visibility while the user is actively dragging (never on momentum bounce)
+                    guard isUserDragging else {
+                        anchorOffset = newMetrics.offset
+                        return
+                    }
+
+                    // Cooldown prevents feedback loops while SwiftUI animates the toolbar frame
+                    if Date().timeIntervalSince(lastToggleTime) < 0.35 {
+                        anchorOffset = newMetrics.offset
+                        return
+                    }
+
+                    let delta = newMetrics.offset - anchorOffset
+                    if delta > 28 && !isHidden {
+                        isHidden = true
+                        anchorOffset = newMetrics.offset
+                        lastToggleTime = Date()
+                    } else if delta < -22 && isHidden {
+                        isHidden = false
+                        anchorOffset = newMetrics.offset
+                        lastToggleTime = Date()
+                    } else if (delta > 0 && isHidden) || (delta < 0 && !isHidden) {
+                        anchorOffset = newMetrics.offset
+                    }
                 }
-            }
         } else {
             content
         }
