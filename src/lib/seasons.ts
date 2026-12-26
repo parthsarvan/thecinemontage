@@ -242,10 +242,14 @@ export function calibrateSeasonsForSeries(params: {
       };
     }
 
-    // Season has no TMDB votes yet (brand-new drop or older regional season with 0 season votes)
+    // Season has aired but TMDB has no per-season votes yet (common on Indian OTT / brand-new drops):
+    // mirror the series's calibrated Founder's Cut score so aired seasons always match their written review,
+    // while still auto-upgrading to distinct per-season scores once TMDB season votes arrive.
+    const fallbackScore = snapToSteppedScale(seriesFoundersCutScore);
     return {
       ...season,
-      score: null,
+      score: fallbackScore,
+      review: syncSeasonFinalCall(season.review, fallbackScore, season.isPersonalReview),
     };
   });
 }
