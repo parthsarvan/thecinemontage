@@ -1065,10 +1065,9 @@ fun TitleDetailScreen(
                 item(key = "seasons") {
                     val sortedSeasons = remember(title.seasonsList) { title.seasonsList.sortedBy { it.seasonNumber } }
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Gold))
@@ -1079,6 +1078,15 @@ fun TitleDetailScreen(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clip(CircleShape).background(CinemaTheme.SubtleFill).padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            if (sortedSeasons.size > 1) {
+                                Text(
+                                    text = "Season-by-season scores & reviews",
+                                    color = CinemaTheme.TextMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(start = 12.dp)
                                 )
                             }
                         }
@@ -1211,9 +1219,26 @@ fun TitleDetailScreen(
                                 modifier = Modifier.padding(horizontal = hPad),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Gold))
-                                    Text("The Founder's Cut Review", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Gold))
+                                        Text("The Founder's Cut Review", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                    }
+                                    if (title.isMultiSeasonSeries) {
+                                        Text(
+                                            text = "OVERALL SERIES VERDICT",
+                                            color = CinemaTheme.GoldText,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = 0.8.sp,
+                                            modifier = Modifier
+                                                .padding(start = 12.dp)
+                                                .clip(CircleShape)
+                                                .background(CinemaTheme.Gold.copy(alpha = 0.14f))
+                                                .border(0.9.dp, CinemaTheme.Gold.copy(alpha = 0.35f), CircleShape)
+                                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                                 FoundersCutPreviewCard(
                                     title = title,
@@ -1754,7 +1779,7 @@ private fun HeroScorePanelFounders(title: PublicTitleDTO, modifier: Modifier = M
         badgeFill = tier.scoreBadgeFill,
         badgeText = tier.scoreBadgeText,
         icon = Icons.Filled.WorkspacePremium,
-        label = "THE FOUNDER'S CUT",
+        label = if (title.isMultiSeasonSeries) "FOUNDER'S CUT · OVERALL" else "THE FOUNDER'S CUT",
         labelColor = CinemaTheme.HeroGold,
         subtitle = title.foundersCutVerdict.shortTag,
         subtitleColor = tier.badgeForegroundDark,

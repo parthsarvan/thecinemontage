@@ -200,14 +200,14 @@ fun FoundersCutPreviewCard(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "THE FOUNDER'S CUT",
+                        text = if (title.isMultiSeasonSeries) "OVERALL SERIES VERDICT" else "THE FOUNDER'S CUT",
                         color = CinemaTheme.GoldText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Text(
-                    text = "By The Sarvan Brothers • 1 min read",
+                    text = if (title.isMultiSeasonSeries) "Covers all seasons • 1 min read" else "By The Sarvan Brothers • 1 min read",
                     color = CinemaTheme.TextMuted,
                     fontSize = 11.sp
                 )
@@ -304,7 +304,11 @@ fun FoundersCutReaderSheet(
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "THE FOUNDER'S CUT • ${title.title.uppercase()}",
+                        text = if (title.isMultiSeasonSeries) {
+                            "THE FOUNDER'S CUT • OVERALL SERIES • ${title.title.uppercase()}"
+                        } else {
+                            "THE FOUNDER'S CUT • ${title.title.uppercase()}"
+                        },
                         color = CinemaTheme.GoldText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -367,7 +371,11 @@ fun FoundersCutReaderSheet(
 
             // Unified Verdict Box
             VerdictSummaryBox(
-                heading = "THE FOUNDER'S CUT VERDICT — ${title.title.uppercase()}",
+                heading = if (title.isMultiSeasonSeries) {
+                    "THE FOUNDER'S CUT VERDICT — ${title.title.uppercase()} (OVERALL SERIES)"
+                } else {
+                    "THE FOUNDER'S CUT VERDICT — ${title.title.uppercase()}"
+                },
                 score = title.foundersCutScore,
                 verdict = title.foundersCutVerdict,
                 whatWorks = parsed.whatWorks,

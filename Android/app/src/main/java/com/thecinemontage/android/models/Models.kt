@@ -162,6 +162,9 @@ data class PublicTitleDTO(
     val formattedDigitalDate: String?
         get() = CineDateUtils.formatYmd(digitalReleaseDate)
 
+    val isMultiSeasonSeries: Boolean
+        get() = type == MediaType.TV_SERIES && seasonsList.count { !it.isUpcomingSeason } > 1
+
     private fun parsedLocalDate(): LocalDate? = try {
         releaseDate?.let { LocalDate.parse(it) }
     } catch (_: Exception) {
