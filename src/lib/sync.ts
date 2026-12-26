@@ -358,21 +358,21 @@ export async function runIndustrySync(
 
   try {
     const minFallbackVotes =
-      industry === "HOLLYWOOD" ? 20 : industry === "BOLLYWOOD" ? 5 : 10;
+      industry === "HOLLYWOOD" ? 20 : industry === "BOLLYWOOD" ? 3 : 10;
 
     // ------------------------------------------------------------------
-    // STEP A: Rolling 7-Day New Releases (Movies + TV Series)
+    // STEP A: Rolling 21-Day New & Returning Releases (Movies + TV Series)
     // ------------------------------------------------------------------
     const quotas: Array<{ type: MediaType; maxNew: number }> = [
       { type: "MOVIE", maxNew: 10 },
-      { type: "TV_SERIES", maxNew: 6 },
+      { type: "TV_SERIES", maxNew: 8 },
     ];
 
     for (const quota of quotas) {
       let addedForType = 0;
       for (let page = 1; page <= 2 && addedForType < quota.maxNew; page++) {
         const discovery = await discoverTmdbRecentWindow({
-          daysBack: 7,
+          daysBack: 21,
           daysAhead: 3,
           type: quota.type,
           industry,
@@ -934,6 +934,7 @@ export async function runCatalogRefresh(
         let freshDirectorOrCreator: string | null = existing.directorOrCreator;
         let freshNetworkOrStudio: string | null = existing.networkOrStudio;
         let freshDigitalReleaseDate: Date | null = existing.digitalReleaseDate;
+        let freshEffectiveReleaseDate: Date | null = existing.releaseDate;
         let freshIncomingSeasons: SeasonGuideItem[] = [];
         let freshCastDetails: object | undefined = undefined;
         let freshWatchProviders: object | undefined = undefined;
@@ -981,6 +982,14 @@ export async function runCatalogRefresh(
           }
           if (details.seasons.length > 0) {
             freshIncomingSeasons = details.seasons;
+            const candidateRelease = resolveEffectiveReleaseDate(details);
+            if (
+              candidateRelease &&
+              (!existing.releaseDate ||
+                candidateRelease.getTime() > existing.releaseDate.getTime())
+            ) {
+              freshEffectiveReleaseDate = candidateRelease;
+            }
           }
           if (details.castDetails.length > 0) {
             freshCastDetails = details.castDetails as unknown as object;
@@ -1050,13 +1059,18 @@ export async function runCatalogRefresh(
             moctaleScore: existing.moctaleScore,
           });
 
+          const isIndianLang = INDUSTRY_LANGUAGE_NAMES.BOLLYWOOD.includes(
+            existing.language
+          );
+          const minRefreshVotes = isIndianLang ? 5 : 15;
+
           if (recomputed) {
             nextFoundersCutScore = recomputed.snappedScore;
             if (existing.isUpcoming) {
               nextIsUpcoming = false;
               graduatedNow = true;
             }
-          } else if (freshTmdbAvg > 0 && freshTmdbVotes >= 15) {
+          } else if (freshTmdbAvg > 0 && freshTmdbVotes >= minRefreshVotes) {
             nextFoundersCutScore = snapToSteppedScale(freshTmdbAvg / 2);
             if (existing.isUpcoming) {
               nextIsUpcoming = false;
@@ -1115,7 +1129,7 @@ export async function runCatalogRefresh(
         let freshSeasons: object | undefined = undefined;
         if (existing.type === "TV_SERIES" && freshIncomingSeasons.length > 0) {
           const prevSeasons = parseStoredSeasons(existing.seasons);
-          const prevSeasonNums = new Set(prevSeasons.map((s) => s.seasonNumber));
+          const prevBySeason = new Map(prevSeasons.map((s) => [s.seasonNumber, s]));
 
           let calibrated = calibrateSeasonsForSeries({
             incomingSeasons: freshIncomingSeasons,
@@ -1125,17 +1139,46 @@ export async function runCatalogRefresh(
             isSeriesUpcoming: nextIsUpcoming,
           });
 
-          // If a brand-new aired season dropped (or upcoming graduated), generate its season review!
-          const newAiredNeedingReview = calibrated.filter(
-            (s) =>
-              !nextIsUpcoming &&
-              !isSeasonUpcoming(s.airDate) &&
-              !s.isPersonalReview &&
-              !s.review?.trim() &&
-              (graduatedNow || !prevSeasonNums.has(s.seasonNumber))
-          );
+          // Sync Final Call line for same-tier season score changes, and collect seasons that
+          // need full Gemini generation (new aired season OR tier-shifted auto-generated season!)
+          const seasonsNeedingAiReview: SeasonGuideItem[] = [];
+          calibrated = calibrated.map((s) => {
+            if (nextIsUpcoming || isSeasonUpcoming(s.airDate) || s.isPersonalReview) {
+              return s;
+            }
+            const prev = prevBySeason.get(s.seasonNumber);
+            const isBrandNewSeason = !prev;
+            const hasNoReviewYet = !s.review?.trim();
 
-          if (newAiredNeedingReview.length > 0 && isGeminiConfigured()) {
+            if (hasNoReviewYet && (graduatedNow || isBrandNewSeason)) {
+              seasonsNeedingAiReview.push(s);
+              return s;
+            }
+
+            // If an auto-generated season score shifted tiers (e.g. 3.0 -> 4.5), regenerate its review!
+            if (
+              prev &&
+              typeof prev.score === "number" &&
+              typeof s.score === "number" &&
+              Math.abs(s.score - prev.score) > 1e-6 &&
+              s.review?.trim()
+            ) {
+              const oldTier = getVerdict(prev.score, "TV_SERIES").tier;
+              const newTier = getVerdict(s.score, "TV_SERIES").tier;
+              if (oldTier !== newTier) {
+                seasonsNeedingAiReview.push(s);
+                return s;
+              }
+              return {
+                ...s,
+                review: syncVerdictLineInReview(s.review, s.score, "TV_SERIES"),
+              };
+            }
+
+            return s;
+          });
+
+          if (seasonsNeedingAiReview.length > 0 && isGeminiConfigured()) {
             try {
               const seasonRes = await generateSeasonReviewsWithGemini({
                 title: existing.title,
@@ -1147,7 +1190,7 @@ export async function runCatalogRefresh(
                 intro: existing.intro,
                 seriesFoundersCutScore: nextFoundersCutScore,
                 tmdbId: existing.tmdbId,
-                seasons: newAiredNeedingReview.map((s) => ({
+                seasons: seasonsNeedingAiReview.map((s) => ({
                   seasonNumber: s.seasonNumber,
                   name: s.name,
                   episodeCount: s.episodeCount,
@@ -1177,6 +1220,7 @@ export async function runCatalogRefresh(
           where: { id: existing.id },
           data: {
             imdbId: freshImdbId,
+            releaseDate: freshEffectiveReleaseDate,
             revenue: freshRevenue,
             budget: freshBudget,
             status: freshStatus,

@@ -1081,6 +1081,12 @@ async function discoverSingleQuery(
   };
 }
 
+// Major Indian OTT streaming networks on TMDB (Netflix, Prime Video, Disney+ Hotstar / JioHotstar,
+// ZEE5, SonyLIV, JioCinema, MX Player, Apple TV+) — catches Indian web series even with low TMDB votes
+// while keeping daily broadcast TV soap operas out.
+const INDIAN_OTT_NETWORK_IDS = "213|1024|3919|2590|2677|4330|3022|2552";
+const NON_SCRIPTED_TV_GENRES = "10767,10763,10766,10764";
+
 function buildDateParams(
   type: MediaType,
   dateGte: string,
@@ -1093,13 +1099,14 @@ function buildDateParams(
         "air_date.gte": dateGte,
         "air_date.lte": dateLte,
         // Exclude Talk (10767), News (10763), Soap (10766), Reality (10764) so returning
-        // scripted hits like Emily in Paris, Stranger Things, Severance surface cleanly
-        without_genres: "10767,10763,10766,10764",
+        // scripted hits like Emily in Paris, Stranger Things, Call Me Bae surface cleanly
+        without_genres: NON_SCRIPTED_TV_GENRES,
       };
     }
     return {
       "first_air_date.gte": dateGte,
       "first_air_date.lte": dateLte,
+      without_genres: NON_SCRIPTED_TV_GENRES,
     };
   }
   return {
@@ -1249,11 +1256,11 @@ export async function discoverTmdbRecentWindow(params: {
 
   if (type === "TV_SERIES") {
     // Query BOTH new Season 1 premieres AND returning hit series with newly aired episodes
-    // (e.g. Emily in Paris, Stranger Things, Severance, House of the Dragon)
+    // (e.g. Emily in Paris, Call Me Bae, Panchayat, Stranger Things, Severance)
     const returningMinVotes =
-      industry === "HOLLYWOOD" ? 80 : industry === "BOLLYWOOD" ? 15 : 25;
+      industry === "HOLLYWOOD" ? 80 : industry === "BOLLYWOOD" ? 5 : 25;
 
-    const [premieres, returning] = await Promise.all([
+    const queries: Array<Promise<{ page: number; totalPages: number; results: RawDiscoverResult[] }>> = [
       discoverTmdbByDateRange({
         dateGte,
         dateLte,
@@ -1272,21 +1279,62 @@ export async function discoverTmdbRecentWindow(params: {
         useEpisodeAirDate: true,
         page,
       }),
-    ]);
+    ];
+
+    // Dedicated Indian OTT Streaming Network Lane: catches major Hindi/Indian web series
+    // on Prime Video, Netflix, JioHotstar, ZEE5, SonyLIV even when TMDB vote count is low (0–10)
+    // while filtering out daily TV serials & soaps.
+    if (industry === "BOLLYWOOD") {
+      queries.push(
+        discoverSingleQuery("/discover/tv", {
+          include_adult: "false",
+          language: "en-US",
+          sort_by: "popularity.desc",
+          with_origin_country: "IN",
+          with_networks: INDIAN_OTT_NETWORK_IDS,
+          without_genres: NON_SCRIPTED_TV_GENRES,
+          "first_air_date.gte": dateGte,
+          "first_air_date.lte": dateLte,
+          page,
+        }),
+        discoverSingleQuery("/discover/tv", {
+          include_adult: "false",
+          language: "en-US",
+          sort_by: "popularity.desc",
+          with_origin_country: "IN",
+          with_networks: INDIAN_OTT_NETWORK_IDS,
+          without_genres: NON_SCRIPTED_TV_GENRES,
+          "air_date.gte": dateGte,
+          "air_date.lte": dateLte,
+          page,
+        })
+      );
+    }
+
+    const batches = await Promise.all(queries);
 
     const seen = new Set<number>();
     const merged: RawDiscoverResult[] = [];
-    for (const item of [...premieres.results, ...returning.results]) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        merged.push(item);
+    for (const batch of batches) {
+      for (const item of batch.results) {
+        if (
+          industry === "BOLLYWOOD" &&
+          item.original_language &&
+          !BOLLYWOOD_LANG_CODES.has(item.original_language)
+        ) {
+          continue;
+        }
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
       }
     }
     merged.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
 
     return {
       page,
-      totalPages: Math.max(premieres.totalPages, returning.totalPages),
+      totalPages: Math.max(...batches.map((b) => b.totalPages)),
       results: merged,
     };
   }
@@ -1318,10 +1366,53 @@ export async function discoverTmdbUpcoming(params: {
   const future = new Date(
     now.getTime() + monthsAhead * 30 * 24 * 60 * 60 * 1000
   );
+  const dateGte = tomorrow.toISOString().slice(0, 10);
+  const dateLte = future.toISOString().slice(0, 10);
+
+  if (type === "TV_SERIES" && industry === "BOLLYWOOD") {
+    const [general, ott] = await Promise.all([
+      discoverTmdbByDateRange({
+        dateGte,
+        dateLte,
+        type,
+        industry,
+        minVotesOverride: 0,
+        page,
+      }),
+      discoverSingleQuery("/discover/tv", {
+        include_adult: "false",
+        language: "en-US",
+        sort_by: "popularity.desc",
+        with_origin_country: "IN",
+        with_networks: INDIAN_OTT_NETWORK_IDS,
+        without_genres: NON_SCRIPTED_TV_GENRES,
+        "first_air_date.gte": dateGte,
+        "first_air_date.lte": dateLte,
+        page,
+      }),
+    ]);
+    const seen = new Set<number>();
+    const merged: RawDiscoverResult[] = [];
+    for (const item of [...ott.results, ...general.results]) {
+      if (item.original_language && !BOLLYWOOD_LANG_CODES.has(item.original_language)) {
+        continue;
+      }
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    merged.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+    return {
+      page,
+      totalPages: Math.max(general.totalPages, ott.totalPages),
+      results: merged,
+    };
+  }
 
   return discoverTmdbByDateRange({
-    dateGte: tomorrow.toISOString().slice(0, 10),
-    dateLte: future.toISOString().slice(0, 10),
+    dateGte,
+    dateLte,
     type,
     industry,
     minVotesOverride: 0,

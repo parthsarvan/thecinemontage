@@ -143,6 +143,20 @@ export async function PATCH(
         ? syncVerdictLineInReview(incomingReview, foundersCutScore, nextType)
         : incomingReview;
 
+    // Auto-lock isPersonalReview = true whenever the Founder manually overrides the score
+    // away from the platform formula (unless explicitly set false in the payload).
+    const platformComputed = computeFoundersCutFromPlatforms(platformInputs);
+    const manuallyOverrodeScore =
+      !nextIsUpcoming &&
+      Math.abs(foundersCutScore - existing.foundersCutScore) > 1e-6 &&
+      (!platformComputed ||
+        Math.abs(foundersCutScore - platformComputed.snappedScore) > 1e-6);
+
+    const nextIsPersonalReview =
+      body.isPersonalReview !== undefined
+        ? Boolean(body.isPersonalReview)
+        : existing.isPersonalReview || manuallyOverrodeScore;
+
     const updated = await prisma.title.update({
       where: { id },
       data: {
@@ -226,10 +240,7 @@ export async function PATCH(
               ? Boolean(body.isFeatured)
               : existing.isFeatured,
         isUpcoming: nextIsUpcoming,
-        isPersonalReview:
-          body.isPersonalReview !== undefined
-            ? Boolean(body.isPersonalReview)
-            : existing.isPersonalReview,
+        isPersonalReview: nextIsPersonalReview,
         foundersCutScore,
         foundersCutReview: syncedReview,
         ...platformInputs,
