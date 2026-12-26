@@ -171,46 +171,71 @@ struct PosterCardView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    // Scores Row: Founder's Cut + The Room (5-Tier Color Scale)
+                    // 3-Pillar Scores Row: Founder's Cut | Critics | The Room
                     let fcTier = title.foundersCutVerdict.tier
-                    HStack {
-                        HStack(spacing: 3) {
+                    HStack(spacing: 4) {
+                        // Pillar 1: Founder's Cut
+                        HStack(spacing: 2.5) {
                             Image(systemName: "rosette")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 9.5, weight: .bold))
                             Text(CineScoring.format(title.foundersCutScore))
-                                .font(.caption.weight(.black).monospacedDigit())
+                                .font(.system(size: 11, weight: .black).monospacedDigit())
                         }
                         .foregroundStyle(fcTier.scoreBadgeText)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 4)
                         .background(fcTier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(fcTier.badgeBorder.opacity(fcTier == .premium ? 0.9 : 0), lineWidth: 0.8)
                         )
 
-                        Spacer()
-
-                        if let room = title.roomScore, let rv = title.roomVerdict {
-                            HStack(spacing: 3) {
-                                Image(systemName: "person.2.fill")
-                                    .font(.system(size: 9))
-                                Text(CineScoring.format(room))
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                            }
-                            .foregroundStyle(rv.tier.badgeForeground)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(rv.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(rv.tier.badgeBorder, lineWidth: 0.8)
-                            )
-                        } else {
-                            Text("No Room score")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(CinemaTheme.textMuted)
+                        // Pillar 2: Approved Critics
+                        HStack(spacing: 2.5) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(title.criticScore.map(CineScoring.format) ?? "—")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
                         }
+                        .foregroundStyle(title.criticVerdict?.tier.badgeForeground ?? CinemaTheme.purpleAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 4)
+                        .background(
+                            title.criticVerdict?.tier.badgeBackground ?? CinemaTheme.purpleAccent.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    title.criticVerdict?.tier.badgeBorder ?? CinemaTheme.purpleAccent.opacity(0.32),
+                                    lineWidth: 0.8
+                                )
+                        )
+
+                        // Pillar 3: The Room (Audience)
+                        HStack(spacing: 2.5) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 8.5))
+                            Text(title.roomScore.map(CineScoring.format) ?? "—")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        }
+                        .foregroundStyle(title.roomVerdict?.tier.badgeForeground ?? CinemaTheme.textMuted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 4)
+                        .background(
+                            title.roomVerdict?.tier.badgeBackground ?? CinemaTheme.subtleFill,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    title.roomVerdict?.tier.badgeBorder ?? CinemaTheme.subtleBorder,
+                                    lineWidth: 0.8
+                                )
+                        )
                     }
 
                     // Centered Verdict Tag

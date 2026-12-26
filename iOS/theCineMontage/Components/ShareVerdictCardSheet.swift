@@ -13,6 +13,11 @@ struct VerdictCardPayload: Identifiable, Hashable {
     let sourceLabel: String
     let reviewerName: String?
     let quote: String?
+    var isCriticCard: Bool = false
+    var criticScore: Double? = nil
+    var criticCount: Int = 0
+    var roomScore: Double? = nil
+    var roomCount: Int = 0
 }
 
 enum VerdictCardAspect: String, CaseIterable, Identifiable {
@@ -342,10 +347,13 @@ private struct VerdictCardCanvasView: View {
     }
 
     private func scoreBanner(tier: VerdictTier, compact: Bool) -> some View {
-        VStack(alignment: compact ? .leading : .center, spacing: 10) {
+        let criticPurple = Color(red: 0.753, green: 0.518, blue: 0.988)
+        let hasExtra = (card.quote?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) && (card.criticScore != nil || card.roomScore != nil)
+
+        return VStack(alignment: compact ? .leading : .center, spacing: 10) {
             Text(card.sourceLabel.uppercased())
                 .font(.system(size: 11, weight: .black))
-                .foregroundStyle(CinemaTheme.gold)
+                .foregroundStyle(card.isCriticCard ? criticPurple : CinemaTheme.gold)
 
             HStack(spacing: 12) {
                 Text("\(CineScoring.format(card.score))")
@@ -365,13 +373,36 @@ private struct VerdictCardCanvasView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+
+            if hasExtra {
+                HStack(spacing: 8) {
+                    if let cs = card.criticScore {
+                        Text("★ CRITICS \(CineScoring.format(cs))/5\(card.criticCount > 0 ? " (\(card.criticCount))" : "")")
+                            .font(.system(size: 10, weight: .heavy).monospacedDigit())
+                            .foregroundStyle(Color(red: 0.91, green: 0.84, blue: 1.0))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(criticPurple.opacity(0.22), in: Capsule())
+                            .overlay(Capsule().strokeBorder(criticPurple.opacity(0.45), lineWidth: 0.8))
+                    }
+                    if let rs = card.roomScore {
+                        Text("THE ROOM \(CineScoring.format(rs))/5\(card.roomCount > 0 ? " (\(card.roomCount))" : "")")
+                            .font(.system(size: 10, weight: .heavy).monospacedDigit())
+                            .foregroundStyle(Color(red: 0.78, green: 0.82, blue: 1.0))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(CinemaTheme.indigo.opacity(0.22), in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.indigo.opacity(0.45), lineWidth: 0.8))
+                    }
+                }
+            }
         }
         .padding(compact ? 14 : 18)
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(tier.badgeBorder, lineWidth: 1.2)
+                .strokeBorder(card.isCriticCard ? criticPurple.opacity(0.6) : tier.badgeBorder, lineWidth: 1.2)
         )
     }
 }

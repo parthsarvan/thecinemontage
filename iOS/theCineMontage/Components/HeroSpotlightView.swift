@@ -116,8 +116,9 @@ struct HeroSpotlightView: View {
                 .frame(maxWidth: isWide ? 560 : .infinity, alignment: .leading)
 
             if isWide {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     foundersScoreCard(item)
+                    criticsScoreCard(item)
                     roomScoreCard(item)
                 }
             } else {
@@ -162,6 +163,20 @@ struct HeroSpotlightView: View {
                         )
                     }
                     .buttonStyle(.plain)
+
+                    if !isWide, let critic = item.criticScore {
+                        HStack(spacing: 4) {
+                            Image(systemName: "star.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            Text(CineScoring.format(critic))
+                                .font(.caption.weight(.black).monospacedDigit())
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 11)
+                        .liquidGlassPill(borderTint: Color(red: 0.753, green: 0.518, blue: 0.988), interactive: false)
+                    }
 
                     if !isWide, let room = item.roomScore {
                         HStack(spacing: 4) {
@@ -250,6 +265,42 @@ struct HeroSpotlightView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .cinemaCard(cornerRadius: 15, accentBorder: CinemaTheme.gold)
+    }
+
+    private func criticsScoreCard(_ item: PublicTitleDTO) -> some View {
+        let criticTier = item.criticVerdict?.tier
+        let purple = Color(red: 0.753, green: 0.518, blue: 0.988)
+        return HStack(spacing: 10) {
+            Text(item.criticScore.map(CineScoring.format) ?? "—")
+                .font(.title3.weight(.black).monospacedDigit())
+                .foregroundStyle(criticTier?.scoreBadgeText ?? .white)
+                .frame(width: 40, height: 40)
+                .background(
+                    criticTier?.scoreBadgeFill ?? purple.opacity(0.22),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(criticTier?.badgeBorder ?? purple.opacity(0.45), lineWidth: 1)
+                )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Critics", systemImage: "star.fill")
+                    .font(.caption2.weight(.heavy))
+                    .textCase(.uppercase)
+                    .foregroundStyle(purple)
+                Text(
+                    item.criticCount > 0
+                        ? "\(item.criticCount) \(item.criticCount == 1 ? "critic" : "critics")"
+                        : "No critic reviews"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.85))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .cinemaCard(cornerRadius: 15, accentBorder: purple)
     }
 
     private func roomScoreCard(_ item: PublicTitleDTO) -> some View {

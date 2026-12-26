@@ -450,4 +450,81 @@ actor APIClient {
         let res: WrappedResponse = try await send(req)
         return res.wrapped
     }
+
+    // MARK: - Cast Actor Profile & Filmography (v1.5)
+    func fetchCastProfile(
+        personId: Int?,
+        name: String,
+        releaseDate: String?,
+        releaseYear: Int,
+        excludeSlug: String
+    ) async throws -> CastProfileResponse {
+        var comps = URLComponents()
+        comps.path = "/api/cast"
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "name", value: name),
+            URLQueryItem(name: "releaseYear", value: String(releaseYear)),
+            URLQueryItem(name: "excludeSlug", value: excludeSlug),
+            URLQueryItem(name: "filmography", value: "1"),
+        ]
+        if let personId {
+            items.insert(URLQueryItem(name: "personId", value: String(personId)), at: 0)
+        }
+        if let releaseDate {
+            items.append(URLQueryItem(name: "releaseDate", value: releaseDate))
+        }
+        comps.queryItems = items
+        let path = comps.string ?? "/api/cast"
+        let req = try makeRequest(path: path)
+        return try await send(req)
+    }
+
+    // MARK: - Email Verification OTP & Approved Critics (v1.5)
+    func sendEmailVerificationCode() async throws -> EmailVerifySendResponse {
+        let req = try makeRequest(
+            path: "/api/account/verify-email/send",
+            method: "POST",
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func confirmEmailVerificationCode(_ code: String) async throws -> EmailVerifyConfirmResponse {
+        let req = try makeRequest(
+            path: "/api/account/verify-email/confirm",
+            method: "POST",
+            body: ["code": code],
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func fetchCriticApplication() async throws -> CriticApplicationDTO? {
+        let req = try makeRequest(
+            path: "/api/account/critic-application",
+            requiresAuth: true
+        )
+        let res: CriticApplicationResponse = try await send(req)
+        return res.application
+    }
+
+    func submitCriticApplication(
+        publicationName: String,
+        existingPlatforms: String,
+        portfolioLinks: String,
+        bio: String
+    ) async throws -> CriticApplicationResponse {
+        let req = try makeRequest(
+            path: "/api/account/critic-application",
+            method: "POST",
+            body: [
+                "publicationName": publicationName,
+                "existingPlatforms": existingPlatforms,
+                "portfolioLinks": portfolioLinks,
+                "bio": bio,
+            ],
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
 }

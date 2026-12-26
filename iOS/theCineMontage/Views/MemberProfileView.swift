@@ -135,14 +135,48 @@ struct MemberProfileView: View {
             HStack(alignment: .top, spacing: 14) {
                 Text(initials(for: profile.name))
                     .font(.title3.weight(.black))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(profile.isApprovedCritic ? .white : .black)
                     .frame(width: 58, height: 58)
-                    .background(CinemaTheme.gold, in: Circle())
+                    .background(
+                        profile.isApprovedCritic
+                            ? AnyShapeStyle(LinearGradient(colors: [CinemaTheme.purpleAccent, CinemaTheme.indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            : AnyShapeStyle(CinemaTheme.gold),
+                        in: Circle()
+                    )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(profile.name)
-                        .font(.title3.weight(.black))
-                        .foregroundStyle(CinemaTheme.textPrimary)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(profile.name)
+                            .font(.title3.weight(.black))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                        if profile.isApprovedCritic {
+                            CriticBadgeView(size: 15)
+                        } else if profile.isVerifiedMember {
+                            VerifiedBadgeView(size: 15)
+                        }
+                    }
+
+                    if profile.isApprovedCritic {
+                        HStack(spacing: 6) {
+                            CriticBadgeView(pill: true)
+                            if let pub = profile.criticPublication, !pub.isEmpty {
+                                Text(pub)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.purpleAccent)
+                                    .lineLimit(1)
+                            }
+                        }
+                    } else if profile.isVerifiedMember {
+                        VerifiedBadgeView(pill: true)
+                    } else {
+                        Text("STANDARD MEMBER")
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(CinemaTheme.subtleFill, in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8))
+                    }
 
                     Text("Member since \(formattedMonthYear(profile.memberSince))")
                         .font(.caption)
@@ -494,12 +528,27 @@ private struct MemberConnectionsSheet: View {
                                                 .background(CinemaTheme.indigo, in: Circle())
 
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(u.name)
-                                                    .font(.subheadline.weight(.bold))
-                                                    .foregroundStyle(CinemaTheme.textPrimary)
-                                                Text("\(u.reviewCount) \(u.reviewCount == 1 ? "review" : "reviews")")
-                                                    .font(.caption2)
-                                                    .foregroundStyle(CinemaTheme.textMuted)
+                                                HStack(spacing: 4) {
+                                                    Text(u.name)
+                                                        .font(.subheadline.weight(.bold))
+                                                        .foregroundStyle(CinemaTheme.textPrimary)
+                                                        .lineLimit(1)
+                                                    if u.isApprovedCritic {
+                                                        CriticBadgeView(size: 12)
+                                                    } else if u.isVerifiedMember {
+                                                        VerifiedBadgeView(size: 12)
+                                                    }
+                                                }
+                                                if u.isApprovedCritic, let pub = u.criticPublication, !pub.isEmpty {
+                                                    Text("\(pub) • \(u.reviewCount) \(u.reviewCount == 1 ? "review" : "reviews")")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(CinemaTheme.purpleAccent)
+                                                        .lineLimit(1)
+                                                } else {
+                                                    Text("\(u.reviewCount) \(u.reviewCount == 1 ? "review" : "reviews")")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(CinemaTheme.textMuted)
+                                                }
                                             }
                                         }
                                     }

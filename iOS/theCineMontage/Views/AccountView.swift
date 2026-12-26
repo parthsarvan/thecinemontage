@@ -24,6 +24,39 @@ struct AccountView: View {
 
     @State private var selectedWatchlistTitle: PublicTitleDTO?
 
+    // Email Verification OTP (v1.5)
+    @State private var verifyCodeSent = false
+    @State private var verifyCodeInput = ""
+    @State private var isSendingCode = false
+    @State private var isConfirmingCode = false
+    @State private var verifyCooldown = 0
+    @State private var verifyFeedback: String?
+    @State private var verifyError: String?
+    @State private var cooldownTask: Task<Void, Never>?
+
+    // Approved Critics Application (v1.5)
+    @State private var criticApp: CriticApplicationDTO?
+    @State private var criticPubName = ""
+    @State private var criticPlatforms = ""
+    @State private var criticLinks = ""
+    @State private var criticBio = ""
+    @State private var isSubmittingCritic = false
+    @State private var showCriticForm = false
+    @State private var criticFeedback: String?
+    @State private var criticError: String?
+
+    private var isVerifiedMember: Bool {
+        account?.isVerifiedMember ?? appState.user?.isVerifiedMember ?? false
+    }
+
+    private var isApprovedCritic: Bool {
+        account?.isApprovedCritic ?? appState.user?.isApprovedCritic ?? false
+    }
+
+    private var criticPublicationName: String? {
+        account?.criticPublication ?? appState.user?.criticPublication
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -124,17 +157,56 @@ struct AccountView: View {
                     HStack(spacing: 14) {
                         Text(String((appState.user?.name ?? "CM").prefix(2)).uppercased())
                             .font(.headline.weight(.black))
-                            .foregroundStyle(.black)
+                            .foregroundStyle(isApprovedCritic ? .white : .black)
                             .frame(width: 50, height: 50)
-                            .background(CinemaTheme.gold, in: Circle())
+                            .background(
+                                isApprovedCritic
+                                    ? AnyShapeStyle(LinearGradient(colors: [CinemaTheme.purpleAccent, CinemaTheme.indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    : AnyShapeStyle(CinemaTheme.gold),
+                                in: Circle()
+                            )
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(appState.user?.name ?? "")
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(CinemaTheme.textPrimary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 5) {
+                                Text(appState.user?.name ?? "")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textPrimary)
+                                    .lineLimit(1)
+                                if isApprovedCritic {
+                                    CriticBadgeView(size: 13)
+                                } else if isVerifiedMember {
+                                    VerifiedBadgeView(size: 13)
+                                }
+                            }
                             Text(appState.user?.email ?? "")
                                 .font(.caption)
                                 .foregroundStyle(CinemaTheme.textMuted)
+                                .lineLimit(1)
+
+                            if isApprovedCritic {
+                                HStack(spacing: 6) {
+                                    CriticBadgeView(pill: true)
+                                    if let pub = criticPublicationName, !pub.isEmpty {
+                                        Text(pub)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(CinemaTheme.purpleAccent)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .padding(.top, 2)
+                            } else if isVerifiedMember {
+                                VerifiedBadgeView(pill: true)
+                                    .padding(.top, 2)
+                            } else {
+                                Text("STANDARD MEMBER")
+                                    .font(.system(size: 9.5, weight: .heavy))
+                                    .foregroundStyle(CinemaTheme.textMuted)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(CinemaTheme.subtleFill, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8))
+                                    .padding(.top, 2)
+                            }
                         }
                         Spacer()
                         Button {
@@ -233,6 +305,12 @@ struct AccountView: View {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                 )
+
+                // Email Verification (Standard -> Verified Member)
+                emailVerificationCard
+
+                // Approved Critics Program Application
+                approvedCriticsCard
 
                 // Appearance (Dark Default / Optional Cool Slate Light)
                 appearanceCard
@@ -461,6 +539,352 @@ struct AccountView: View {
             await loadAccount()
             await appState.refreshUserLibrary()
         }
+        .onDisappear {
+            cooldownTask?.cancel()
+        }
+    }
+
+    // MARK: - Email Verification Card (Standard -> Verified Member)
+    private var emailVerificationCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Email Verification", systemImage: isVerifiedMember ? "checkmark.seal.fill" : "envelope.badge.shield.half.filled")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(isVerifiedMember ? CinemaTheme.skyBadge : CinemaTheme.textPrimary)
+                Spacer()
+                if isVerifiedMember {
+                    VerifiedBadgeView(pill: true)
+                } else {
+                    Text("STANDARD")
+                        .font(.system(size: 9.5, weight: .heavy))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(CinemaTheme.subtleFill, in: Capsule())
+                }
+            }
+
+            if isVerifiedMember {
+                Text("Your email is verified. Your Verified Member badge appears on all your Room reviews and unlocks Approved Critic applications.")
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                    .lineSpacing(3)
+            } else {
+                Text("Verify \(appState.user?.email ?? "your email") with a 6-digit code to upgrade to Verified Member (✓) and unlock Approved Critic applications.")
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                    .lineSpacing(3)
+
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.light()
+                        Task { await sendVerificationCode() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isSendingCode {
+                                ProgressView().tint(.white).scaleEffect(0.8)
+                            } else {
+                                Image(systemName: "paperplane.fill")
+                                    .font(.caption.weight(.bold))
+                            }
+                            Text(
+                                verifyCooldown > 0
+                                    ? "Resend in \(verifyCooldown)s"
+                                    : (verifyCodeSent ? "Resend Code" : "Send 6-Digit Code")
+                            )
+                            .font(.caption.weight(.black))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            CinemaTheme.skyBadge.opacity(verifyCooldown > 0 || isSendingCode ? 0.5 : 1),
+                            in: Capsule()
+                        )
+                    }
+                    .disabled(isSendingCode || verifyCooldown > 0)
+                    .buttonStyle(.plain)
+
+                    if verifyCodeSent {
+                        Text("Check inbox & spam")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                    }
+                }
+
+                if verifyCodeSent {
+                    HStack(spacing: 10) {
+                        TextField("6-digit code", text: $verifyCodeInput)
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                            .font(.headline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(11)
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .onChange(of: verifyCodeInput) { _, newVal in
+                                let digits = newVal.filter(\.isNumber)
+                                let clipped = String(digits.prefix(6))
+                                if clipped != newVal { verifyCodeInput = clipped }
+                            }
+
+                        Button {
+                            Haptics.light()
+                            Task { await confirmVerificationCode() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if isConfirmingCode {
+                                    ProgressView().tint(.black).scaleEffect(0.8)
+                                }
+                                Text("Verify")
+                                    .font(.caption.weight(.black))
+                            }
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
+                            .background(
+                                CinemaTheme.gold.opacity(verifyCodeInput.count == 6 && !isConfirmingCode ? 1 : 0.45),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                        }
+                        .disabled(verifyCodeInput.count != 6 || isConfirmingCode)
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if let verifyFeedback {
+                    Label(verifyFeedback, systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.emeraldText)
+                }
+                if let verifyError {
+                    Text(verifyError)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.dangerRed)
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(
+                    isVerifiedMember ? CinemaTheme.skyBadge.opacity(0.4) : CinemaTheme.subtleBorder,
+                    lineWidth: 1
+                )
+        )
+    }
+
+    // MARK: - Approved Critics Program Card
+    private var approvedCriticsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Approved Critics Program", systemImage: "star.fill")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.purpleAccent)
+                Spacer()
+                if isApprovedCritic {
+                    CriticBadgeView(pill: true)
+                } else if let app = criticApp {
+                    criticStatusPill(app.status)
+                }
+            }
+
+            if isApprovedCritic {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let pub = criticPublicationName, !pub.isEmpty {
+                        Text("Publication / Outlet: \(pub)")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                    }
+                    Text("You're an Approved Critic on theCineMontage. Your scores automatically contribute to the Approved Critics consensus and unlock the purple Critic Verdict Card.")
+                        .font(.caption)
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                        .lineSpacing(3)
+                }
+            } else if !isVerifiedMember {
+                Text("Publish film & TV critiques on YouTube, Rotten Tomatoes, IGN, Letterboxd, Substack, or your own outlet? Apply for free to power the Approved Critics score.")
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                    .lineSpacing(3)
+
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                    Text("Verify your email above first to unlock the Critic application.")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else if let app = criticApp, app.status == "PENDING" || (app.status != "PENDING" && !showCriticForm) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Outlet: \(app.publicationName)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+
+                    if app.status == "PENDING" {
+                        Text("Your application is under review by The Sarvan Brothers. Once approved, your Critic badge activates automatically.")
+                            .font(.caption)
+                            .foregroundStyle(CinemaTheme.textSecondary)
+                            .lineSpacing(3)
+                    } else if app.status == "DECLINED" || app.status == "REVOKED" {
+                        if let notes = app.adminNotes, !notes.isEmpty {
+                            Text("Reviewer note: \(notes)")
+                                .font(.caption)
+                                .foregroundStyle(CinemaTheme.textSecondary)
+                        } else {
+                            Text(app.status == "REVOKED"
+                                ? "Your Critic status was revoked. You may submit an updated application below."
+                                : "Your previous application wasn't approved at this time. You're welcome to reapply with updated links.")
+                                .font(.caption)
+                                .foregroundStyle(CinemaTheme.textSecondary)
+                        }
+
+                        Button {
+                            Haptics.light()
+                            criticPubName = app.publicationName
+                            criticPlatforms = app.existingPlatforms ?? ""
+                            criticLinks = app.portfolioLinks
+                            criticBio = app.bio
+                            withAnimation { showCriticForm = true }
+                        } label: {
+                            Text("Update & Reapply")
+                                .font(.caption.weight(.black))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(CinemaTheme.purpleAccent, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+                    }
+                }
+            } else {
+                Text("Verified Members who publish film & TV criticism can apply for free to join our Approved Critics panel.")
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                    .lineSpacing(3)
+
+                if !showCriticForm {
+                    Button {
+                        Haptics.light()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showCriticForm = true
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "star.fill")
+                                .font(.caption.weight(.bold))
+                            Text("Apply to Become a Critic")
+                                .font(.caption.weight(.black))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(CinemaTheme.purpleAccent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        TextField("Publication, Channel, or Critic Handle *", text: $criticPubName)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(11)
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        TextField("Existing Platforms (e.g. RT, IGN, IMDb, YouTube)", text: $criticPlatforms)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(11)
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        TextField("Links to Past Reviews / Portfolio *", text: $criticLinks, axis: .vertical)
+                            .lineLimit(2...4)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(11)
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        TextField("Short Critic Bio (min 20 chars) *", text: $criticBio, axis: .vertical)
+                            .lineLimit(3...5)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(11)
+                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        if let criticFeedback {
+                            Label(criticFeedback, systemImage: "checkmark.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.emeraldText)
+                        }
+                        if let criticError {
+                            Text(criticError)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.dangerRed)
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                Haptics.light()
+                                Task { await submitCriticApp() }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if isSubmittingCritic {
+                                        ProgressView().tint(.white).scaleEffect(0.8)
+                                    }
+                                    Text("Submit Application")
+                                        .font(.caption.weight(.black))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(CinemaTheme.purpleAccent, in: Capsule())
+                            }
+                            .disabled(isSubmittingCritic)
+                            .buttonStyle(.plain)
+
+                            Button("Cancel") {
+                                withAnimation { showCriticForm = false }
+                                criticError = nil
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(
+                    isApprovedCritic ? CinemaTheme.purpleAccent.opacity(0.45) : CinemaTheme.subtleBorder,
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private func criticStatusPill(_ status: String) -> some View {
+        let (label, color): (String, Color) = {
+            switch status.uppercased() {
+            case "APPROVED": return ("APPROVED", CinemaTheme.purpleAccent)
+            case "PENDING": return ("PENDING REVIEW", CinemaTheme.goldText)
+            case "DECLINED": return ("DECLINED", CinemaTheme.dangerRed)
+            case "REVOKED": return ("REVOKED", .orange)
+            default: return (status.uppercased(), CinemaTheme.textMuted)
+            }
+        }()
+        return Text(label)
+            .font(.system(size: 9.5, weight: .heavy))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(color.opacity(0.15), in: Capsule())
+            .overlay(Capsule().strokeBorder(color.opacity(0.4), lineWidth: 0.8))
     }
 
     private var appearanceCard: some View {
@@ -585,12 +1009,113 @@ struct AccountView: View {
     private func loadAccount() async {
         isLoading = true
         defer { isLoading = false }
-        do {
-            let acc = try await APIClient.shared.fetchAccount()
+        async let accTask = APIClient.shared.fetchAccount()
+        async let criticTask = APIClient.shared.fetchCriticApplication()
+        if let acc = try? await accTask {
             self.account = acc
             self.displayName = acc.name
+            // Keep appState.user fresh with latest verification & critic status
+            appState.user = AuthUser(
+                userId: acc.userId,
+                email: acc.email,
+                name: acc.name,
+                role: acc.role,
+                emailVerified: acc.emailVerified,
+                isCritic: acc.isCritic,
+                criticPublication: acc.criticPublication
+            )
+        }
+        self.criticApp = try? await criticTask
+    }
+
+    private func sendVerificationCode() async {
+        isSendingCode = true
+        verifyError = nil
+        verifyFeedback = nil
+        defer { isSendingCode = false }
+        do {
+            let res = try await APIClient.shared.sendEmailVerificationCode()
+            if res.alreadyVerified == true {
+                verifyFeedback = "Your email is already verified!"
+                await loadAccount()
+                return
+            }
+            verifyCodeSent = true
+            verifyFeedback = res.message ?? "6-digit code sent to your email."
+            startCooldown(seconds: res.cooldownSeconds ?? 60)
+            Haptics.success()
         } catch {
-            // ignore transient errors
+            verifyError = error.localizedDescription
+        }
+    }
+
+    private func confirmVerificationCode() async {
+        isConfirmingCode = true
+        verifyError = nil
+        verifyFeedback = nil
+        defer { isConfirmingCode = false }
+        do {
+            let res = try await APIClient.shared.confirmEmailVerificationCode(verifyCodeInput)
+            if let updatedUser = res.user {
+                appState.user = updatedUser
+            }
+            verifyCodeInput = ""
+            verifyCodeSent = false
+            verifyFeedback = res.message ?? "Email verified! Welcome to Verified Member status."
+            Haptics.success()
+            await loadAccount()
+        } catch {
+            verifyError = error.localizedDescription
+        }
+    }
+
+    private func startCooldown(seconds: Int) {
+        cooldownTask?.cancel()
+        verifyCooldown = max(1, seconds)
+        cooldownTask = Task { @MainActor in
+            while verifyCooldown > 0 && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled {
+                    verifyCooldown -= 1
+                }
+            }
+        }
+    }
+
+    private func submitCriticApp() async {
+        criticError = nil
+        criticFeedback = nil
+        let pub = criticPubName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let links = criticLinks.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bio = criticBio.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard pub.count >= 2 else {
+            criticError = "Please enter your publication, channel, or critic handle."
+            return
+        }
+        guard links.count >= 5 else {
+            criticError = "Please provide at least one link to your past reviews or portfolio."
+            return
+        }
+        guard bio.count >= 20 else {
+            criticError = "Please write a short critic bio (at least 20 characters)."
+            return
+        }
+
+        isSubmittingCritic = true
+        defer { isSubmittingCritic = false }
+        do {
+            let res = try await APIClient.shared.submitCriticApplication(
+                publicationName: pub,
+                existingPlatforms: criticPlatforms.trimmingCharacters(in: .whitespacesAndNewlines),
+                portfolioLinks: links,
+                bio: bio
+            )
+            criticApp = res.application
+            criticFeedback = res.message ?? "Application submitted! We'll review it shortly."
+            showCriticForm = false
+            Haptics.success()
+        } catch {
+            criticError = error.localizedDescription
         }
     }
 

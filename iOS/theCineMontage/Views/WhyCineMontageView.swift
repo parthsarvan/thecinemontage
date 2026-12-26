@@ -117,7 +117,7 @@ struct WhyCineMontageView: View {
                 Row(feature: "100% Ad-Free & Zero Pop-Ups", cm: .yes("Zero Ads"), others: [.yes("Clean"), .no, .no, .no]),
                 Row(feature: "Actionable Where-to-Watch Scale", cm: .yes("21-pt"), others: [.partial("Tags"), .no, .no, .no]),
                 Row(feature: "Hollywood + Bollywood + South + K/J", cm: .yes(), others: [.yes(), .partial("Articles"), .partial("Articles"), .partial("Bollywood")]),
-                Row(feature: "Dual Scores (Editorial + Room)", cm: .yes(), others: [.partial("Room"), .partial("Editorial"), .partial("Editorial"), .partial("Editorial")]),
+                Row(feature: "3 Scores (Founder + Critics + Room)", cm: .yes("3-Tier"), others: [.partial("Room"), .partial("Editorial"), .partial("Editorial"), .partial("Editorial")]),
                 Row(feature: "10-Second Tonight's Pick", cm: .yes(), others: [.no, .no, .no, .no]),
                 Row(feature: "Zero-Spoiler Native Push Alerts", cm: .yes(), others: [.no, .partial("News"), .partial("News"), .no]),
                 Row(feature: "Taste Match % + Follow & Block", cm: .yes(), others: [.partial("Clubs"), .no, .no, .no]),

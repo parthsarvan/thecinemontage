@@ -73,6 +73,14 @@ enum CinemaTheme {
         dark: UIColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1),   // #34D399
         light: UIColor(red: 0.020, green: 0.471, blue: 0.341, alpha: 1)   // #057857
     )
+    static let skyBadge = adaptive(
+        dark: UIColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 1),   // #38BDF8
+        light: UIColor(red: 0.008, green: 0.518, blue: 0.780, alpha: 1)   // #0284C7
+    )
+    static let purpleAccent = adaptive(
+        dark: UIColor(red: 0.753, green: 0.518, blue: 0.988, alpha: 1),   // #C084FC
+        light: UIColor(red: 0.494, green: 0.133, blue: 0.808, alpha: 1)   // #7E22CE
+    )
     static let dangerRed = adaptive(
         dark: UIColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1),   // #F87171
         light: UIColor(red: 0.863, green: 0.149, blue: 0.149, alpha: 1)   // #DC2626 true crimson
@@ -267,6 +275,60 @@ struct ThemeToggleToolbarButton: View {
                 .foregroundStyle(appState.theme == .light ? CinemaTheme.textPrimary : CinemaTheme.gold)
         }
         .accessibilityLabel(appState.theme.toggleAccessibilityLabel)
+    }
+}
+
+/// Reusable Verified Member checkmark / pill (matches website sky-blue Verified badge)
+struct VerifiedBadgeView: View {
+    var pill: Bool = false
+    var size: CGFloat = 13
+
+    var body: some View {
+        if pill {
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 10, weight: .bold))
+                Text("VERIFIED MEMBER")
+                    .font(.system(size: 9.5, weight: .heavy))
+            }
+            .foregroundStyle(CinemaTheme.skyBadge)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(CinemaTheme.skyBadge.opacity(0.15), in: Capsule())
+            .overlay(Capsule().strokeBorder(CinemaTheme.skyBadge.opacity(0.4), lineWidth: 0.8))
+        } else {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(CinemaTheme.skyBadge)
+                .accessibilityLabel("Verified Member")
+        }
+    }
+}
+
+/// Reusable Approved Critic star / pill (matches website purple Approved Critic badge)
+struct CriticBadgeView: View {
+    var pill: Bool = false
+    var size: CGFloat = 13
+
+    var body: some View {
+        if pill {
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 9.5, weight: .bold))
+                Text("APPROVED CRITIC")
+                    .font(.system(size: 9.5, weight: .heavy))
+            }
+            .foregroundStyle(CinemaTheme.purpleAccent)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(CinemaTheme.purpleAccent.opacity(0.16), in: Capsule())
+            .overlay(Capsule().strokeBorder(CinemaTheme.purpleAccent.opacity(0.45), lineWidth: 0.8))
+        } else {
+            Image(systemName: "star.fill")
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(CinemaTheme.purpleAccent)
+                .accessibilityLabel("Approved Critic")
+        }
     }
 }
 

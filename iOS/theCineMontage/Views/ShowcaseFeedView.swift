@@ -266,9 +266,12 @@ struct ShowcaseFeedView: View {
                     Label("THE CINEMONTAGE GUIDE", systemImage: "sparkles")
                         .font(.caption2.weight(.heavy))
                         .foregroundStyle(CinemaTheme.goldText)
-                    Text("Two Perspectives. One Honest Scale.")
+                    Text("Three Perspectives. One Honest Scale.")
                         .font(.title3.weight(.black))
                         .foregroundStyle(CinemaTheme.textPrimary)
+                    Text("Founder's Cut · Approved Critics · The Room")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.textSecondary)
                 }
                 Spacer()
             }

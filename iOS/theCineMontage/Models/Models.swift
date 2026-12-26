@@ -60,6 +60,10 @@ enum CineDateFormatters {
         lock.withLock { ymdParser.date(from: value) }
     }
 
+    static func formatYMD(_ date: Date) -> String {
+        lock.withLock { ymdParser.string(from: date) }
+    }
+
     static func parseISO(_ value: String) -> Date? {
         lock.withLock {
             isoFractional.date(from: value) ?? isoStandard.date(from: value)
@@ -84,7 +88,8 @@ enum CineDateFormatters {
 }
 
 struct CastDetailDTO: Codable, Hashable, Identifiable {
-    var id: String { "\(name)-\(character ?? "")" }
+    var id: String { "\(tmdbPersonId ?? 0)-\(name)-\(character ?? "")" }
+    let tmdbPersonId: Int?
     let name: String
     let character: String?
     let profileUrl: String?
@@ -93,6 +98,76 @@ struct CastDetailDTO: Codable, Hashable, Identifiable {
         let parts = name.split(separator: " ").prefix(2)
         return parts.compactMap { $0.first }.map(String.init).joined().uppercased()
     }
+}
+
+struct SeasonGuideDTO: Codable, Hashable, Identifiable {
+    var id: Int { seasonNumber }
+    let seasonNumber: Int
+    let name: String
+    let episodeCount: Int?
+    let airDate: String?
+    let posterUrl: String?
+    let overview: String?
+    let score: Double?
+    let review: String?
+
+    var isUpcomingSeason: Bool {
+        guard let airDate, airDate.count == 10 else { return true }
+        let today = CineDateFormatters.formatYMD(Date())
+        return airDate > today
+    }
+
+    var isBrandNewSeason: Bool {
+        guard !isUpcomingSeason, let airDate,
+              let d = CineDateFormatters.parseYMD(airDate) else { return false }
+        let days = Date().timeIntervalSince(d) / 86_400.0
+        return days >= 0 && days <= 21
+    }
+
+    var formattedMonthYear: String? {
+        guard let airDate, let d = CineDateFormatters.parseYMD(airDate) else { return nil }
+        return CineDateFormatters.formatMonthYear(d)
+    }
+
+    var formattedFullAirDate: String? {
+        guard let airDate, let d = CineDateFormatters.parseYMD(airDate) else { return nil }
+        return CineDateFormatters.formatMediumDate(d)
+    }
+
+    var hasWrittenReview: Bool {
+        guard !isUpcomingSeason, let r = review?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return false
+        }
+        return !r.isEmpty
+    }
+
+    var calibratedScore: Double? {
+        guard !isUpcomingSeason, let s = score, s > 0 else { return nil }
+        return s
+    }
+}
+
+struct CastPersonProfileDTO: Codable, Hashable {
+    let tmdbPersonId: Int
+    let name: String
+    let birthday: String?
+    let deathday: String?
+    let age: Int?
+    let isDeceased: Bool
+    let ageAtRelease: Int?
+    let placeOfBirth: String?
+    let biography: String?
+    let profileUrl: String?
+
+    var formattedBirthday: String? {
+        guard let birthday, let d = CineDateFormatters.parseYMD(birthday) else { return nil }
+        return CineDateFormatters.formatMediumDate(d)
+    }
+}
+
+struct CastProfileResponse: Codable {
+    let person: CastPersonProfileDTO?
+    let titles: [PublicTitleDTO]
 }
 
 struct WatchProviderDTO: Codable, Hashable, Identifiable {
@@ -115,6 +190,12 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let runtime: String?
     let status: String?
     let language: String
+    let tagline: String?
+    let certification: String?
+    let directorOrCreator: String?
+    let networkOrStudio: String?
+    let digitalReleaseDate: String?
+    let seasons: [SeasonGuideDTO]?
     let budget: Double?
     let revenue: Double?
     let genres: [String]
@@ -131,10 +212,27 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let foundersCutScore: Double
     let foundersCutVerdict: VerdictInfo
     let foundersCutReview: String?
+    let criticScore: Double?
+    let criticVerdict: VerdictInfo?
+    let criticReviewCount: Int?
     let roomScore: Double?
     let roomVerdict: VerdictInfo?
     let roomReviewCount: Int
     let createdAt: String
+
+    var seasonsList: [SeasonGuideDTO] {
+        seasons ?? []
+    }
+
+    var criticCount: Int {
+        criticReviewCount ?? 0
+    }
+
+    var formattedDigitalReleaseDate: String? {
+        guard let digitalReleaseDate,
+              let d = CineDateFormatters.parseYMD(digitalReleaseDate) else { return nil }
+        return CineDateFormatters.formatFullDate(d)
+    }
 
     var isUpcomingRelease: Bool {
         isUpcoming ?? false
@@ -217,10 +315,16 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     let titleId: String
     let userId: String
     let userName: String
+    let userVerified: Bool?
+    let userIsCritic: Bool?
+    let userCriticPublication: String?
     let score: Double
     let comment: String?
     let createdAt: String
     let updatedAt: String
+
+    var isVerifiedMember: Bool { userVerified ?? false }
+    var isApprovedCritic: Bool { userIsCritic ?? false }
 
     var relativeTime: String {
         let date = CineDateFormatters.parseISO(updatedAt) ?? CineDateFormatters.parseISO(createdAt)
@@ -301,8 +405,13 @@ struct AuthUser: Codable, Hashable {
     let email: String
     let name: String
     let role: String
+    let emailVerified: Bool?
+    let isCritic: Bool?
+    let criticPublication: String?
 
     var isAdmin: Bool { role == "ADMIN" }
+    var isVerifiedMember: Bool { emailVerified ?? false }
+    var isApprovedCritic: Bool { isCritic ?? false }
 }
 
 struct AccountReviewTitleRef: Codable, Hashable {
@@ -327,12 +436,50 @@ struct AccountDetailsDTO: Codable {
     let email: String
     let name: String
     let role: String
+    let emailVerified: Bool?
+    let emailVerifiedAt: String?
+    let isCritic: Bool?
+    let criticPublication: String?
+    let criticApprovedAt: String?
     let hasOAuthProvider: Bool?
     let createdAt: String
     let reviewCount: Int
     let reviews: [AccountReviewDTO]
 
     var isOAuthUser: Bool { hasOAuthProvider ?? false }
+    var isVerifiedMember: Bool { emailVerified ?? false }
+    var isApprovedCritic: Bool { isCritic ?? false }
+}
+
+struct EmailVerifySendResponse: Codable {
+    let ok: Bool?
+    let alreadyVerified: Bool?
+    let email: String?
+    let cooldownSeconds: Int?
+    let message: String?
+}
+
+struct EmailVerifyConfirmResponse: Codable {
+    let ok: Bool?
+    let user: AuthUser?
+    let message: String?
+}
+
+struct CriticApplicationDTO: Codable, Hashable {
+    let id: String
+    let publicationName: String
+    let existingPlatforms: String?
+    let portfolioLinks: String
+    let bio: String
+    let status: String // "PENDING" | "APPROVED" | "DECLINED" | "REVOKED"
+    let adminNotes: String?
+    let reviewedAt: String?
+    let createdAt: String
+}
+
+struct CriticApplicationResponse: Codable {
+    let application: CriticApplicationDTO?
+    let message: String?
 }
 
 // MARK: - Watch Diary, Wrapped, Picks, Member Profiles, Follow & Block (v1.3)
@@ -423,6 +570,9 @@ struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {
 struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
     let id: String
     let name: String
+    let emailVerified: Bool?
+    let isCritic: Bool?
+    let criticPublication: String?
     let memberSince: String
     let reviewCount: Int
     let movieCount: Int
@@ -436,6 +586,9 @@ struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
     let viewerIsBlocked: Bool
     let tasteMatch: TasteMatchDTO?
     let reviews: [MemberPublicReviewDTO]
+
+    var isVerifiedMember: Bool { emailVerified ?? false }
+    var isApprovedCritic: Bool { isCritic ?? false }
 }
 
 struct MemberProfileResponse: Codable {
@@ -445,10 +598,16 @@ struct MemberProfileResponse: Codable {
 struct MemberConnectionDTO: Codable, Hashable, Identifiable {
     let id: String
     let name: String
+    let emailVerified: Bool?
+    let isCritic: Bool?
+    let criticPublication: String?
     let reviewCount: Int
     let since: String
     let isFollowing: Bool
     let isSelf: Bool
+
+    var isVerifiedMember: Bool { emailVerified ?? false }
+    var isApprovedCritic: Bool { isCritic ?? false }
 }
 
 struct MemberConnectionsResponse: Codable {
