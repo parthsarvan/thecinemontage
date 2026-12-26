@@ -120,10 +120,10 @@ export function buildHomeFeed(
   }
 
   // Prioritize releases within the next 60 days (soonest first), keeping Returning Seasons prominent
-  const upcomingCombined = [...pureUpcoming, ...returningSeasonUpcoming].sort(
-    (a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b)
-  );
-  const upcomingTitles = upcomingCombined.slice(0, 24);
+  const upcomingCombined = [...pureUpcoming, ...returningSeasonUpcoming]
+    .filter((t) => !t.releaseDate || t.releaseDate >= todayIso)
+    .sort((a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b));
+  const upcomingTitles = upcomingCombined.slice(0, 40);
 
   // Released (or opening within 7 days) scored titles
   const released = scoredTitles.filter(
