@@ -752,9 +752,9 @@ export async function runIndustrySync(
     }
 
     // ------------------------------------------------------------------
-    // STEP D: Keep Coming Soon fresh for this industry (zero OMDb calls)
+    // STEP D: Keep Coming Soon fresh (next 60 days) for this industry
     // ------------------------------------------------------------------
-    await pullUpcomingForIndustry(industry, 4, 3);
+    await pullUpcomingForIndustry(industry, 6, 5);
 
     const summary = `${industry}: +${importedCount} added, ${refreshedCount} scores refreshed, ${rssMatchedCount} RSS matched, ${skippedCount} skipped.`;
 
@@ -1125,6 +1125,7 @@ export async function runCatalogRefresh(
           });
         }
 
+        let newSeasonPremieredNow = false;
         // Calibrate TV Series seasons preserving existing manual scores & personal reviews!
         let freshSeasons: object | undefined = undefined;
         if (existing.type === "TV_SERIES" && freshIncomingSeasons.length > 0) {
@@ -1138,6 +1139,16 @@ export async function runCatalogRefresh(
             seriesTmdbVoteAverage: freshTmdbAvg > 0 ? freshTmdbAvg : null,
             isSeriesUpcoming: nextIsUpcoming,
           });
+
+          // Detect if a previously upcoming season just premiered so waiting members get alerted!
+          for (const s of calibrated) {
+            if (!nextIsUpcoming && !isSeasonUpcoming(s.airDate)) {
+              const prev = prevBySeason.get(s.seasonNumber);
+              if (prev && isSeasonUpcoming(prev.airDate)) {
+                newSeasonPremieredNow = true;
+              }
+            }
+          }
 
           // Sync Final Call line for same-tier season score changes, and collect seasons that
           // need full Gemini generation (new aired season OR tier-shifted auto-generated season!)
@@ -1246,9 +1257,9 @@ export async function runCatalogRefresh(
           },
         });
 
-        if (graduatedNow) {
+        if (graduatedNow || newSeasonPremieredNow) {
           await dispatchReviewLiveNotifications(existing.id);
-          graduatedCount += 1;
+          if (graduatedNow) graduatedCount += 1;
         }
 
         if (scoreChanged) scoresUpdatedCount += 1;
@@ -1335,6 +1346,11 @@ async function pullUpcomingForIndustry(
   const added: Array<{ title: string; type: MediaType; score: number }> = [];
   let skipped = 0;
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const cutoff60Iso = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
   const quotas: Array<{ type: MediaType; maxNew: number }> = [
     { type: "MOVIE", maxNew: maxMovies },
     { type: "TV_SERIES", maxNew: maxSeries },
@@ -1346,7 +1362,7 @@ async function pullUpcomingForIndustry(
       const discovery = await discoverTmdbUpcoming({
         type: quota.type,
         industry,
-        monthsAhead: 6,
+        daysAhead: 60,
         page,
       });
 
@@ -1357,18 +1373,52 @@ async function pullUpcomingForIndustry(
 
         const existingByTmdb = await prisma.title.findFirst({
           where: { tmdbId: candidate.id, type: quota.type },
-          select: { id: true },
+          select: {
+            id: true,
+            title: true,
+            isUpcoming: true,
+            foundersCutScore: true,
+            seasons: true,
+          },
         });
+
+        // For already-present TV Series with an upcoming new season in the next 60 days,
+        // refresh its seasons array so the upcoming season surfaces in Coming Soon!
         if (existingByTmdb) {
+          if (quota.type === "TV_SERIES" && !existingByTmdb.isUpcoming) {
+            const fresh = await getTmdbFullDetails(candidate.id, "TV_SERIES", {
+              skipOmdb: true,
+            });
+            const hasUpcoming60Season = fresh.seasons.some(
+              (s) =>
+                s.airDate &&
+                s.airDate > todayIso &&
+                s.airDate <= cutoff60Iso
+            );
+            if (hasUpcoming60Season && fresh.seasons.length > 0) {
+              const calibrated = calibrateSeasonsForSeries({
+                incomingSeasons: fresh.seasons,
+                existingSeasons: existingByTmdb.seasons,
+                seriesFoundersCutScore: existingByTmdb.foundersCutScore,
+                seriesTmdbVoteAverage:
+                  fresh.tmdbVoteAverage > 0 ? fresh.tmdbVoteAverage : null,
+                isSeriesUpcoming: false,
+              });
+              await prisma.title.update({
+                where: { id: existingByTmdb.id },
+                data: { seasons: calibrated as unknown as object },
+              });
+            }
+          }
           skipped += 1;
           continue;
         }
 
-        // Skip OMDb completely while unreleased — zero OMDb quota used!
-        const details = await getTmdbFullDetails(candidate.id, quota.type, {
+        // First fetch lightweight TMDB metadata (skip OMDb unless it's a returning series)
+        let details = await getTmdbFullDetails(candidate.id, quota.type, {
           skipOmdb: true,
         });
-        if (!details.posterUrl || !details.intro || !details.releaseDate) {
+        if (!details.posterUrl || !details.intro) {
           skipped += 1;
           continue;
         }
@@ -1382,6 +1432,63 @@ async function pullUpcomingForIndustry(
             skipped += 1;
             continue;
           }
+        }
+
+        // Distinguish brand-new upcoming title vs returning TV series (e.g. 3 Body Problem S2)
+        const hasAiredSeason =
+          quota.type === "TV_SERIES" &&
+          details.seasons.some((s) => s.airDate && s.airDate <= todayIso);
+        const hasUpcoming60Season =
+          quota.type === "TV_SERIES" &&
+          details.seasons.some(
+            (s) =>
+              s.airDate && s.airDate > todayIso && s.airDate <= cutoff60Iso
+          );
+
+        if (quota.type === "TV_SERIES" && hasAiredSeason) {
+          // Only import a returning series via upcoming lane if it ACTUALLY has an upcoming
+          // season premiering in the next 60 days (not just an ongoing weekly episode!)
+          if (!hasUpcoming60Season) {
+            skipped += 1;
+            continue;
+          }
+          // Fetch full MDBList/OMDb scores so prior aired seasons get real scores + reviews!
+          details = await getTmdbFullDetails(candidate.id, "TV_SERIES");
+          const minVotes = industry === "BOLLYWOOD" ? 3 : 10;
+          const resolved = resolveScoreOptionA({
+            platformScores: {
+              imdbScore: details.imdbScore,
+              rottenTomatoesScore: details.rottenTomatoesScore,
+              metacriticScore: details.metacriticScore,
+              letterboxdScore: details.letterboxdScore,
+              traktScore: details.traktScore,
+            },
+            tmdbVoteAverage: details.tmdbVoteAverage,
+            tmdbVoteCount: details.tmdbVoteCount,
+            minTmdbFallbackVotes: minVotes,
+          });
+          if (!resolved) {
+            skipped += 1;
+            continue;
+          }
+          await createTitleFromDetails({
+            details,
+            foundersCutScore: resolved.score,
+            isUpcoming: false,
+          });
+          addedForType += 1;
+          added.push({
+            title: details.title,
+            type: quota.type,
+            score: resolved.score,
+          });
+          continue;
+        }
+
+        // Standard brand-new upcoming Movie or Season 1 TV Series
+        if (!details.releaseDate || details.releaseDate <= todayIso) {
+          skipped += 1;
+          continue;
         }
 
         await createTitleFromDetails({
@@ -1402,8 +1509,8 @@ async function pullUpcomingForIndustry(
 }
 
 /**
- * Pulls Upcoming Movies & TV Series (next 6 months) across Hollywood, Bollywood,
- * and Others so the Coming Soon rows stay populated immediately.
+ * Pulls Upcoming Movies & TV Series (next 60 days — including returning hit seasons
+ * like 3 Body Problem Season 2!) across Hollywood, Bollywood, and Others.
  */
 export async function runUpcomingSync(
   trigger: "CRON" | "MANUAL" = "MANUAL"
@@ -1435,9 +1542,9 @@ export async function runUpcomingSync(
 
   try {
     const [holly, bolly, others] = await Promise.all([
-      pullUpcomingForIndustry("HOLLYWOOD", 8, 6),
-      pullUpcomingForIndustry("BOLLYWOOD", 6, 4),
-      pullUpcomingForIndustry("OTHERS", 4, 4),
+      pullUpcomingForIndustry("HOLLYWOOD", 10, 8),
+      pullUpcomingForIndustry("BOLLYWOOD", 8, 6),
+      pullUpcomingForIndustry("OTHERS", 6, 6),
     ]);
 
     const importedTitles = [...holly.added, ...bolly.added, ...others.added];

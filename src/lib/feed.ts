@@ -87,13 +87,43 @@ export function buildHomeFeed(
   const sixtyDaysAgoMs = nowMs - 60 * DAY_MS;
 
   // Strictly separate Upcoming (unreviewed future releases) from scored titles
-  // so live iOS v1.0 & scored rows never display unreviewed titles as 0.0
-  const upcomingTitles = titles
-    .filter((t) => t.isUpcoming)
-    .sort((a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b))
-    .slice(0, 16);
+  // so scored rows never display unreviewed titles as 0.0.
+  // Also surface returning TV Series whose next season premieres within the next 60 days
+  // (e.g. "3 Body Problem — Season 2") right inside Coming Soon across Web, iOS & Android!
+  const todayIso = now.toISOString().slice(0, 10);
+  const sixtyDaysAheadIso = new Date(nowMs + 60 * DAY_MS).toISOString().slice(0, 10);
 
+  const pureUpcoming = titles.filter((t) => t.isUpcoming);
   const scoredTitles = titles.filter((t) => !t.isUpcoming);
+
+  const returningSeasonUpcoming: PublicTitleDTO[] = [];
+  for (const t of scoredTitles) {
+    if (t.type !== "TV_SERIES" || !t.seasons || t.seasons.length === 0) continue;
+    const nextSeason = [...t.seasons]
+      .filter(
+        (s) =>
+          typeof s.airDate === "string" &&
+          s.airDate > todayIso &&
+          s.airDate <= sixtyDaysAheadIso
+      )
+      .sort((a, b) => (a.airDate || "").localeCompare(b.airDate || ""))[0];
+    if (!nextSeason || !nextSeason.airDate) continue;
+
+    returningSeasonUpcoming.push({
+      ...t,
+      title: `${t.title} — Season ${nextSeason.seasonNumber}`,
+      releaseDate: nextSeason.airDate,
+      releaseYear: Number(nextSeason.airDate.slice(0, 4)) || t.releaseYear,
+      posterUrl: nextSeason.posterUrl || t.posterUrl,
+      isUpcoming: true,
+    });
+  }
+
+  // Prioritize releases within the next 60 days (soonest first), keeping Returning Seasons prominent
+  const upcomingCombined = [...pureUpcoming, ...returningSeasonUpcoming].sort(
+    (a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b)
+  );
+  const upcomingTitles = upcomingCombined.slice(0, 24);
 
   // Released (or opening within 7 days) scored titles
   const released = scoredTitles.filter(
