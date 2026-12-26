@@ -24,6 +24,8 @@ export async function GET() {
         email: true,
         name: true,
         role: true,
+        emailVerified: true,
+        emailVerifiedAt: true,
         googleSub: true,
         appleSub: true,
         createdAt: true,
@@ -55,6 +57,10 @@ export async function GET() {
         email: user.email,
         name: user.name,
         role: user.role,
+        emailVerified: user.emailVerified,
+        emailVerifiedAt: user.emailVerifiedAt
+          ? user.emailVerifiedAt.toISOString()
+          : null,
         hasOAuthProvider: Boolean(user.googleSub || user.appleSub),
         createdAt: user.createdAt.toISOString(),
         reviewCount: user.reviews.length,
@@ -96,7 +102,7 @@ export async function PATCH(request: Request) {
     const updated = await prisma.user.update({
       where: { id: session.userId },
       data: { name },
-      select: { id: true, email: true, name: true, role: true },
+      select: { id: true, email: true, name: true, role: true, emailVerified: true },
     });
 
     const token = await createSessionToken({
@@ -113,6 +119,7 @@ export async function PATCH(request: Request) {
         email: updated.email,
         name: updated.name,
         role: updated.role,
+        emailVerified: updated.emailVerified,
       },
     });
   } catch (error) {

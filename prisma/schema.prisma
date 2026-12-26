@@ -18,15 +18,21 @@ enum MediaType {
 }
 
 model User {
-  id            String             @id @default(cuid())
-  email         String             @unique
-  name          String
-  passwordHash  String
-  googleSub     String?            @unique
-  appleSub      String?            @unique
-  role          Role               @default(MEMBER)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id                        String             @id @default(cuid())
+  email                     String             @unique
+  name                      String
+  passwordHash              String
+  googleSub                 String?            @unique
+  appleSub                  String?            @unique
+  role                      Role               @default(MEMBER)
+  emailVerified             Boolean            @default(false)
+  emailVerifiedAt           DateTime?
+  verificationCodeHash      String?
+  verificationCodeExpiresAt DateTime?
+  verificationLastSentAt    DateTime?
+  verificationAttempts      Int                @default(0)
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
   reviews       RoomReview[]
   watchlist     WatchlistItem[]
   interests     UpcomingInterest[]

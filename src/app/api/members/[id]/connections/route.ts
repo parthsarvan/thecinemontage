@@ -37,6 +37,7 @@ export async function GET(
           select: {
             id: true,
             name: true,
+            emailVerified: true,
             _count: { select: { reviews: true } },
           },
         },
@@ -49,6 +50,7 @@ export async function GET(
         users: rows.map((r) => ({
           id: r.follower.id,
           name: r.follower.name,
+          emailVerified: r.follower.emailVerified,
           reviewCount: r.follower._count.reviews,
           since: r.createdAt.toISOString(),
           isFollowing: viewerFollowingSet.has(r.follower.id),
@@ -68,6 +70,7 @@ export async function GET(
         select: {
           id: true,
           name: true,
+          emailVerified: true,
           _count: { select: { reviews: true } },
         },
       },
@@ -80,6 +83,7 @@ export async function GET(
       users: rows.map((r) => ({
         id: r.following.id,
         name: r.following.name,
+        emailVerified: r.following.emailVerified,
         reviewCount: r.following._count.reviews,
         since: r.createdAt.toISOString(),
         isFollowing: viewerFollowingSet.has(r.following.id),

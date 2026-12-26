@@ -97,7 +97,7 @@ export async function POST(
         comment,
       },
       include: {
-        user: { select: { name: true } },
+        user: { select: { name: true, emailVerified: true } },
       },
     });
 

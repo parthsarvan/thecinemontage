@@ -6,6 +6,7 @@ import {
   setSessionCookie,
 } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { validateEmailForSignup } from "@/lib/emailValidation";
 
 export async function POST(request: Request) {
   try {
@@ -39,12 +40,17 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (!email || !email.includes("@")) {
+
+    // 3-layer email validation: strict syntax, typo guard, disposable blocker & live DNS MX check
+    const emailCheck = await validateEmailForSignup(email);
+    if (!emailCheck.valid) {
       return NextResponse.json(
-        { error: "Please enter a valid email address." },
+        { error: emailCheck.error || "Please enter a valid, real email address." },
         { status: 400 }
       );
     }
+    const cleanEmail = emailCheck.normalizedEmail;
+
     if (password.length < 6) {
       return NextResponse.json(
         { error: "Password must be at least 6 characters." },
@@ -52,7 +58,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
     if (existing) {
       return NextResponse.json(
         { error: "An account with this email already exists." },
@@ -64,11 +70,18 @@ export async function POST(request: Request) {
     const user = await prisma.user.create({
       data: {
         name,
-        email,
+        email: cleanEmail,
         passwordHash,
         role: "MEMBER",
+        emailVerified: false,
       },
-      select: { id: true, email: true, name: true, role: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        emailVerified: true,
+      },
     });
 
     const token = await createSessionToken({
@@ -86,6 +99,7 @@ export async function POST(request: Request) {
         email: user.email,
         name: user.name,
         role: user.role,
+        emailVerified: user.emailVerified,
       },
     });
   } catch (error) {

@@ -103,6 +103,14 @@ export async function completeOAuthLogin(params: {
       ? await prisma.user.findUnique({ where: { googleSub: params.sub } })
       : await prisma.user.findUnique({ where: { appleSub: params.sub } });
 
+  // Auto-mark OAuth users as verified if not already marked
+  if (user && !user.emailVerified) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: true, emailVerifiedAt: new Date() },
+    });
+  }
+
   // 2. Link by verified email if an account already exists
   if (!user && params.email) {
     const existingByEmail = await prisma.user.findUnique({
@@ -111,15 +119,18 @@ export async function completeOAuthLogin(params: {
     if (existingByEmail) {
       user = await prisma.user.update({
         where: { id: existingByEmail.id },
-        data:
-          params.provider === "google"
+        data: {
+          ...(params.provider === "google"
             ? { googleSub: params.sub }
-            : { appleSub: params.sub },
+            : { appleSub: params.sub }),
+          emailVerified: true,
+          emailVerifiedAt: existingByEmail.emailVerifiedAt ?? new Date(),
+        },
       });
     }
   }
 
-  // 3. Create brand-new member account if first time
+  // 3. Create brand-new member account if first time (Google & Apple auto-verified!)
   if (!user) {
     const fallbackEmail =
       params.email || `${params.provider}_${params.sub}@privaterelay.thecinemontage.local`;
@@ -138,6 +149,8 @@ export async function completeOAuthLogin(params: {
         googleSub: params.provider === "google" ? params.sub : null,
         appleSub: params.provider === "apple" ? params.sub : null,
         role: "MEMBER",
+        emailVerified: true,
+        emailVerifiedAt: new Date(),
       },
     });
   }

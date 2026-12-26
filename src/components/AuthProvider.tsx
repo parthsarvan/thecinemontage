@@ -16,6 +16,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: "MEMBER" | "ADMIN";
+  emailVerified?: boolean;
 }
 
 export type WatchVenue = "IMAX" | "THEATER" | "COUCH";

@@ -24,6 +24,7 @@ import { formatScore, getVerdict } from "@/lib/scoring";
 import type { MemberPublicProfileDTO } from "@/lib/memberProfile";
 import { useAuth } from "./AuthProvider";
 import { tierStripeClass, formatRelativeDate } from "./RoomReviewCard";
+import { VerifiedBadge } from "./VerifiedBadge";
 import {
   ShareVerdictCardModal,
   type VerdictCardData,
@@ -32,6 +33,7 @@ import {
 interface ConnectionUser {
   id: string;
   name: string;
+  emailVerified?: boolean;
   reviewCount: number;
   since: string;
   isFollowing: boolean;
@@ -244,10 +246,14 @@ export function MemberProfileClient({
             </div>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-200">
-                  <Users className="h-3 w-3" />
-                  The Room Member
-                </span>
+                {member.emailVerified ? (
+                  <VerifiedBadge variant="pill" />
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-zinc-300">
+                    <Users className="h-3 w-3" />
+                    Standard Member
+                  </span>
+                )}
 
                 {member.tasteMatch && !isBlockedByViewer && (
                   <span
@@ -266,8 +272,9 @@ export function MemberProfileClient({
                 )}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                {member.name}
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
+                <span>{member.name}</span>
+                {member.emailVerified && <VerifiedBadge size="md" />}
               </h1>
 
               {/* Clickable Followers & Following Counters */}
@@ -686,8 +693,9 @@ export function MemberProfileClient({
                         {u.name.slice(0, 2)}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-white group-hover:text-yellow-300 transition truncate">
-                          {u.name}
+                        <p className="text-sm font-bold text-white group-hover:text-yellow-300 transition truncate flex items-center gap-1.5">
+                          <span className="truncate">{u.name}</span>
+                          {u.emailVerified && <VerifiedBadge />}
                         </p>
                         <p className="text-[11px] text-zinc-500">
                           {u.reviewCount}{" "}

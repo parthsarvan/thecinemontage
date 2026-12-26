@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Trash2, ArrowUpRight, Image as ImageIcon } from "lucide-react";
 import type { RoomReviewDTO } from "@/lib/serializers";
+import { VerifiedBadge } from "./VerifiedBadge";
 import {
   formatScore,
   getVerdict,
@@ -110,6 +111,7 @@ export function RoomReviewCard({
                   <p className="text-sm font-extrabold text-white group-hover/member:text-yellow-300 transition truncate">
                     {review.userName}
                   </p>
+                  {review.userVerified && <VerifiedBadge />}
                   {isCurrentUser && (
                     <span className="rounded bg-yellow-400/15 border border-yellow-400/30 px-1.5 py-0.5 text-[9px] font-bold text-yellow-300 shrink-0">
                       You

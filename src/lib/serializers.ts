@@ -92,6 +92,7 @@ export interface RoomReviewDTO {
   titleId: string;
   userId: string;
   userName: string;
+  userVerified: boolean;
   score: number;
   comment: string | null;
   createdAt: string;
@@ -298,13 +299,14 @@ export function toAdminTitle(title: Title): AdminTitleDTO {
 }
 
 export function toRoomReviewDTO(
-  review: RoomReview & { user: { name: string } }
+  review: RoomReview & { user: { name: string; emailVerified?: boolean } }
 ): RoomReviewDTO {
   return {
     id: review.id,
     titleId: review.titleId,
     userId: review.userId,
     userName: review.user.name,
+    userVerified: Boolean(review.user.emailVerified),
     score: review.score,
     comment: review.comment,
     createdAt: review.createdAt.toISOString(),

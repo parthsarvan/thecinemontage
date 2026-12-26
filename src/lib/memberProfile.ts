@@ -30,6 +30,7 @@ export interface TasteMatchInfo {
 export interface MemberPublicProfileDTO {
   id: string;
   name: string;
+  emailVerified: boolean;
   memberSince: string;
   reviewCount: number;
   movieCount: number;
@@ -57,6 +58,7 @@ export async function loadPublicMemberProfile(
       select: {
         id: true,
         name: true,
+        emailVerified: true,
         createdAt: true,
         _count: {
           select: {
@@ -195,6 +197,7 @@ export async function loadPublicMemberProfile(
   return {
     id: member.id,
     name: member.name,
+    emailVerified: member.emailVerified,
     memberSince: member.createdAt.toISOString(),
     reviewCount,
     movieCount,
