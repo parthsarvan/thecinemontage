@@ -18,10 +18,9 @@ import { formatScore, getVerdict } from "@/lib/scoring";
 import { parseEditorialReview } from "./FoundersCutReviewCard";
 
 function isUpcomingDate(airDate: string | null): boolean {
-  if (!airDate || !/^\d{4}-\d{2}-\d{2}$/.test(airDate)) return false;
-  const cutoff = new Date();
-  cutoff.setUTCDate(cutoff.getUTCDate() + 3);
-  return airDate > cutoff.toISOString().slice(0, 10);
+  if (!airDate || !/^\d{4}-\d{2}-\d{2}$/.test(airDate)) return true;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return airDate > todayIso;
 }
 
 function isBrandNewDate(airDate: string | null): boolean {
@@ -97,13 +96,21 @@ export function SeasonsGuideSection({
 
   if (!seasons || seasons.length === 0) return null;
 
+  const activeUpcoming = activeSeason ? isUpcomingDate(activeSeason.airDate) : false;
+
   const activeVerdict =
-    activeSeason && activeSeason.score !== null && activeSeason.score > 0
+    activeSeason &&
+    !activeUpcoming &&
+    activeSeason.score !== null &&
+    activeSeason.score > 0
       ? getVerdict(activeSeason.score, "TV_SERIES")
       : null;
 
   const parsedReview =
-    activeSeason?.review && activeSeason.review.trim().length > 0
+    activeSeason &&
+    !activeUpcoming &&
+    activeSeason.review &&
+    activeSeason.review.trim().length > 0
       ? parseEditorialReview(activeSeason.review)
       : null;
 
@@ -138,12 +145,14 @@ export function SeasonsGuideSection({
           {seasons.map((season, index) => {
             const upcoming = isUpcomingDate(season.airDate);
             const brandNew = isBrandNewDate(season.airDate);
-            const hasScore = season.score !== null && season.score > 0;
+            const hasScore = !upcoming && season.score !== null && season.score > 0;
             const verdict = hasScore
               ? getVerdict(season.score!, "TV_SERIES")
               : null;
             const monthYear = formatMonthYear(season.airDate);
-            const hasReview = Boolean(season.review && season.review.trim().length > 0);
+            const hasReview =
+              !upcoming &&
+              Boolean(season.review && season.review.trim().length > 0);
 
             return (
               <button
@@ -427,12 +436,17 @@ export function SeasonsGuideSection({
                             {activeSeason.episodeCount === 1 ? "Episode" : "Episodes"}
                           </span>
                         )}
-                        {activeSeason.airDate && (
+                        {activeSeason.airDate ? (
                           <span className="inline-flex items-center gap-1">
                             <Calendar className="h-3 w-3 text-yellow-400" />
                             {isUpcomingDate(activeSeason.airDate)
                               ? `Premieres ${formatFullDate(activeSeason.airDate)}`
                               : `Premiered ${formatFullDate(activeSeason.airDate)}`}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
+                            <Calendar className="h-3 w-3" />
+                            Release date TBA
                           </span>
                         )}
                       </div>

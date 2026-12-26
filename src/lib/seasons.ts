@@ -2,13 +2,31 @@ import type { SeasonGuideItem } from "./mdblist";
 import { snapToSteppedScale } from "./scoring";
 
 /**
- * Returns true if a season's air date is more than 3 days in the future.
+ * Returns true if a season has NOT aired yet:
+ * - No airDate at all (announced/renewed seasons on TMDB like "Season 2" with air_date: null)
+ * - Or airDate is in the future (> today)
  */
 export function isSeasonUpcoming(airDate: string | null | undefined): boolean {
-  if (!airDate || !/^\d{4}-\d{2}-\d{2}$/.test(airDate)) return false;
-  const cutoff = new Date();
-  cutoff.setUTCDate(cutoff.getUTCDate() + 3);
-  return airDate > cutoff.toISOString().slice(0, 10);
+  if (!airDate || !/^\d{4}-\d{2}-\d{2}$/.test(airDate)) return true;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return airDate > todayIso;
+}
+
+/**
+ * Returns true ONLY if a season has genuinely premiered and is eligible for an AI season review.
+ */
+export function isSeasonEligibleForReview(season: {
+  airDate: string | null | undefined;
+  episodeCount?: number | null;
+  score?: number | null;
+  isPersonalReview?: boolean;
+}): boolean {
+  if (season.isPersonalReview) return false;
+  if (isSeasonUpcoming(season.airDate)) return false;
+  if (season.episodeCount !== undefined && season.episodeCount !== null && season.episodeCount <= 0) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -159,19 +177,20 @@ export function calibrateSeasonsForSeries(params: {
       };
     }
 
-    // Single-season live show -> always mirror main Founder's Cut score even if TMDB season air_date lags by a few days
-    if (merged.length === 1 && !isSeriesUpcoming && seriesFoundersCutScore > 0) {
-      return {
-        ...season,
-        score: snapToSteppedScale(seriesFoundersCutScore),
-      };
-    }
-
-    // Upcoming season stays unrated
+    // Upcoming / announced (unreleased) season ALWAYS stays unrated & never keeps an AI review
     if (isSeasonUpcoming(season.airDate)) {
       return {
         ...season,
         score: null,
+        review: season.isPersonalReview ? season.review ?? null : null,
+      };
+    }
+
+    // Single-season live show -> mirror main Founder's Cut score once premiered
+    if (merged.length === 1 && !isSeriesUpcoming && seriesFoundersCutScore > 0) {
+      return {
+        ...season,
+        score: snapToSteppedScale(seriesFoundersCutScore),
       };
     }
 

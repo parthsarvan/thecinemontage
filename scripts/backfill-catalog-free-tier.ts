@@ -367,7 +367,8 @@ async function main() {
       const seasons = parseStoredSeasons(show.seasons);
       const targets = seasons.filter(
         (s) =>
-          ((seasons.length === 1 && !show.isUpcoming) || !isSeasonUpcoming(s.airDate)) &&
+          !isSeasonUpcoming(s.airDate) &&
+          (s.episodeCount === null || s.episodeCount > 0) &&
           !s.isPersonalReview &&
           (!s.review?.trim() || !/what\s+works\s*:/i.test(s.review))
       );
