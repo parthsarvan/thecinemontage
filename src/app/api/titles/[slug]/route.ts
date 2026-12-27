@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
+import {
+  PUBLIC_CARD_SELECT,
+  toPublicCardTitle,
+  toPublicTitle,
+  toRoomReviewDTO,
+} from "@/lib/serializers";
 import { findSimilarTitles } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
@@ -44,11 +49,12 @@ export async function GET(
 
     const publicTitle = toPublicTitle(title);
     const allDbTitles = await prisma.title.findMany({
-      where: { id: { not: title.id } },
+      where: { id: { not: title.id }, isUpcoming: false },
+      select: PUBLIC_CARD_SELECT,
     });
     const similarTitles = findSimilarTitles(
       publicTitle,
-      allDbTitles.map(toPublicTitle),
+      allDbTitles.map((row) => toPublicCardTitle(row)),
       10
     );
 

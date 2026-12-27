@@ -3,7 +3,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
+import {
+  PUBLIC_CARD_SELECT,
+  toPublicCardTitle,
+  toPublicTitle,
+  toRoomReviewDTO,
+} from "@/lib/serializers";
 import { findSimilarTitles } from "@/lib/feed";
 import { TitleDetailClient } from "@/components/TitleDetailClient";
 
@@ -32,10 +37,11 @@ export async function generateMetadata({
   }
 
   const label = title.type === "TV_SERIES" ? "TV Series" : "Movie";
-  // Intentionally omit the score so sharing creates curiosity and drives clicks
+  // Intentionally omit the score so sharing creates curiosity and drives clicks,
+  // while including "Review" so Google searches ("<title> review") match directly.
   const pageTitle = title.isUpcoming
     ? `${title.title} (${title.releaseYear}) — Coming Soon | theCineMontage`
-    : `${title.title} (${title.releaseYear}) — Should You Watch It? | theCineMontage`;
+    : `${title.title} (${title.releaseYear}) Review — Should You Watch It? | theCineMontage`;
   const description = title.isUpcoming
     ? `Get notified on theCineMontage the moment The Founder's Cut verdict drops for ${title.title} (${label}).`
     : `Check out The Founder's Cut, Approved Critics & The Room review for ${title.title} (${label}) on theCineMontage — 100% ad-free cinema verdicts.`;
@@ -97,7 +103,10 @@ export default async function TitleDetailPage({
 
   const publicTitle = toPublicTitle(title);
   const [otherTitles, user] = await Promise.all([
-    prisma.title.findMany({ where: { id: { not: title.id } } }),
+    prisma.title.findMany({
+      where: { id: { not: title.id }, isUpcoming: false },
+      select: PUBLIC_CARD_SELECT,
+    }),
     getCurrentUser(),
   ]);
 
@@ -120,7 +129,7 @@ export default async function TitleDetailPage({
 
   const similarTitles = findSimilarTitles(
     publicTitle,
-    otherTitles.map(toPublicTitle),
+    otherTitles.map((row) => toPublicCardTitle(row)),
     10
   );
 
