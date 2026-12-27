@@ -65,6 +65,23 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
   const primaryProvider = providers[0] ?? null;
   const extraProviderCount = Math.max(0, providers.length - 1);
 
+  // Detect returning-season Coming Soon cards ("S24 · Super Wings" or "Super Wings — Season 24")
+  // so we show a crisp season badge in the metadata row and never clip the season number!
+  const returningSeasonMatch = title.isUpcoming
+    ? title.title.match(/^S(\d+)\s*·\s*(.+)$/) ??
+      title.title.match(/^(.+?)\s*[—–-]\s*Season\s+(\d+)$/i)
+    : null;
+  const upcomingSeasonNumber = returningSeasonMatch
+    ? /^\d+$/.test(returningSeasonMatch[1])
+      ? returningSeasonMatch[1]
+      : returningSeasonMatch[2]
+    : null;
+  const displayTitle = returningSeasonMatch
+    ? /^\d+$/.test(returningSeasonMatch[1])
+      ? returningSeasonMatch[2]
+      : returningSeasonMatch[1]
+    : title.title;
+
   const handleHeartClick = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -113,7 +130,16 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
         <div>
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 truncate">
-              {title.type === "TV_SERIES" ? "TV" : "Movie"} •{" "}
+              {title.type === "TV_SERIES" ? "TV" : "Movie"}
+              {upcomingSeasonNumber ? (
+                <>
+                  {" "}•{" "}
+                  <span className="text-amber-300 font-black">
+                    S{upcomingSeasonNumber}
+                  </span>
+                </>
+              ) : null}{" "}
+              •{" "}
               {formatShortRelease(
                 title.releaseDate,
                 title.releaseYear,
@@ -127,7 +153,7 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
 
           <div className="mt-1 flex items-center justify-between gap-1.5">
             <h3 className="line-clamp-1 text-sm font-extrabold text-white group-hover:text-yellow-300 transition flex-1 min-w-0">
-              {title.title}
+              {displayTitle}
             </h3>
 
             {/* Direct Watchlist Heart Button */}

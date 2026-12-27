@@ -111,7 +111,7 @@ export function buildHomeFeed(
 
     returningSeasonUpcoming.push({
       ...t,
-      title: `${t.title} — Season ${nextSeason.seasonNumber}`,
+      title: `S${nextSeason.seasonNumber} · ${t.title}`,
       releaseDate: nextSeason.airDate,
       releaseYear: Number(nextSeason.airDate.slice(0, 4)) || t.releaseYear,
       posterUrl: nextSeason.posterUrl || t.posterUrl,

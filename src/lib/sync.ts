@@ -148,10 +148,38 @@ async function resolveReviewForScoreUpdate(params: {
 }
 
 /**
+ * Filters out live pro-wrestling / weekly sports broadcasts & non-scripted TV noise
+ * (e.g. AEW Dynamite, WWE Raw/SmackDown/NXT, UFC Fight Night, Talk/News/Soap/Reality)
+ * while preserving all real scripted shows — including multi-season dramas/comedies/anime.
+ */
+const NON_SCRIPTED_TV_GENRE_NAMES = new Set([
+  "talk",
+  "news",
+  "soap",
+  "reality",
+]);
+
+const LIVE_WRESTLING_OR_SPORTS_REGEX =
+  /\b(all elite wrestling|aew\s+(dynamite|collision|rampage)|wwe\s+(raw|monday night raw|smackdown|friday night smackdown|nxt|main event|speed)|tna\s+impact|impact wrestling|njpw|ring of honor|ufc\s+fight\s+night)\b/i;
+
+function isNonScriptedOrWrestlingBroadcast(
+  type: MediaType,
+  title: string,
+  genres: string[]
+): boolean {
+  if (type !== "TV_SERIES") return false;
+  if (LIVE_WRESTLING_OR_SPORTS_REGEX.test(title)) return true;
+  if (genres.some((g) => NON_SCRIPTED_TV_GENRE_NAMES.has(g.trim().toLowerCase()))) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * For movies, returns TMDB's releaseDate.
  * For returning TV series (e.g., Emily in Paris dropping a new season in 2026),
- * prefers the newest released season's airDate (up to 3 days ahead) so the
- * show surfaces in "Latest on theCineMontage" when a new season premieres.
+ * prefers the newest ALREADY-AIRED season's airDate (<= today UTC) so an unreleased
+ * upcoming season never prematurely bumps the scored show to #1 in "Latest Releases".
  */
 function resolveEffectiveReleaseDate(details: TmdbFullDetails): Date | null {
   const baseDate = details.releaseDate
@@ -161,13 +189,11 @@ function resolveEffectiveReleaseDate(details: TmdbFullDetails): Date | null {
     return baseDate;
   }
 
-  const cutoff = new Date();
-  cutoff.setUTCDate(cutoff.getUTCDate() + 3);
-  const cutoffIso = cutoff.toISOString().slice(0, 10);
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   const latestAiredSeason = details.seasons
     .map((s) => s.airDate)
-    .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= cutoffIso))
+    .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayIso))
     .sort()
     .pop();
 
@@ -404,7 +430,11 @@ export async function runIndustrySync(
           }
 
           const details = await getTmdbFullDetails(candidate.id, quota.type);
-          if (!details.posterUrl || !details.intro) {
+          if (
+            !details.posterUrl ||
+            !details.intro ||
+            isNonScriptedOrWrestlingBroadcast(quota.type, details.title, details.genres)
+          ) {
             skippedCount += 1;
             continue;
           }
@@ -612,7 +642,11 @@ export async function runIndustrySync(
 
         // Not in DB yet -> check details & industry match before importing
         const details = await getTmdbFullDetails(bestHit.tmdbId, bestHit.type);
-        if (!details.posterUrl || !details.intro) continue;
+        if (
+          !details.posterUrl ||
+          !details.intro ||
+          isNonScriptedOrWrestlingBroadcast(bestHit.type, details.title, details.genres)
+        ) continue;
         if (!titleMatchesIndustry(details, industry)) continue;
 
         if (details.imdbId) {
@@ -1441,7 +1475,11 @@ async function pullUpcomingForIndustry(
         let details = await getTmdbFullDetails(candidate.id, quota.type, {
           skipOmdb: true,
         });
-        if (!details.posterUrl || !details.intro) {
+        if (
+          !details.posterUrl ||
+          !details.intro ||
+          isNonScriptedOrWrestlingBroadcast(quota.type, details.title, details.genres)
+        ) {
           skipped += 1;
           continue;
         }
