@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   applicationName: "theCineMontage",
   title: "theCineMontage — Ad-Free Movie & TV Review Platform",
   description:
-    "Clean, ad-free Movie & TV reviews featuring The Founder's Cut and The Room on theCineMontage's signature 0–5 stepped scale.",
+    "Clean, ad-free Movie & TV reviews featuring The Founder's Cut, Approved Critics, and The Room on theCineMontage's signature 0–5 stepped scale.",
   alternates: {
     canonical: "/",
   },
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     url: SITE_URL,
     title: "theCineMontage — Ad-Free Movie & TV Review Platform",
     description:
-      "Honest, ad-free Movie & TV Series verdicts featuring The Founder's Cut and The Room — IMAX, Dolby, 4K big-TV, couch night, or hard pass.",
+      "Honest, ad-free Movie & TV Series verdicts featuring The Founder's Cut, Approved Critics, and The Room — IMAX, Dolby, 4K big-TV, couch night, or hard pass.",
     images: [{ url: "/logo.png", width: 512, height: 512, alt: "theCineMontage" }],
   },
   itunes: {
@@ -54,7 +54,7 @@ const SITE_JSON_LD = {
       url: SITE_URL,
       name: "theCineMontage",
       description:
-        "Ad-free Movie & TV Series review platform featuring The Founder's Cut and The Room.",
+        "Ad-free Movie & TV Series review platform featuring The Founder's Cut, Approved Critics, and The Room.",
       potentialAction: {
         "@type": "SearchAction",
         target: `${SITE_URL}/explore?q={search_term_string}`,

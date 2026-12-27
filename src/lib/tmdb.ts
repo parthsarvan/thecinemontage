@@ -1241,15 +1241,16 @@ export async function discoverTmdbRecentWindow(params: {
   const start = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000);
   const end = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
 
-  // Opening-week titles have fewer TMDB votes at first; keep thresholds gentle
+  // Opening-week titles have fewer TMDB votes at first (e.g. major Dec theatrical/OTT drops
+  // that already have IGN/RT/IMDb scores); keep discovery gentle and let score/quality gates filter.
   const minVotesOverride =
     industry === "HOLLYWOOD"
       ? type === "TV_SERIES"
-        ? 8
-        : 15
+        ? 5
+        : 5
       : industry === "BOLLYWOOD"
-        ? 3
-        : 5;
+        ? 2
+        : 4;
 
   const dateGte = start.toISOString().slice(0, 10);
   const dateLte = end.toISOString().slice(0, 10);

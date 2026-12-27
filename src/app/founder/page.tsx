@@ -6,6 +6,7 @@ import {
   Clapperboard,
   Film,
   Sparkles,
+  Star,
   Tv,
   Users,
   EyeOff,
@@ -19,17 +20,18 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "The Founders — The Sarvan Brothers | theCineMontage",
   description:
-    "Meet The Sarvan Brothers, founders and creators of theCineMontage — the 100% ad-free Movie & TV review platform featuring The Founder's Cut and The Room.",
+    "Meet The Sarvan Brothers, founders and creators of theCineMontage — the 100% ad-free Movie & TV review platform featuring The Founder's Cut, Approved Critics, and The Room.",
   alternates: { canonical: "/founder" },
 };
 
 export default async function FounderPage() {
-  const [totalTitles, movieCount, seriesCount, roomReviewCount] =
+  const [totalTitles, movieCount, seriesCount, roomReviewCount, approvedCriticCount] =
     await Promise.all([
       prisma.title.count(),
       prisma.title.count({ where: { type: "MOVIE" } }),
       prisma.title.count({ where: { type: "TV_SERIES" } }),
       prisma.roomReview.count(),
+      prisma.user.count({ where: { isCritic: true } }),
     ]);
 
   return (
@@ -111,13 +113,13 @@ export default async function FounderPage() {
         ))}
       </section>
 
-      {/* The Manifesto — 3 Pillars */}
+      {/* The Manifesto — 4 Pillars */}
       <section className="space-y-4">
         <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
           The Philosophy
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-2.5">
             <Award className="h-5 w-5 text-yellow-400" />
             <h3 className="text-sm font-extrabold text-white">
@@ -130,15 +132,37 @@ export default async function FounderPage() {
             </p>
           </div>
 
+          <div className="rounded-2xl border border-purple-400/20 bg-[#10131d] p-5 space-y-2.5">
+            <Star className="h-5 w-5 fill-purple-400 text-purple-300" />
+            <h3 className="text-sm font-extrabold text-white">
+              Approved Critics
+            </h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Accredited independent film &amp; TV critics
+              {approvedCriticCount > 0
+                ? ` (${approvedCriticCount} approved and growing)`
+                : ""}{" "}
+              post verdicts on their own dedicated score pillar—isolated from
+              review-bombing, credited with their publication, and unlocked
+              early for press screenings.{" "}
+              <Link
+                href="/account#critic-apply"
+                className="font-bold text-purple-300 hover:text-purple-200 underline underline-offset-2"
+              >
+                Apply to join →
+              </Link>
+            </p>
+          </div>
+
           <div className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-2.5">
             <Users className="h-5 w-5 text-indigo-400" />
             <h3 className="text-sm font-extrabold text-white">The Room</h3>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Great cinema sparks conversation. Members rate every release on
-              the exact same stepped scale inside{" "}
+              Great cinema sparks conversation. Members rate every release—and
+              individual TV seasons—on the exact same stepped scale inside{" "}
               <strong className="text-zinc-200">The Room</strong>
               {roomReviewCount > 0 ? ` (${roomReviewCount} reviews and growing)` : ""}
-              , standing right beside The Founder&apos;s Cut.
+              , standing right beside The Founder&apos;s Cut and Approved Critics.
             </p>
           </div>
 

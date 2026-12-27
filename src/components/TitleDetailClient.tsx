@@ -156,12 +156,26 @@ export function TitleDetailClient({
       .sort((a, b) => b.seasonNumber - a.seasonNumber);
   }, [title.type, title.seasons]);
 
+  const allSeasonsDesc = React.useMemo(() => {
+    if (title.type !== "TV_SERIES") return [];
+    return [...(title.seasons ?? [])].sort(
+      (a, b) => b.seasonNumber - a.seasonNumber
+    );
+  }, [title.type, title.seasons]);
+
+  // Approved Critics can review upcoming press-screened seasons early too
+  const reviewableSeasonsDesc = user?.isCritic ? allSeasonsDesc : airedSeasonsDesc;
+
   const isMultiSeasonSeries =
     title.type === "TV_SERIES" && countAiredSeasons(title.seasons ?? []) > 1;
+  const hasMultipleReviewableSeasons =
+    title.type === "TV_SERIES" && reviewableSeasonsDesc.length > 1;
   const latestAiredSeasonNumber =
     isMultiSeasonSeries && airedSeasonsDesc.length > 0
       ? airedSeasonsDesc[0].seasonNumber
-      : 0;
+      : hasMultipleReviewableSeasons && reviewableSeasonsDesc.length > 0
+        ? reviewableSeasonsDesc[0].seasonNumber
+        : 0;
 
   // Which season is currently being filtered in Approved Critics / The Room (null = All)
   const [activeSeasonFilter, setActiveSeasonFilter] = useState<number | null>(null);
@@ -177,7 +191,8 @@ export function TitleDetailClient({
   const existingReviewForSelectedSeason = user
     ? userReviewsForTitle.find(
         (r) =>
-          r.seasonNumber === (isMultiSeasonSeries ? selectedReviewSeason : 0)
+          r.seasonNumber ===
+          (hasMultipleReviewableSeasons ? selectedReviewSeason : 0)
       ) ?? null
     : null;
 
@@ -201,7 +216,7 @@ export function TitleDetailClient({
   const openRateModalForSeason = (targetSeason?: number) => {
     setError(null);
     setFeedback(null);
-    const resolvedSeason = isMultiSeasonSeries
+    const resolvedSeason = hasMultipleReviewableSeasons
       ? targetSeason !== undefined
         ? targetSeason
         : activeSeasonFilter !== null
@@ -285,7 +300,7 @@ export function TitleDetailClient({
 
   const handleShare = async () => {
     const shareUrl = window.location.href;
-    const shareText = `Check out the review for "${title.title}" on theCineMontage — see The Founder's Cut & The Room verdict!`;
+    const shareText = `Check out the review for "${title.title}" on theCineMontage — see The Founder's Cut, Approved Critics & The Room verdict!`;
 
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
@@ -322,7 +337,7 @@ export function TitleDetailClient({
     setFeedback(null);
 
     try {
-      const targetSeason = isMultiSeasonSeries ? selectedReviewSeason : 0;
+      const targetSeason = hasMultipleReviewableSeasons ? selectedReviewSeason : 0;
       const res = await fetch(`/api/titles/${title.slug}/reviews`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -342,7 +357,7 @@ export function TitleDetailClient({
       });
       setShowConfirmModal(false);
       setShowRateModal(false);
-      const seasonSuffix = isMultiSeasonSeries
+      const seasonSuffix = hasMultipleReviewableSeasons
         ? ` (${formatSeasonLabel(targetSeason)})`
         : "";
       setFeedback(
@@ -883,6 +898,37 @@ export function TitleDetailClient({
                     <strong className="text-white">The Founder&apos;s Cut</strong>{" "}
                     score and watch verdict drop — zero spoilers, zero ads.
                   </p>
+
+                  {/* Early Critics Score Strip on Upcoming Titles (when 1+ Approved Critics post early!) */}
+                  {title.criticScore !== null && title.criticVerdict && title.criticReviewCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={scrollToReviews}
+                      className="w-full text-left flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-400/35 bg-purple-500/12 px-4 py-3 hover:border-purple-400/60 transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`flex h-11 min-w-[54px] items-center justify-center rounded-xl px-2.5 text-base font-black tabular-nums shadow-md ${title.criticVerdict.scoreBgClass}`}
+                        >
+                          {formatScore(title.criticScore)}
+                          <span className="text-[11px] font-bold opacity-75 ml-0.5">/5</span>
+                        </span>
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
+                            <Star className="h-3.5 w-3.5 fill-purple-400 text-purple-300 shrink-0" />
+                            Early Critics Score · {title.criticReviewCount}{" "}
+                            {title.criticReviewCount === 1 ? "Critic" : "Critics"}
+                          </p>
+                          <p className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                            {title.criticVerdict.message}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold text-purple-200 shrink-0">
+                        Read Early Reviews ↓
+                      </span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div
@@ -1221,9 +1267,11 @@ export function TitleDetailClient({
             networkOrStudio={title.networkOrStudio}
             seasons={title.seasons}
             onRateSeason={
-              !title.isUpcoming && isMultiSeasonSeries
+              user?.isCritic
                 ? (seasonNum) => openRateModalForSeason(seasonNum)
-                : undefined
+                : !title.isUpcoming && isMultiSeasonSeries
+                  ? (seasonNum) => openRateModalForSeason(seasonNum)
+                  : undefined
             }
             isCriticUser={Boolean(user?.isCritic)}
           />
@@ -1297,103 +1345,118 @@ export function TitleDetailClient({
           </div>
         )}
 
-        {/* Row 2A: APPROVED CRITICS — Dedicated Critic Reviews Section */}
-        {!title.isUpcoming && (
-          <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-5 w-1 rounded-full bg-purple-400" />
-                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                    Approved Critics
-                  </h2>
-                  <span className="rounded-full bg-purple-500/15 border border-purple-400/30 px-2.5 py-0.5 text-xs font-bold text-purple-200 tabular-nums">
-                    {criticReviews.length}
+        {/* Row 2A: APPROVED CRITICS — Always unlocked so accredited critics can post early screening reviews! */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="h-5 w-1 rounded-full bg-purple-400" />
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                  {title.isUpcoming ? "Early Approved Critics" : "Approved Critics"}
+                </h2>
+                <span className="rounded-full bg-purple-500/15 border border-purple-400/30 px-2.5 py-0.5 text-xs font-bold text-purple-200 tabular-nums">
+                  {criticReviews.length}
+                </span>
+              </div>
+
+              {title.criticScore !== null && title.criticVerdict && (
+                <div className="inline-flex items-center gap-2 rounded-full border border-purple-400/25 bg-[#10131d] pl-1.5 pr-3 py-1">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-black tabular-nums ${title.criticVerdict.scoreBgClass}`}
+                  >
+                    {formatScore(title.criticScore)}/5
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold ${title.criticVerdict.accentText}`}
+                  >
+                    {title.criticVerdict.shortTag}
                   </span>
                 </div>
-
-                {title.criticScore !== null && title.criticVerdict && (
-                  <div className="inline-flex items-center gap-2 rounded-full border border-purple-400/25 bg-[#10131d] pl-1.5 pr-3 py-1">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-black tabular-nums ${title.criticVerdict.scoreBgClass}`}
-                    >
-                      {formatScore(title.criticScore)}/5
-                    </span>
-                    <span
-                      className={`text-[11px] font-bold ${title.criticVerdict.accentText}`}
-                    >
-                      {title.criticVerdict.shortTag}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {user?.isCritic ? (
-                  <button
-                    type="button"
-                    onClick={() => openRateModalForSeason()}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition cursor-pointer"
-                  >
-                    <Star className="h-3.5 w-3.5 fill-white" />
-                    {isMultiSeasonSeries
-                      ? userReviewsForTitle.length > 0
-                        ? `Rate / Edit Seasons (${userReviewsForTitle.length})`
-                        : `Post Critic Review (S${latestAiredSeasonNumber})`
-                      : existingUserReview
-                        ? `Edit My Critic Review (${formatScore(existingUserReview.score)}/5)`
-                        : "Post Critic Review"}
-                  </button>
-                ) : (
-                  <Link
-                    href="/account#critic-apply"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/10 px-3.5 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/20 transition"
-                  >
-                    <Star className="h-3.5 w-3.5 fill-purple-300 text-purple-300" />
-                    Apply as a Critic →
-                  </Link>
-                )}
-              </div>
+              )}
             </div>
 
-            {criticReviews.length > 0 ? (
-              <div className="flex gap-4 overflow-x-auto pb-3 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {criticReviews.map((rev) => (
-                  <RoomReviewCard
-                    key={rev.id}
-                    review={rev}
-                    mediaType={title.type}
-                    isCurrentUser={user?.userId === rev.userId}
-                    isFollowedReviewer={followingIds.has(rev.userId)}
-                    canAdminDelete={user?.role === "ADMIN"}
-                    onDelete={handleDeleteReview}
-                    carouselMode
-                    showSeasonTag={isMultiSeasonSeries}
-                    onExpandReview={(r) => setExpandedRoomReview(r)}
-                    onShareCard={openRoomReviewCard}
-                  />
-                ))}
+            <div className="flex items-center gap-2">
+              {user?.isCritic ? (
+                <button
+                  type="button"
+                  onClick={() => openRateModalForSeason()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition cursor-pointer"
+                >
+                  <Star className="h-3.5 w-3.5 fill-white" />
+                  {hasMultipleReviewableSeasons
+                    ? userReviewsForTitle.length > 0
+                      ? `Rate / Edit Seasons (${userReviewsForTitle.length})`
+                      : `Post ${title.isUpcoming ? "Early " : ""}Critic Review (S${latestAiredSeasonNumber})`
+                    : existingUserReview
+                      ? `Edit My Critic Review (${formatScore(existingUserReview.score)}/5)`
+                      : title.isUpcoming
+                        ? "Post Early Critic Review"
+                        : "Post Critic Review"}
+                </button>
+              ) : (
+                <Link
+                  href="/account#critic-apply"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/10 px-3.5 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/20 transition"
+                >
+                  <Star className="h-3.5 w-3.5 fill-purple-300 text-purple-300" />
+                  Apply as a Critic →
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {criticReviews.length > 0 ? (
+            <div className="flex gap-4 overflow-x-auto pb-3 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {criticReviews.map((rev) => (
+                <RoomReviewCard
+                  key={rev.id}
+                  review={rev}
+                  mediaType={title.type}
+                  isCurrentUser={user?.userId === rev.userId}
+                  isFollowedReviewer={followingIds.has(rev.userId)}
+                  canAdminDelete={user?.role === "ADMIN"}
+                  onDelete={handleDeleteReview}
+                  carouselMode
+                  showSeasonTag={hasMultipleReviewableSeasons}
+                  onExpandReview={(r) => setExpandedRoomReview(r)}
+                  onShareCard={openRoomReviewCard}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-purple-400/20 bg-purple-500/[0.05] px-5 py-4">
+              <div className="space-y-0.5">
+                <p className="text-sm font-bold text-white">
+                  {title.isUpcoming
+                    ? `No early Approved Critic reviews for ${title.title} yet`
+                    : `No Approved Critic reviews for ${title.title} yet`}
+                </p>
+                <p className="text-xs text-zinc-400">
+                  {title.isUpcoming
+                    ? "Accredited critics with press-screening or festival access can post early verdicts ahead of release day — while The Room stays locked until opening day."
+                    : "Critic scores stay separate from audience ratings so they are never skewed by review-bombing. Publish on YouTube, RT, IMDb, IGN, or a film blog?"}
+                </p>
               </div>
-            ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-purple-400/20 bg-purple-500/[0.05] px-5 py-4">
-                <div className="space-y-0.5">
-                  <p className="text-sm font-bold text-white">
-                    No Approved Critic reviews for {title.title} yet
-                  </p>
-                  <p className="text-xs text-zinc-400">
-                    Critic scores stay separate from audience ratings so they are never skewed by review-bombing. Publish on YouTube, RT, IMDb, IGN, or a film blog?
-                  </p>
-                </div>
+              {user?.isCritic ? (
+                <button
+                  type="button"
+                  onClick={() => openRateModalForSeason()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition shrink-0 cursor-pointer"
+                >
+                  <Star className="h-3.5 w-3.5 fill-white" />
+                  {title.isUpcoming ? "Post Early Review" : "Post Critic Review"}
+                </button>
+              ) : (
                 <Link
                   href="/account#critic-apply"
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 transition shrink-0"
                 >
                   Apply to Join Critics →
                 </Link>
-              </div>
-            )}
-          </section>
-        )}
+              )}
+            </div>
+          )}
+        </section>
 
         {/* Row 2B: THE ROOM — Audience Reviews Carousel (Standard + Verified Members) */}
         {title.isUpcoming ? (
@@ -1709,8 +1772,8 @@ export function TitleDetailClient({
               </div>
             ) : (
               <form onSubmit={handleRequestSaveReview} className="space-y-4">
-                {/* Multi-Season Picker (Latest aired season selected by default!) */}
-                {isMultiSeasonSeries && (
+                {/* Multi-Season Picker (Latest aired season selected by default; Critics can also pick upcoming seasons!) */}
+                {hasMultipleReviewableSeasons && (
                   <div className="space-y-2 rounded-2xl border border-white/10 bg-[#08090d] p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">
@@ -1724,8 +1787,9 @@ export function TitleDetailClient({
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {airedSeasonsDesc.map((s) => {
+                      {reviewableSeasonsDesc.map((s) => {
                         const active = selectedReviewSeason === s.seasonNumber;
+                        const isUpcomingSeason = isSeasonUpcoming(s.airDate);
                         const hasMine = userReviewsForTitle.some(
                           (r) => r.seasonNumber === s.seasonNumber
                         );
@@ -1742,9 +1806,11 @@ export function TitleDetailClient({
                           >
                             <span>
                               S{s.seasonNumber}
-                              {s.seasonNumber === latestAiredSeasonNumber
-                                ? " · Latest"
-                                : ""}
+                              {isUpcomingSeason
+                                ? " · Early"
+                                : s.seasonNumber === latestAiredSeasonNumber
+                                  ? " · Latest"
+                                  : ""}
                             </span>
                             {hasMine && (
                               <span

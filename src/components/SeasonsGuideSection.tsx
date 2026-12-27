@@ -116,7 +116,6 @@ export function SeasonsGuideSection({
 
   const activeCriticVerdict =
     activeSeason &&
-    !activeUpcoming &&
     activeSeason.criticScore !== null &&
     activeSeason.criticScore > 0
       ? getVerdict(activeSeason.criticScore, "TV_SERIES")
@@ -671,8 +670,47 @@ export function SeasonsGuideSection({
                       </div>
                     </div>
                   ) : isUpcomingDate(activeSeason.airDate) ? (
-                    <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs font-bold text-amber-300">
-                      Coming Soon — Season verdict &amp; review will unlock once episodes premiere.
+                    <div className="space-y-3">
+                      {activeCriticVerdict && activeSeason.criticScore !== null && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-400/35 bg-purple-500/10 p-4">
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`flex h-12 min-w-[56px] items-center justify-center rounded-xl px-2.5 text-lg font-black tabular-nums ${activeCriticVerdict.scoreBgClass}`}
+                            >
+                              {formatScore(activeSeason.criticScore)}/5
+                            </span>
+                            <div>
+                              <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
+                                <Star className="h-3 w-3 fill-purple-400 text-purple-300" />
+                                Early Critics Score · {activeSeason.criticReviewCount}{" "}
+                                {activeSeason.criticReviewCount === 1 ? "critic" : "critics"}
+                              </p>
+                              <p className="text-xs font-bold text-white mt-0.5">
+                                {activeCriticVerdict.message}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs font-bold text-amber-300">
+                        <span>
+                          Coming Soon — Founder&apos;s Cut &amp; Room verdicts unlock once episodes premiere.
+                        </span>
+                        {isCriticUser && onRateSeason && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetNum = activeSeason.seasonNumber;
+                              setActiveIndex(null);
+                              onRateSeason(targetNum);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-purple-500 px-3 py-1.5 text-[11px] font-black text-white hover:bg-purple-400 transition cursor-pointer shrink-0"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Post Early Critic Review
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-zinc-400">

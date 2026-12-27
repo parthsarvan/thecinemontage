@@ -32,11 +32,22 @@ export async function POST(
     }
 
     const { slug } = await context.params;
-    const title = await prisma.title.findUnique({ where: { slug } });
+    const [title, dbUser] = await Promise.all([
+      prisma.title.findUnique({ where: { slug } }),
+      prisma.user.findUnique({
+        where: { id: user.userId },
+        select: { isCritic: true },
+      }),
+    ]);
     if (!title) {
       return NextResponse.json({ error: "Title not found." }, { status: 404 });
     }
-    if (title.isUpcoming) {
+
+    const isApprovedCritic = Boolean(dbUser?.isCritic);
+
+    // Approved Critics attend press screenings & festivals ahead of public release,
+    // so they can post early reviews on upcoming titles while The Room stays locked until release day.
+    if (title.isUpcoming && !isApprovedCritic) {
       return NextResponse.json(
         {
           error:
@@ -56,14 +67,20 @@ export async function POST(
     }
 
     // Resolve seasonNumber:
-    // - Movies & single-aired-season TV shows always store seasonNumber = 0
+    // - Movies & single-season TV shows always store seasonNumber = 0
     // - Multi-season TV series accept 0 (Overall Series) or any aired season number
+    // - Approved Critics can ALSO review upcoming/press-screened seasons early!
     let seasonNumber = 0;
     if (title.type === "TV_SERIES") {
-      const airedSeasons = parseStoredSeasons(title.seasons).filter(
-        (s) => !isSeasonUpcoming(s.airDate)
-      );
-      if (airedSeasons.length > 1 && body.seasonNumber !== undefined && body.seasonNumber !== null) {
+      const allSeasons = parseStoredSeasons(title.seasons);
+      const eligibleSeasons = isApprovedCritic
+        ? allSeasons
+        : allSeasons.filter((s) => !isSeasonUpcoming(s.airDate));
+      if (
+        eligibleSeasons.length > 1 &&
+        body.seasonNumber !== undefined &&
+        body.seasonNumber !== null
+      ) {
         const parsedSeason = Math.floor(Number(body.seasonNumber));
         if (!Number.isFinite(parsedSeason) || parsedSeason < 0) {
           return NextResponse.json(
@@ -72,10 +89,10 @@ export async function POST(
           );
         }
         if (parsedSeason > 0) {
-          const validAired = airedSeasons.some(
+          const validSeason = eligibleSeasons.some(
             (s) => s.seasonNumber === parsedSeason
           );
-          if (!validAired) {
+          if (!validSeason) {
             return NextResponse.json(
               { error: "You can only review seasons that have already premiered." },
               { status: 400 }
@@ -157,11 +174,17 @@ export async function DELETE(
     }
 
     const { slug } = await context.params;
-    const title = await prisma.title.findUnique({ where: { slug } });
+    const [title, dbUser] = await Promise.all([
+      prisma.title.findUnique({ where: { slug } }),
+      prisma.user.findUnique({
+        where: { id: user.userId },
+        select: { isCritic: true },
+      }),
+    ]);
     if (!title) {
       return NextResponse.json({ error: "Title not found." }, { status: 404 });
     }
-    if (title.isUpcoming) {
+    if (title.isUpcoming && !dbUser?.isCritic && user.role !== "ADMIN") {
       return NextResponse.json(
         {
           error:

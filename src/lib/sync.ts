@@ -363,14 +363,14 @@ export async function runIndustrySync(
 
   try {
     const minFallbackVotes =
-      industry === "HOLLYWOOD" ? 20 : industry === "BOLLYWOOD" ? 3 : 10;
+      industry === "HOLLYWOOD" ? 10 : industry === "BOLLYWOOD" ? 3 : 6;
 
     // ------------------------------------------------------------------
     // STEP A: Rolling 21-Day New & Returning Releases (Movies + TV Series)
     // ------------------------------------------------------------------
     const quotas: Array<{ type: MediaType; maxNew: number }> = [
-      { type: "MOVIE", maxNew: 10 },
-      { type: "TV_SERIES", maxNew: 8 },
+      { type: "MOVIE", maxNew: 14 },
+      { type: "TV_SERIES", maxNew: 10 },
     ];
 
     for (const quota of quotas) {

@@ -313,12 +313,13 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
       ? UPCOMING_VERDICT
       : getVerdict(title.foundersCutScore, mediaType),
     foundersCutReview: title.isUpcoming ? null : title.foundersCutReview,
-    criticScore: title.isUpcoming ? null : title.criticScore,
+    // Approved Critics can post early press-screening reviews on upcoming titles!
+    criticScore: title.criticScore,
     criticVerdict:
-      !title.isUpcoming && title.criticScore !== null
+      title.criticScore !== null
         ? getVerdict(title.criticScore, mediaType)
         : null,
-    criticReviewCount: title.isUpcoming ? 0 : title.criticReviewCount,
+    criticReviewCount: title.criticReviewCount,
     roomScore: title.isUpcoming ? null : title.roomScore,
     roomVerdict:
       !title.isUpcoming && title.roomScore !== null

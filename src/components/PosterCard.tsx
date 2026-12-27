@@ -195,6 +195,15 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
                 <CalendarClock className="h-3 w-3 shrink-0" />
                 {formatCountdown(title.releaseDate)}
               </span>
+              {title.criticScore !== null && title.criticVerdict && (
+                <span
+                  title={`Early Critics Score (${title.criticReviewCount} ${title.criticReviewCount === 1 ? "critic" : "critics"})`}
+                  className={`inline-flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] font-black tabular-nums ${title.criticVerdict.badgeClass}`}
+                >
+                  <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
+                  {formatScore(title.criticScore)}
+                </span>
+              )}
             </div>
 
             <button

@@ -38,7 +38,7 @@ export async function generateMetadata({
     : `${title.title} (${title.releaseYear}) — Should You Watch It? | theCineMontage`;
   const description = title.isUpcoming
     ? `Get notified on theCineMontage the moment The Founder's Cut verdict drops for ${title.title} (${label}).`
-    : `Check out The Founder's Cut & The Room review for ${title.title} (${label}) on theCineMontage — 100% ad-free cinema verdicts.`;
+    : `Check out The Founder's Cut, Approved Critics & The Room review for ${title.title} (${label}) on theCineMontage — 100% ad-free cinema verdicts.`;
   const shareImage = title.backdropUrl || title.posterUrl;
 
   return {

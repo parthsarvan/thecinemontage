@@ -56,7 +56,7 @@ const GLOBAL_ROWS: ComparisonRow[] = [
   },
   {
     feature: "Movies & TV Series Together",
-    subtitle: "Unified catalog, dual scores, trailers & watchlists for both",
+    subtitle: "Unified catalog, three-tier scores, per-season reviews, trailers & watchlists",
     cinemontage: { kind: "yes" },
     others: [
       { kind: "yes" },
@@ -194,8 +194,8 @@ const INDIAN_ROWS: ComparisonRow[] = [
     ],
   },
   {
-    feature: "Dual Scores (Editorial + Room Community)",
-    subtitle: "The Founder's Cut side-by-side with verified member verdicts in The Room",
+    feature: "Three Perspectives (Founder + Critics + Room)",
+    subtitle: "The Founder's Cut, isolated Approved Critics (★), and verified members in The Room",
     cinemontage: { kind: "yes" },
     others: [
       { kind: "partial", label: "Community" },
