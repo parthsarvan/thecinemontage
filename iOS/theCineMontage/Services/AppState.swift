@@ -57,6 +57,7 @@ final class AppState {
     var unreadNotificationCount: Int = 0
     var showNotificationsSheet = false
     var showWrappedSheet = false
+    var showAccountSheet = false
     var hideChromeOnScroll = false
     var pendingDeepLinkSlug: String? = nil
     var lastUpdatedTitle: PublicTitleDTO? = nil

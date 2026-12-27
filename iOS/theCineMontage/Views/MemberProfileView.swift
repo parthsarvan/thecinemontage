@@ -133,16 +133,13 @@ struct MemberProfileView: View {
     private func headerCard(_ profile: MemberPublicProfileDTO) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 14) {
-                Text(initials(for: profile.name))
-                    .font(.title3.weight(.black))
-                    .foregroundStyle(profile.isApprovedCritic ? .white : .black)
-                    .frame(width: 58, height: 58)
-                    .background(
-                        profile.isApprovedCritic
-                            ? AnyShapeStyle(LinearGradient(colors: [CinemaTheme.purpleAccent, CinemaTheme.indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            : AnyShapeStyle(CinemaTheme.gold),
-                        in: Circle()
-                    )
+                UserAvatarView(
+                    name: profile.name,
+                    avatarURL: profile.resolvedAvatarURL,
+                    size: 58,
+                    isCritic: profile.isApprovedCritic,
+                    ringColor: profile.isApprovedCritic ? CinemaTheme.purpleAccent.opacity(0.6) : CinemaTheme.gold.opacity(0.5)
+                )
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {

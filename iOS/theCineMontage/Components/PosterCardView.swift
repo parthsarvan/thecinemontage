@@ -128,22 +128,41 @@ struct PosterCardView: View {
                 }
 
                 if title.isUpcomingRelease {
-                    // Coming Soon Countdown + Direct Notify Me Button
-                    HStack(spacing: 4) {
-                        Image(systemName: "calendar.badge.clock")
-                            .font(.system(size: 9.5, weight: .bold))
-                        Text(title.countdownBadge)
-                            .font(.system(size: 10, weight: .bold))
-                            .lineLimit(1)
+                    // Coming Soon Countdown (+ Early Approved Critics badge if already reviewed)
+                    HStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "calendar.badge.clock")
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text(title.countdownBadge)
+                                .font(.system(size: 10, weight: .bold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(CinemaTheme.goldText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(CinemaTheme.goldText.opacity(0.32), lineWidth: 0.8)
+                        )
+
+                        if let earlyCritic = title.criticScore, title.criticCount > 0 {
+                            HStack(spacing: 2.5) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                Text(CineScoring.format(earlyCritic))
+                                    .font(.system(size: 10, weight: .black).monospacedDigit())
+                            }
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                            .background(CinemaTheme.purpleAccent.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(CinemaTheme.purpleAccent.opacity(0.4), lineWidth: 0.8)
+                            )
+                        }
                     }
-                    .foregroundStyle(CinemaTheme.goldText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(CinemaTheme.goldText.opacity(0.32), lineWidth: 0.8)
-                    )
 
                     Button {
                         Haptics.light()

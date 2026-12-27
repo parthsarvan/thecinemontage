@@ -194,14 +194,25 @@ struct LiquidGlassGroup<Content: View>: View {
     }
 }
 
-/// Unified 1-tap Liquid Glass toolbar menu (Alerts + Diary & Wrapped + Dark/Light Mode)
-/// Replaces 3 separate stacked pills with a single clean button.
+/// Unified 1-tap Liquid Glass toolbar menu (Account + Alerts + Diary & Wrapped + Dark/Light Mode)
+/// Mirrors Web's sleek user dropdown and frees up a main tab slot for Approved Critics.
 struct QuickActionsToolbarMenu: View {
     @Environment(AppState.self) private var appState
     var onOpenWrapped: (() -> Void)? = nil
 
     var body: some View {
         Menu {
+            Button {
+                Haptics.light()
+                appState.showAccountSheet = true
+            } label: {
+                if let user = appState.user {
+                    Label(user.name, systemImage: "person.crop.circle.fill")
+                } else {
+                    Label("Sign In / Account", systemImage: "person.crop.circle")
+                }
+            }
+
             if appState.user != nil {
                 Button {
                     Haptics.light()
@@ -225,9 +236,9 @@ struct QuickActionsToolbarMenu: View {
                 } label: {
                     Label("Diary & Wrapped", systemImage: "book.pages.fill")
                 }
-
-                Divider()
             }
+
+            Divider()
 
             Button {
                 Haptics.light()
@@ -255,7 +266,7 @@ struct QuickActionsToolbarMenu: View {
                 }
             }
         }
-        .accessibilityLabel("Quick Menu")
+        .accessibilityLabel("Account & Quick Menu")
     }
 }
 

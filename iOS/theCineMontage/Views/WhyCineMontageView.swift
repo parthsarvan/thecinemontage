@@ -42,9 +42,9 @@ struct WhyCineMontageView: View {
             FeatureHighlight(
                 icon: "person.2.fill",
                 accent: CinemaTheme.indigo,
-                title: "The Room, Taste Match & Block",
-                desc: "Follow reviewers whose taste matches yours (live Taste Match %), surface friends first, and remove or block unwanted users anytime.",
-                cta: "Tap any reviewer in The Room",
+                title: "3 Perspectives: Founder, Critics & Room",
+                desc: "Founder's Cut, Approved Critics (isolated from review-bombing & unlocked early for press screenings), and The Room with live Taste Match %.",
+                cta: "Explore Approved Critics & The Room",
                 destination: .none
             ),
             FeatureHighlight(
@@ -105,6 +105,8 @@ struct WhyCineMontageView: View {
                 Row(feature: "100% Ad-Free (Free)", cm: .yes("Free"), others: [.no, .no, .no, .partial("Pro"), .partial("VIP")]),
                 Row(feature: "Movies & TV Together", cm: .yes(), others: [.yes(), .yes(), .yes(), .partial("Movies"), .yes()]),
                 Row(feature: "IMAX / Theater / Couch Scale", cm: .yes("21-pt"), others: [.no, .no, .no, .no, .no]),
+                Row(feature: "3 Scores (Founder + Critics + Room)", cm: .yes("3-Tier"), others: [.no, .partial("2-Tier"), .no, .no, .no]),
+                Row(feature: "Per-Season TV Ratings", cm: .yes(), others: [.no, .partial("Partial"), .partial("Articles"), .no, .yes()]),
                 Row(feature: "Equal Global Cinema", cm: .yes(), others: [.partial("Uneven"), .partial("West"), .partial("West"), .partial("Indie"), .partial("Partial")]),
                 Row(feature: "Tonight's Pick Finder", cm: .yes(), others: [.no, .no, .no, .partial("Pro"), .partial("VIP")]),
                 Row(feature: "Zero-Spoiler Push Alerts", cm: .yes(), others: [.no, .no, .no, .no, .partial("Air Dates")]),

@@ -52,10 +52,17 @@ struct FounderView: View {
                 )
 
                 pillarCard(
+                    icon: "star.fill",
+                    color: CinemaTheme.purpleAccent,
+                    title: "Approved Critics",
+                    body: "Independent film and TV critics vetted by merit power a dedicated Critics Score on every movie and TV season — completely isolated from audience review-bombing and unlocked early for press screenings."
+                )
+
+                pillarCard(
                     icon: "person.2.fill",
                     color: CinemaTheme.indigo,
                     title: "The Room",
-                    body: "Members rate every movie and TV series on the exact same stepped scale inside The Room, standing right alongside The Founder's Cut."
+                    body: "Members rate every movie and TV season on the exact same stepped scale inside The Room, standing alongside The Founder's Cut and Approved Critics."
                 )
 
                 pillarCard(

@@ -15,6 +15,8 @@ struct TitleDetailView: View {
     // Composer & Sheets
     @State private var draftScore: Double = 3.5
     @State private var draftComment = ""
+    @State private var selectedReviewSeason: Int = 0
+    @State private var activeSeasonFilter: Int? = nil
     @State private var isSavingReview = false
     @State private var reviewMessage: String?
     @State private var reviewError: String?
@@ -83,6 +85,76 @@ struct TitleDetailView: View {
 
     private var audienceReviews: [RoomReviewDTO] {
         visibleReviews.filter { !$0.isApprovedCritic }
+    }
+
+    private var isMultiSeasonTV: Bool {
+        title.isMultiSeasonSeries
+    }
+
+    private var defaultReviewSeasonNumber: Int {
+        guard isMultiSeasonTV else { return 0 }
+        let aired = title.seasonsList.filter { !$0.isUpcomingSeason }
+        if let latest = aired.max(by: { $0.seasonNumber < $1.seasonNumber }) {
+            return latest.seasonNumber
+        }
+        if appState.user?.isApprovedCritic == true,
+           let first = title.seasonsList.min(by: { $0.seasonNumber < $1.seasonNumber }) {
+            return first.seasonNumber
+        }
+        return 0
+    }
+
+    private var myReviewsList: [RoomReviewDTO] {
+        guard let uid = appState.user?.userId else { return [] }
+        return reviews.filter { $0.userId == uid }
+    }
+
+    private func myReview(forSeason seasonNum: Int) -> RoomReviewDTO? {
+        myReviewsList.first { $0.seasonNum == seasonNum }
+    }
+
+    private var activeDraftReview: RoomReviewDTO? {
+        myReview(forSeason: isMultiSeasonTV ? selectedReviewSeason : 0)
+    }
+
+    private var displayedCriticReviews: [RoomReviewDTO] {
+        guard isMultiSeasonTV, let filter = activeSeasonFilter else { return criticReviews }
+        return criticReviews.filter { $0.seasonNum == filter }
+    }
+
+    private var displayedAudienceReviews: [RoomReviewDTO] {
+        guard isMultiSeasonTV, let filter = activeSeasonFilter else { return audienceReviews }
+        return audienceReviews.filter { $0.seasonNum == filter }
+    }
+
+    private func seasonBadgeLabel(_ seasonNum: Int) -> String {
+        seasonNum > 0 ? "Season \(seasonNum)" : "Overall Series"
+    }
+
+    private func openRateSheet(forSeason requestedSeason: Int? = nil) {
+        if appState.user == nil {
+            appState.presentAuth(.register)
+            return
+        }
+        let target: Int
+        if let requestedSeason, isMultiSeasonTV {
+            target = requestedSeason
+        } else if isMultiSeasonTV {
+            target = defaultReviewSeasonNumber
+        } else {
+            target = 0
+        }
+        selectedReviewSeason = target
+        if let existing = myReview(forSeason: target) {
+            draftScore = existing.score
+            draftComment = existing.comment ?? ""
+        } else {
+            draftScore = 3.5
+            draftComment = ""
+        }
+        reviewError = nil
+        reviewMessage = nil
+        showRateSheet = true
     }
 
     var body: some View {
@@ -175,10 +247,15 @@ struct TitleDetailView: View {
                                 }
                                 .padding(.horizontal, horizontalPadding)
                             }
-
-                            // Row 2A: Approved Critics Section
-                            approvedCriticsSection
                         }
+
+                        // Season Filter Bar for Multi-Season TV Series
+                        if isMultiSeasonTV && (!criticReviews.isEmpty || !audienceReviews.isEmpty) {
+                            seasonReviewsFilterBar
+                        }
+
+                        // Row 2A: Approved Critics Section (ALWAYS visible — unlocked early for press screenings!)
+                        approvedCriticsSection
 
                         // Row 2B: The Room Audience Horizontal Carousel
                         theRoomSection
@@ -204,6 +281,36 @@ struct TitleDetailView: View {
             .trackScrollForToolbarHiding($state.hideChromeOnScroll)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ShareLink(
+                        item: title.webShareURL,
+                        subject: Text("\(title.title) — theCineMontage"),
+                        message: Text(title.noSpoilerShareMessage)
+                    ) {
+                        Label(
+                            title.isUpcomingRelease ? "Share Upcoming Link" : "Share Review Link",
+                            systemImage: "link"
+                        )
+                    }
+
+                    if !title.isUpcomingRelease {
+                        Button {
+                            Haptics.light()
+                            openHeroShareCard()
+                        } label: {
+                            Label("Share HD Verdict Card", systemImage: "photo.on.rectangle.angled")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                }
+                .accessibilityLabel("Share")
+            }
+        }
         .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .tabBar)
         .onDisappear {
             appState.hideChromeOnScroll = false
@@ -265,7 +372,10 @@ struct TitleDetailView: View {
                     seriesTitle: title.title,
                     seriesPosterUrl: title.posterUrl,
                     seasons: title.seasonsList,
-                    activeIndex: sheet.index
+                    activeIndex: sheet.index,
+                    onRateSeason: { seasonNum in
+                        openRateSheet(forSeason: seasonNum)
+                    }
                 )
             }
         }
@@ -310,37 +420,46 @@ struct TitleDetailView: View {
                 .shadow(color: .black.opacity(0.65), radius: 14, y: 8)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Text(title.type.displayName.uppercased())
-                            .font(.system(size: 10, weight: .black))
-                            .foregroundStyle(CinemaTheme.gold)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
-                            .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8))
-
-                        if let cert = title.certification, !cert.isEmpty {
-                            Text(cert)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text(title.type.displayName.uppercased())
                                 .font(.system(size: 10, weight: .black))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3.5)
-                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.9)
-                                )
+                                .foregroundStyle(CinemaTheme.gold)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(CinemaTheme.gold.opacity(0.16), in: Capsule())
+                                .overlay(Capsule().strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 0.8))
+
+                            if let cert = title.certification, !cert.isEmpty {
+                                Text(cert)
+                                    .font(.system(size: 10, weight: .black))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3.5)
+                                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.9)
+                                    )
+                            }
                         }
 
-                        Text(title.formattedReleaseBadge)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.82))
-
-                        if let runtime = title.runtime {
-                            Text("• \(runtime)")
+                        HStack(spacing: 5) {
+                            Text(title.formattedReleaseBadge)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.75))
+                                .foregroundStyle(.white.opacity(0.84))
                                 .lineLimit(1)
+
+                            if let runtime = title.runtime {
+                                Text("• \(runtime)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.76))
+                                    .lineLimit(1)
+                            }
                         }
                     }
 
@@ -397,7 +516,7 @@ struct TitleDetailView: View {
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // 3. Quick Actions: Notify Me / Watchlist / Log Watched Venue / Verdict Card / Share Review
+            // 3. Quick Actions: Notify Me / Watchlist / Log Watched Venue (Share Link & HD Verdict Card live in top-right Share menu)
             ScrollView(.horizontal, showsIndicators: false) {
                 LiquidGlassGroup(spacing: 10) {
                     HStack(spacing: 10) {
@@ -507,43 +626,7 @@ struct TitleDetailView: View {
                                     interactive: true
                                 )
                             }
-
-                            // 1-Tap HD Verdict Card PNG Generator
-                            Button {
-                                Haptics.light()
-                                openHeroShareCard()
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "photo.on.rectangle.angled")
-                                        .foregroundStyle(CinemaTheme.gold)
-                                    Text("Verdict Card")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.white)
-                                }
-                                .padding(.horizontal, 15)
-                                .padding(.vertical, 10)
-                                .liquidGlassPill(borderTint: CinemaTheme.gold.opacity(0.55), interactive: true)
-                            }
-                            .buttonStyle(.plain)
                         }
-
-                        // No-Spoiler Native iOS Share Review Link
-                        ShareLink(
-                            item: title.webShareURL,
-                            subject: Text("\(title.title) — theCineMontage"),
-                            message: Text(title.noSpoilerShareMessage)
-                        ) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "square.and.arrow.up")
-                                Text(title.isUpcomingRelease ? "Share Upcoming" : "Share Review")
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 15)
-                            .padding(.vertical, 10)
-                            .liquidGlassPill(interactive: true)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -979,6 +1062,38 @@ struct TitleDetailView: View {
                 .font(.caption)
                 .foregroundStyle(CinemaTheme.textSecondary)
                 .lineSpacing(3)
+
+            if let earlyScore = title.criticScore, let earlyVerdict = title.criticVerdict, title.criticCount > 0 {
+                HStack(spacing: 12) {
+                    Text(CineScoring.format(earlyScore))
+                        .font(.headline.weight(.black).monospacedDigit())
+                        .foregroundStyle(earlyVerdict.tier.scoreBadgeText)
+                        .frame(width: 44, height: 40)
+                        .background(earlyVerdict.tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "star.fill")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(CinemaTheme.purpleAccent)
+                            Text("EARLY APPROVED CRITICS (\(title.criticCount))")
+                                .font(.system(size: 10, weight: .black))
+                                .foregroundStyle(CinemaTheme.purpleAccent)
+                        }
+                        Text(earlyVerdict.message)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(CinemaTheme.purpleAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(CinemaTheme.purpleAccent.opacity(0.35), lineWidth: 0.9)
+                )
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1113,15 +1228,7 @@ struct TitleDetailView: View {
                                     .frame(width: 146, height: 218)
                                     .clipped()
 
-                                    if let score, let verdict {
-                                        Text("\(CineScoring.format(score))/5")
-                                            .font(.system(size: 10.5, weight: .black).monospacedDigit())
-                                            .foregroundStyle(verdict.tier.scoreBadgeText)
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 3.5)
-                                            .background(verdict.tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                            .padding(8)
-                                    } else if upcoming {
+                                    if upcoming {
                                         Text("Coming Soon")
                                             .font(.system(size: 9.5, weight: .heavy))
                                             .foregroundStyle(CinemaTheme.gold)
@@ -1129,7 +1236,7 @@ struct TitleDetailView: View {
                                             .padding(.vertical, 3.5)
                                             .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                             .padding(8)
-                                    } else if season.isBrandNewSeason {
+                                    } else if season.isBrandNewSeason && score == nil {
                                         Text("New")
                                             .font(.system(size: 9.5, weight: .heavy))
                                             .foregroundStyle(CinemaTheme.gold)
@@ -1157,6 +1264,55 @@ struct TitleDetailView: View {
                                                 .font(.system(size: 10.5))
                                                 .foregroundStyle(CinemaTheme.textMuted)
                                                 .lineLimit(1)
+                                        }
+                                    }
+
+                                    // 3-Score Per-Season Mini Strip: Founder | ★ Critics | 👥 Room
+                                    if !upcoming || season.calibratedCriticScore != nil {
+                                        HStack(spacing: 3.5) {
+                                            HStack(spacing: 2) {
+                                                Image(systemName: "rosette")
+                                                    .font(.system(size: 8.5, weight: .bold))
+                                                Text(score.map(CineScoring.format) ?? "—")
+                                                    .font(.system(size: 10, weight: .black).monospacedDigit())
+                                            }
+                                            .foregroundStyle(verdict?.tier.scoreBadgeText ?? CinemaTheme.textMuted)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 3)
+                                            .background(
+                                                verdict?.tier.scoreBadgeFill ?? CinemaTheme.subtleFill,
+                                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            )
+
+                                            let cs = season.calibratedCriticScore
+                                            HStack(spacing: 2) {
+                                                Image(systemName: "star.fill")
+                                                    .font(.system(size: 8))
+                                                Text(cs.map(CineScoring.format) ?? "—")
+                                                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                            }
+                                            .foregroundStyle(CinemaTheme.purpleAccent)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 3)
+                                            .background(
+                                                CinemaTheme.purpleAccent.opacity(0.13),
+                                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            )
+
+                                            let rs = season.calibratedRoomScore
+                                            HStack(spacing: 2) {
+                                                Image(systemName: "person.2.fill")
+                                                    .font(.system(size: 8))
+                                                Text(rs.map(CineScoring.format) ?? "—")
+                                                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                            }
+                                            .foregroundStyle(rs != nil ? CinemaTheme.indigo : CinemaTheme.textMuted)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 3)
+                                            .background(
+                                                rs != nil ? CinemaTheme.indigo.opacity(0.14) : CinemaTheme.subtleFill,
+                                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            )
                                         }
                                     }
 
@@ -1248,17 +1404,82 @@ struct TitleDetailView: View {
         }
     }
 
-    // MARK: - Row 2A: Approved Critics Section
+    // MARK: - Season Filter Bar (Multi-Season TV Series)
+    private var seasonReviewsFilterBar: some View {
+        let totalCount = criticReviews.count + audienceReviews.count
+        let orderedSeasons = title.seasonsList.sorted { $0.seasonNumber > $1.seasonNumber }
+        let overallCount = visibleReviews.filter { $0.seasonNum == 0 }.count
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("FILTER REVIEWS BY SEASON")
+                .font(.system(size: 10, weight: .black))
+                .foregroundStyle(CinemaTheme.textMuted)
+                .padding(.horizontal, horizontalPadding)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    seasonFilterPill(label: "All (\(totalCount))", isSelected: activeSeasonFilter == nil) {
+                        activeSeasonFilter = nil
+                    }
+                    ForEach(orderedSeasons) { s in
+                        let cnt = visibleReviews.filter { $0.seasonNum == s.seasonNumber }.count
+                        seasonFilterPill(
+                            label: cnt > 0 ? "S\(s.seasonNumber) (\(cnt))" : "Season \(s.seasonNumber)",
+                            isSelected: activeSeasonFilter == s.seasonNumber
+                        ) {
+                            activeSeasonFilter = s.seasonNumber
+                        }
+                    }
+                    if overallCount > 0 {
+                        seasonFilterPill(
+                            label: "Overall (\(overallCount))",
+                            isSelected: activeSeasonFilter == 0
+                        ) {
+                            activeSeasonFilter = 0
+                        }
+                    }
+                }
+                .padding(.horizontal, horizontalPadding)
+            }
+        }
+    }
+
+    private func seasonFilterPill(label: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.easeInOut(duration: 0.18)) { action() }
+        } label: {
+            Text(label)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(isSelected ? .black : CinemaTheme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    isSelected ? CinemaTheme.gold : CinemaTheme.surface,
+                    in: Capsule()
+                )
+                .overlay(
+                    Capsule().strokeBorder(
+                        isSelected ? Color.clear : CinemaTheme.subtleBorder,
+                        lineWidth: 0.9
+                    )
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Row 2A: Approved Critics Section (Unlocked Early on Upcoming Releases!)
     private var approvedCriticsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let upcoming = title.isUpcomingRelease
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Capsule()
                     .fill(CinemaTheme.purpleAccent)
                     .frame(width: 4, height: 20)
-                Text("Approved Critics")
+                Text(upcoming ? "Early Approved Critics" : "Approved Critics")
                     .font(.title3.weight(.black))
                     .foregroundStyle(CinemaTheme.textPrimary)
-                Text("\(criticReviews.count)")
+                Text("\(displayedCriticReviews.count)")
                     .font(.caption.weight(.bold).monospacedDigit())
                     .foregroundStyle(CinemaTheme.purpleAccent)
                     .padding(.horizontal, 8)
@@ -1270,15 +1491,17 @@ struct TitleDetailView: View {
                 if appState.user?.isApprovedCritic == true {
                     Button {
                         Haptics.light()
-                        reviewError = nil
-                        reviewMessage = nil
-                        showRateSheet = true
+                        openRateSheet()
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "star.fill")
                                 .font(.caption2)
-                            Text(myReview != nil ? "Edit Critic Review" : "Post Critic Review")
-                                .font(.caption.weight(.black))
+                            Text(
+                                upcoming
+                                    ? (!myReviewsList.isEmpty ? "Edit Early Review" : "Post Early Review")
+                                    : (!myReviewsList.isEmpty ? "Edit Critic Review" : "Post Critic Review")
+                            )
+                            .font(.caption.weight(.black))
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
@@ -1290,15 +1513,25 @@ struct TitleDetailView: View {
             }
             .padding(.horizontal, horizontalPadding)
 
-            if criticReviews.isEmpty {
+            if displayedCriticReviews.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("No Approved Critic reviews for \(title.title) yet")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(CinemaTheme.textPrimary)
-                    Text("Critic ratings stay separate from audience scores so they're never skewed. Publish film/TV reviews? Apply as a Critic in your Account tab.")
-                        .font(.caption)
-                        .foregroundStyle(CinemaTheme.textSecondary)
-                        .lineSpacing(3)
+                    Text(
+                        activeSeasonFilter != nil
+                            ? "No Approved Critic reviews for \(seasonBadgeLabel(activeSeasonFilter!)) yet"
+                            : (upcoming
+                                ? "No early press-screening reviews for \(title.title) yet"
+                                : "No Approved Critic reviews for \(title.title) yet")
+                    )
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.textPrimary)
+                    Text(
+                        upcoming
+                            ? "Approved Critics with press-screening access can publish early verdicts ahead of release day — isolated from audience scores."
+                            : "Critic ratings stay separate from audience scores so they're never skewed. Publish film/TV reviews? Apply as a Critic in Account."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                    .lineSpacing(3)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1311,7 +1544,7 @@ struct TitleDetailView: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(criticReviews) { rev in
+                        ForEach(displayedCriticReviews) { rev in
                             roomReviewCard(rev, fixedWidth: 296)
                         }
                     }
@@ -1352,7 +1585,7 @@ struct TitleDetailView: View {
                         Text("The Room Reviews")
                             .font(.title3.weight(.black))
                             .foregroundStyle(CinemaTheme.textPrimary)
-                        Text("\(audienceReviews.count)")
+                        Text("\(displayedAudienceReviews.count)")
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(CinemaTheme.textSecondary)
                             .padding(.horizontal, 8)
@@ -1361,7 +1594,7 @@ struct TitleDetailView: View {
 
                         Spacer()
 
-                        if !audienceReviews.isEmpty {
+                        if !displayedAudienceReviews.isEmpty {
                             Button("View All") {
                                 Haptics.light()
                                 showAllReviewsSheet = true
@@ -1378,22 +1611,21 @@ struct TitleDetailView: View {
 
                     // Primary Rate / Edit CTA (hidden for Approved Critics who use the Critics section above)
                     if appState.user?.isApprovedCritic != true {
+                        let primaryOwnReview = myReviewsList.first
                         HStack(spacing: 10) {
                             Button {
                                 Haptics.light()
-                                if appState.user == nil {
-                                    appState.presentAuth(.register)
-                                } else {
-                                    reviewError = nil
-                                    reviewMessage = nil
-                                    showRateSheet = true
-                                }
+                                openRateSheet(forSeason: activeSeasonFilter)
                             } label: {
                                 HStack(spacing: 6) {
-                                    Image(systemName: myReview != nil ? "pencil" : "plus")
+                                    Image(systemName: primaryOwnReview != nil ? "pencil" : "plus")
                                         .font(.caption.weight(.black))
-                                    Text(myReview != nil ? "Edit My Room Rating" : "Rate in The Room")
-                                        .font(.subheadline.weight(.black))
+                                    Text(
+                                        primaryOwnReview != nil
+                                            ? (isMultiSeasonTV ? "Rate / Edit Season" : "Edit My Room Rating")
+                                            : "Rate in The Room"
+                                    )
+                                    .font(.subheadline.weight(.black))
                                 }
                                 .foregroundStyle(.black)
                                 .padding(.horizontal, 16)
@@ -1402,10 +1634,10 @@ struct TitleDetailView: View {
                             }
                             .buttonStyle(.plain)
 
-                            if let myReview {
+                            if let primaryOwnReview {
                                 Button {
                                     Haptics.light()
-                                    openPersonalReviewCard(myReview)
+                                    openPersonalReviewCard(primaryOwnReview)
                                 } label: {
                                     HStack(spacing: 5) {
                                         Image(systemName: "photo.on.rectangle.angled")
@@ -1426,27 +1658,31 @@ struct TitleDetailView: View {
                     }
 
                     // Horizontal Carousel of Audience Room Cards
-                    if isLoadingDetails && audienceReviews.isEmpty {
+                    if isLoadingDetails && displayedAudienceReviews.isEmpty {
                         ProgressView()
                             .tint(CinemaTheme.goldText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 20)
-                    } else if audienceReviews.isEmpty {
-                        Text("The Room is quiet so far — be the first member to rate \(title.title).")
-                            .font(.footnote)
-                            .foregroundStyle(CinemaTheme.textMuted)
-                            .frame(maxWidth: .infinity)
-                            .padding(22)
-                            .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.9)
-                            )
-                            .padding(.horizontal, horizontalPadding)
+                    } else if displayedAudienceReviews.isEmpty {
+                        Text(
+                            activeSeasonFilter != nil
+                                ? "No Room reviews for \(seasonBadgeLabel(activeSeasonFilter!)) yet — be the first!"
+                                : "The Room is quiet so far — be the first member to rate \(title.title)."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(CinemaTheme.textMuted)
+                        .frame(maxWidth: .infinity)
+                        .padding(22)
+                        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.9)
+                        )
+                        .padding(.horizontal, horizontalPadding)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: 14) {
-                                ForEach(Array(audienceReviews.prefix(20))) { rev in
+                                ForEach(Array(displayedAudienceReviews.prefix(20))) { rev in
                                     roomReviewCard(rev, fixedWidth: 296)
                                 }
                             }
@@ -1486,18 +1722,12 @@ struct TitleDetailView: View {
                     selectedMemberId = rev.userId
                 } label: {
                     HStack(spacing: 10) {
-                        Text(String(rev.userName.prefix(2)).uppercased())
-                            .font(.caption2.weight(.black))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(
-                                LinearGradient(
-                                    colors: [CinemaTheme.indigo, .purple],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Circle()
-                            )
+                        UserAvatarView(
+                            name: rev.userName,
+                            avatarURL: rev.resolvedAvatarURL,
+                            size: 36,
+                            isCritic: rev.isApprovedCritic
+                        )
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 5) {
@@ -1579,19 +1809,34 @@ struct TitleDetailView: View {
                 }
             }
 
-            // Single clean verdict pill (no duplicate shortTag prefix)
+            // Single clean verdict pill + optional Season badge
             HStack(spacing: 6) {
-                Circle()
-                    .fill(v.tier.barFill)
-                    .frame(width: 7, height: 7)
-                Text(v.message)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(v.tier.accentColor)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(v.tier.barFill)
+                        .frame(width: 7, height: 7)
+                    Text(v.message)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(v.tier.accentColor)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(CinemaTheme.subtleFill, in: Capsule())
+
+                if isMultiSeasonTV {
+                    Text(rev.seasonNum > 0 ? "S\(rev.seasonNum)" : "Overall")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundStyle(rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.goldText)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            (rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.gold).opacity(0.15),
+                            in: Capsule()
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(CinemaTheme.subtleFill, in: Capsule())
 
             // Exact plain-text user comment preserving user line breaks (4-line preview in carousel + Read Full Review)
             if !trimmedComment.isEmpty {
@@ -1689,18 +1934,12 @@ struct TitleDetailView: View {
                     // Reviewer & Score Header Card
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
-                            Text(String(rev.userName.prefix(2)).uppercased())
-                                .font(.subheadline.weight(.black))
-                                .foregroundStyle(.white)
-                                .frame(width: 46, height: 46)
-                                .background(
-                                    LinearGradient(
-                                        colors: [CinemaTheme.indigo, .purple],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    in: Circle()
-                                )
+                            UserAvatarView(
+                                name: rev.userName,
+                                avatarURL: rev.resolvedAvatarURL,
+                                size: 46,
+                                isCritic: rev.isApprovedCritic
+                            )
 
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 5) {
@@ -1830,9 +2069,11 @@ struct TitleDetailView: View {
         .preferredColorScheme(appState.theme.colorScheme)
     }
 
-    // MARK: - Rate in The Room Modal Sheet
+    // MARK: - Rate in The Room Modal Sheet (with Per-Season Picker for Multi-Season TV!)
     private var rateInTheRoomSheet: some View {
         let isCriticUser = appState.user?.isApprovedCritic == true
+        let currentExisting = activeDraftReview
+        let orderedSeasons = title.seasonsList.sorted { $0.seasonNumber > $1.seasonNumber }
 
         return NavigationStack {
             ScrollView {
@@ -1840,9 +2081,13 @@ struct TitleDetailView: View {
                     if isCriticUser {
                         HStack(spacing: 8) {
                             CriticBadgeView(pill: true)
-                            Text("Counts toward Approved Critics")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(CinemaTheme.textSecondary)
+                            Text(
+                                title.isUpcomingRelease
+                                    ? "Early Press Review — counts toward Approved Critics"
+                                    : "Counts toward Approved Critics"
+                            )
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CinemaTheme.textSecondary)
                             Spacer()
                         }
                         .padding(.horizontal, 12)
@@ -1852,6 +2097,120 @@ struct TitleDetailView: View {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .strokeBorder(CinemaTheme.purpleAccent.opacity(0.35), lineWidth: 0.9)
                         )
+                    }
+
+                    // Per-Season Picker for Multi-Season TV Series
+                    if isMultiSeasonTV {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("WHICH SEASON ARE YOU REVIEWING?")
+                                .font(.system(size: 10, weight: .black))
+                                .foregroundStyle(CinemaTheme.textMuted)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(orderedSeasons) { s in
+                                        let locked = s.isUpcomingSeason && !isCriticUser
+                                        let selected = selectedReviewSeason == s.seasonNumber
+                                        let hasRated = myReview(forSeason: s.seasonNumber) != nil
+
+                                        Button {
+                                            guard !locked else { return }
+                                            Haptics.selection()
+                                            selectedReviewSeason = s.seasonNumber
+                                            if let ex = myReview(forSeason: s.seasonNumber) {
+                                                draftScore = ex.score
+                                                draftComment = ex.comment ?? ""
+                                            } else {
+                                                draftScore = 3.5
+                                                draftComment = ""
+                                            }
+                                            reviewError = nil
+                                            reviewMessage = nil
+                                        } label: {
+                                            HStack(spacing: 5) {
+                                                if hasRated {
+                                                    Circle()
+                                                        .fill(selected ? .black : CinemaTheme.emeraldText)
+                                                        .frame(width: 6, height: 6)
+                                                }
+                                                Text(s.isUpcomingSeason && isCriticUser ? "S\(s.seasonNumber) (Early)" : "Season \(s.seasonNumber)")
+                                                    .font(.caption.weight(.bold))
+                                                if locked {
+                                                    Image(systemName: "lock.fill")
+                                                        .font(.system(size: 9))
+                                                }
+                                            }
+                                            .foregroundStyle(
+                                                locked
+                                                    ? CinemaTheme.textMuted.opacity(0.5)
+                                                    : (selected ? (isCriticUser ? .white : .black) : CinemaTheme.textPrimary)
+                                            )
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(
+                                                selected
+                                                    ? (isCriticUser ? CinemaTheme.purpleAccent : CinemaTheme.gold)
+                                                    : CinemaTheme.surface,
+                                                in: Capsule()
+                                            )
+                                            .overlay(
+                                                Capsule().strokeBorder(
+                                                    selected ? Color.clear : CinemaTheme.subtleBorder,
+                                                    lineWidth: 0.9
+                                                )
+                                            )
+                                        }
+                                        .disabled(locked)
+                                        .buttonStyle(.plain)
+                                    }
+
+                                    // Overall Series option
+                                    let overallSelected = selectedReviewSeason == 0
+                                    let hasOverall = myReview(forSeason: 0) != nil
+                                    Button {
+                                        Haptics.selection()
+                                        selectedReviewSeason = 0
+                                        if let ex = myReview(forSeason: 0) {
+                                            draftScore = ex.score
+                                            draftComment = ex.comment ?? ""
+                                        } else {
+                                            draftScore = 3.5
+                                            draftComment = ""
+                                        }
+                                        reviewError = nil
+                                        reviewMessage = nil
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            if hasOverall {
+                                                Circle()
+                                                    .fill(overallSelected ? .black : CinemaTheme.emeraldText)
+                                                    .frame(width: 6, height: 6)
+                                            }
+                                            Text("Overall Series")
+                                                .font(.caption.weight(.bold))
+                                        }
+                                        .foregroundStyle(
+                                            overallSelected ? (isCriticUser ? .white : .black) : CinemaTheme.textPrimary
+                                        )
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            overallSelected
+                                                ? (isCriticUser ? CinemaTheme.purpleAccent : CinemaTheme.gold)
+                                                : CinemaTheme.surface,
+                                            in: Capsule()
+                                        )
+                                        .overlay(
+                                            Capsule().strokeBorder(
+                                                overallSelected ? Color.clear : CinemaTheme.subtleBorder,
+                                                lineWidth: 0.9
+                                            )
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                     }
 
                     SteppedScorePickerView(selectedScore: $draftScore, mediaType: title.type)
@@ -1886,7 +2245,7 @@ struct TitleDetailView: View {
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(CinemaTheme.emeraldText)
 
-                            if let saved = myReview {
+                            if let saved = currentExisting ?? myReview {
                                 Button {
                                     showRateSheet = false
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -1920,8 +2279,8 @@ struct TitleDetailView: View {
                                 if isSavingReview { ProgressView().tint(isCriticUser ? .white : .black) }
                                 Text(
                                     isCriticUser
-                                        ? (myReview != nil ? "Update Critic Review" : "Post Approved Critic Review")
-                                        : (myReview != nil ? "Update My Review" : "Post to The Room")
+                                        ? (currentExisting != nil ? "Update Critic Review" : "Post Approved Critic Review")
+                                        : (currentExisting != nil ? "Update My Review" : "Post to The Room")
                                 )
                                     .font(.headline.weight(.black))
                             }
@@ -1936,7 +2295,7 @@ struct TitleDetailView: View {
                         .disabled(isSavingReview)
                         .buttonStyle(.plain)
 
-                        if myReview != nil {
+                        if currentExisting != nil {
                             Button {
                                 Task { await deleteMyReview() }
                             } label: {
@@ -1962,17 +2321,18 @@ struct TitleDetailView: View {
             }
             .alert(
                 isCriticUser
-                    ? (myReview != nil ? "Update Your Critic Score?" : "Post Your Critic Score?")
-                    : (myReview != nil ? "Update Your Room Score?" : "Post Your Room Score?"),
+                    ? (currentExisting != nil ? "Update Your Critic Score?" : "Post Your Critic Score?")
+                    : (currentExisting != nil ? "Update Your Room Score?" : "Post Your Room Score?"),
                 isPresented: $showConfirmReviewAlert
             ) {
                 Button("Cancel", role: .cancel) {}
-                Button(myReview != nil ? "Confirm & Update" : "Confirm & Post") {
+                Button(currentExisting != nil ? "Confirm & Update" : "Confirm & Post") {
                     Task { await submitReview() }
                 }
             } message: {
                 let chosen = CineScoring.verdict(for: draftScore, type: title.type)
-                Text("Rate \"\(title.title)\" \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
+                let scopeSuffix = isMultiSeasonTV ? " (\(seasonBadgeLabel(selectedReviewSeason)))" : ""
+                Text("Rate \"\(title.title)\"\(scopeSuffix) \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
             }
         }
         .preferredColorScheme(appState.theme.colorScheme)
@@ -1983,14 +2343,14 @@ struct TitleDetailView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    ForEach(audienceReviews) { rev in
+                    ForEach(displayedAudienceReviews) { rev in
                         roomReviewCard(rev, fixedWidth: nil)
                     }
                 }
                 .padding(16)
             }
             .background(CinemaTheme.background.ignoresSafeArea())
-            .navigationTitle("The Room (\(audienceReviews.count))")
+            .navigationTitle("The Room (\(displayedAudienceReviews.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -2046,6 +2406,7 @@ struct TitleDetailView: View {
     }
 
     private func openPersonalReviewCard(_ rev: RoomReviewDTO) {
+        let seasonTag = rev.seasonNum > 0 ? " • SEASON \(rev.seasonNum)" : ""
         let card = VerdictCardPayload(
             title: title.title,
             slug: title.slug,
@@ -2056,8 +2417,8 @@ struct TitleDetailView: View {
             score: rev.score,
             verdict: CineScoring.verdict(for: rev.score, type: title.type),
             sourceLabel: rev.isApprovedCritic
-                ? "★ Approved Critic • \(rev.userCriticPublication ?? rev.userName)"
-                : "My Verdict",
+                ? "★ Approved Critic • \(rev.userCriticPublication ?? rev.userName)\(seasonTag)"
+                : "My Verdict\(seasonTag)",
             reviewerName: rev.userName,
             quote: rev.comment,
             isCriticCard: rev.isApprovedCritic
@@ -2076,7 +2437,8 @@ struct TitleDetailView: View {
             self.reviews = detail.reviews
             self.similarTitles = detail.similarTitles
             self.myReview = detail.myReview
-            if let existing = detail.myReview {
+            self.selectedReviewSeason = defaultReviewSeasonNumber
+            if let existing = myReview(forSeason: selectedReviewSeason) ?? detail.myReview {
                 self.draftScore = existing.score
                 self.draftComment = existing.comment ?? ""
             }
@@ -2091,20 +2453,23 @@ struct TitleDetailView: View {
         reviewMessage = nil
         defer { isSavingReview = false }
 
+        let targetSeason = isMultiSeasonTV ? selectedReviewSeason : 0
         do {
             let res = try await APIClient.shared.submitReview(
                 slug: title.slug,
                 score: draftScore,
-                comment: draftComment
+                comment: draftComment,
+                seasonNumber: targetSeason
             )
             self.title = res.title
             appState.broadcastUpdatedTitle(res.title)
             self.myReview = res.review
-            self.reviews.removeAll { $0.userId == res.review.userId }
+            self.reviews.removeAll { $0.userId == res.review.userId && $0.seasonNum == res.review.seasonNum }
             self.reviews.insert(res.review, at: 0)
+            let scopeNote = isMultiSeasonTV ? " (\(seasonBadgeLabel(targetSeason)))" : ""
             self.reviewMessage = appState.user?.isApprovedCritic == true
-                ? "Your score is now live in Approved Critics!"
-                : "Your score is now live in The Room!"
+                ? "Your score\(scopeNote) is now live in Approved Critics!"
+                : "Your score\(scopeNote) is now live in The Room!"
             Haptics.success()
         } catch {
             self.reviewError = error.localizedDescription
@@ -2117,14 +2482,20 @@ struct TitleDetailView: View {
         reviewMessage = nil
         defer { isSavingReview = false }
 
+        let targetReview = activeDraftReview ?? myReview
         do {
-            let res = try await APIClient.shared.deleteMyReview(slug: title.slug)
+            let res = try await APIClient.shared.deleteMyReview(
+                slug: title.slug,
+                reviewId: targetReview?.id
+            )
             self.title = res.title
             appState.broadcastUpdatedTitle(res.title)
-            if let uid = appState.user?.userId {
+            if let rid = targetReview?.id {
+                self.reviews.removeAll { $0.id == rid }
+            } else if let uid = appState.user?.userId {
                 self.reviews.removeAll { $0.userId == uid }
             }
-            self.myReview = nil
+            self.myReview = myReviewsList.first
             self.draftScore = 3.5
             self.draftComment = ""
             self.reviewMessage = "Review removed."

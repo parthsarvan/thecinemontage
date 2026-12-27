@@ -1,6 +1,9 @@
 import SwiftUI
+import PhotosUI
 
 struct AccountView: View {
+    var onDismiss: (() -> Void)? = nil
+
     @Environment(AppState.self) private var appState
 
     @State private var account: AccountDetailsDTO?
@@ -44,6 +47,17 @@ struct AccountView: View {
     @State private var showCriticForm = false
     @State private var criticFeedback: String?
     @State private var criticError: String?
+    @State private var showCodeOfConduct = false
+
+    // Profile Photo Upload (v1.6)
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var isUploadingAvatar = false
+    @State private var avatarFeedback: String?
+    @State private var avatarError: String?
+
+    private var currentAvatarURL: String? {
+        account?.resolvedAvatarURL ?? appState.user?.resolvedAvatarURL
+    }
 
     private var isVerifiedMember: Bool {
         account?.isVerifiedMember ?? appState.user?.isVerifiedMember ?? false
@@ -69,10 +83,26 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    QuickActionsToolbarMenu()
+                if let onDismiss {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { onDismiss() }
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        QuickActionsToolbarMenu()
+                    }
                 }
+            }
+            .sheet(isPresented: $showCodeOfConduct) {
+                CriticsCodeOfConductSheet()
+            }
+            .onChange(of: selectedPhotoItem) { _, newItem in
+                guard let newItem else { return }
+                Task { await handlePhotoSelection(newItem) }
             }
             .navigationDestination(item: $selectedWatchlistTitle) { title in
                 TitleDetailView(initialTitle: title)
@@ -153,18 +183,39 @@ struct AccountView: View {
         ScrollView {
             VStack(spacing: 20) {
                 // Profile Card
+                let avatarDisplayName = appState.user?.name ?? "CM"
+                let avatarImageURL = currentAvatarURL
+                let avatarIsCritic = isApprovedCritic
+                let avatarUploading = isUploadingAvatar
+
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 14) {
-                        Text(String((appState.user?.name ?? "CM").prefix(2)).uppercased())
-                            .font(.headline.weight(.black))
-                            .foregroundStyle(isApprovedCritic ? .white : .black)
-                            .frame(width: 50, height: 50)
-                            .background(
-                                isApprovedCritic
-                                    ? AnyShapeStyle(LinearGradient(colors: [CinemaTheme.purpleAccent, CinemaTheme.indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    : AnyShapeStyle(CinemaTheme.gold),
-                                in: Circle()
-                            )
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            ZStack(alignment: .bottomTrailing) {
+                                UserAvatarView(
+                                    name: avatarDisplayName,
+                                    avatarURL: avatarImageURL,
+                                    size: 56,
+                                    isCritic: avatarIsCritic,
+                                    ringColor: avatarIsCritic ? CinemaTheme.purpleAccent.opacity(0.6) : CinemaTheme.gold.opacity(0.5)
+                                )
+                                if avatarUploading {
+                                    Circle()
+                                        .fill(Color.black.opacity(0.55))
+                                        .frame(width: 56, height: 56)
+                                        .overlay(ProgressView().tint(.white).scaleEffect(0.8))
+                                } else {
+                                    Image(systemName: "camera.fill")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(.black)
+                                        .padding(5)
+                                        .background(CinemaTheme.gold, in: Circle())
+                                        .overlay(Circle().stroke(CinemaTheme.surface, lineWidth: 1.5))
+                                }
+                            }
+                        }
+                        .disabled(avatarUploading)
+                        .buttonStyle(.plain)
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 5) {
@@ -226,6 +277,48 @@ struct AccountView: View {
                             .overlay(Capsule().strokeBorder(CinemaTheme.dangerBorder, lineWidth: 0.9))
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    // Profile Photo Actions
+                    HStack(spacing: 10) {
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "photo.badge.plus")
+                                    .font(.caption2.weight(.bold))
+                                Text(avatarImageURL != nil ? "Change Photo" : "Upload Photo")
+                                    .font(.caption.weight(.bold))
+                            }
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(CinemaTheme.subtleFill, in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.9))
+                        }
+                        .disabled(avatarUploading)
+                        .buttonStyle(.plain)
+
+                        if currentAvatarURL != nil {
+                            Button {
+                                Haptics.light()
+                                Task { await removeProfilePhoto() }
+                            } label: {
+                                Text("Remove Photo")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.dangerText)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .background(CinemaTheme.dangerFill, in: Capsule())
+                            }
+                            .disabled(isUploadingAvatar)
+                            .buttonStyle(.plain)
+                        }
+                        Spacer()
+                    }
+                    if let avatarFeedback {
+                        Text(avatarFeedback).font(.caption).foregroundStyle(CinemaTheme.emeraldText)
+                    }
+                    if let avatarError {
+                        Text(avatarError).font(.caption).foregroundStyle(CinemaTheme.dangerRed)
                     }
 
                     Divider().overlay(CinemaTheme.subtleBorder)
@@ -824,6 +917,20 @@ struct AccountView: View {
                                 .foregroundStyle(CinemaTheme.dangerRed)
                         }
 
+                        Button {
+                            Haptics.light()
+                            showCodeOfConduct = true
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "scale.3d")
+                                    .font(.caption2.weight(.bold))
+                                Text("Read Critics Code of Conduct")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+                        }
+                        .buttonStyle(.plain)
+
                         HStack(spacing: 10) {
                             Button {
                                 Haptics.light()
@@ -984,6 +1091,25 @@ struct AccountView: View {
 
             Divider().overlay(CinemaTheme.subtleBorder)
 
+            Button {
+                Haptics.light()
+                showCodeOfConduct = true
+            } label: {
+                HStack {
+                    Label("Critics Code of Conduct", systemImage: "scale.3d")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.purpleAccent)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                }
+                .padding(16)
+            }
+            .buttonStyle(.plain)
+
+            Divider().overlay(CinemaTheme.subtleBorder)
+
             NavigationLink {
                 PrivacyPolicyView()
             } label: {
@@ -1014,11 +1140,12 @@ struct AccountView: View {
         if let acc = try? await accTask {
             self.account = acc
             self.displayName = acc.name
-            // Keep appState.user fresh with latest verification & critic status
+            // Keep appState.user fresh with latest verification, critic & avatar status
             appState.user = AuthUser(
                 userId: acc.userId,
                 email: acc.email,
                 name: acc.name,
+                avatarUrl: acc.avatarUrl,
                 role: acc.role,
                 emailVerified: acc.emailVerified,
                 isCritic: acc.isCritic,
@@ -1026,6 +1153,65 @@ struct AccountView: View {
             )
         }
         self.criticApp = try? await criticTask
+    }
+
+    private func handlePhotoSelection(_ item: PhotosPickerItem) async {
+        isUploadingAvatar = true
+        avatarError = nil
+        avatarFeedback = nil
+        defer {
+            isUploadingAvatar = false
+            selectedPhotoItem = nil
+        }
+
+        do {
+            guard let rawData = try await item.loadTransferable(type: Data.self),
+                  let uiImage = UIImage(data: rawData) else {
+                avatarError = "Could not load the selected photo."
+                return
+            }
+
+            let targetSize = CGSize(width: 256, height: 256)
+            let renderer = UIGraphicsImageRenderer(size: targetSize)
+            let cropped = renderer.image { _ in
+                let srcSize = uiImage.size
+                let scale = max(targetSize.width / max(1, srcSize.width), targetSize.height / max(1, srcSize.height))
+                let drawWidth = srcSize.width * scale
+                let drawHeight = srcSize.height * scale
+                let origin = CGPoint(
+                    x: (targetSize.width - drawWidth) / 2.0,
+                    y: (targetSize.height - drawHeight) / 2.0
+                )
+                uiImage.draw(in: CGRect(origin: origin, size: CGSize(width: drawWidth, height: drawHeight)))
+            }
+
+            guard let jpegData = cropped.jpegData(compressionQuality: 0.84) else {
+                avatarError = "Could not process photo for upload."
+                return
+            }
+
+            _ = try await APIClient.shared.uploadAvatar(jpegData: jpegData)
+            await loadAccount()
+            avatarFeedback = "Profile photo updated!"
+            Haptics.success()
+        } catch {
+            avatarError = error.localizedDescription
+        }
+    }
+
+    private func removeProfilePhoto() async {
+        isUploadingAvatar = true
+        avatarError = nil
+        avatarFeedback = nil
+        defer { isUploadingAvatar = false }
+        do {
+            _ = try await APIClient.shared.removeAvatar()
+            await loadAccount()
+            avatarFeedback = "Profile photo removed."
+            Haptics.light()
+        } catch {
+            avatarError = error.localizedDescription
+        }
     }
 
     private func sendVerificationCode() async {

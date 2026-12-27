@@ -387,6 +387,7 @@ struct SeasonReviewReaderSheet: View {
     let seriesPosterUrl: String
     let seasons: [SeasonGuideDTO]
     @State var activeIndex: Int
+    var onRateSeason: ((Int) -> Void)? = nil
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -442,34 +443,111 @@ struct SeasonReviewReaderSheet: View {
                     .padding(14)
                     .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.goldText.opacity(0.5))
 
-                    // Scoreboard OR Coming Soon Banner
+                    // 3-Perspective Season Scoreboard OR Coming Soon Banner
                     if let score, let verdict {
-                        HStack(spacing: 12) {
-                            Text(CineScoring.format(score))
-                                .font(.title2.weight(.black).monospacedDigit())
-                                .foregroundStyle(verdict.tier.scoreBadgeText)
-                                .frame(width: 52, height: 52)
-                                .background(verdict.tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 12) {
+                                Text(CineScoring.format(score))
+                                    .font(.title2.weight(.black).monospacedDigit())
+                                    .foregroundStyle(verdict.tier.scoreBadgeText)
+                                    .frame(width: 52, height: 52)
+                                    .background(verdict.tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("SEASON \(season.seasonNumber) VERDICT")
-                                    .font(.caption2.weight(.black))
-                                    .foregroundStyle(CinemaTheme.goldText)
-                                Text(verdict.message)
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(CinemaTheme.textPrimary)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("FOUNDER'S CUT • SEASON \(season.seasonNumber)")
+                                        .font(.caption2.weight(.black))
+                                        .foregroundStyle(CinemaTheme.goldText)
+                                    Text(verdict.message)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.textPrimary)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+
+                            // Approved Critics & The Room per-season consensus strip
+                            HStack(spacing: 8) {
+                                let cScore = season.calibratedCriticScore
+                                let cVerdict = cScore.map { CineScoring.verdict(for: $0, type: .tvSeries) }
+                                HStack(spacing: 6) {
+                                    Image(systemName: "star.fill")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.purpleAccent)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("CRITICS")
+                                            .font(.system(size: 9, weight: .black))
+                                            .foregroundStyle(CinemaTheme.purpleAccent)
+                                        Text(
+                                            cScore != nil
+                                                ? "\(CineScoring.format(cScore!))/5 (\(season.criticCount))"
+                                                : "No reviews"
+                                        )
+                                        .font(.caption2.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(cVerdict?.tier.accentColor ?? CinemaTheme.textMuted)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(CinemaTheme.purpleAccent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(CinemaTheme.purpleAccent.opacity(0.28), lineWidth: 0.8)
+                                )
+
+                                let rScore = season.calibratedRoomScore
+                                let rVerdict = rScore.map { CineScoring.verdict(for: $0, type: .tvSeries) }
+                                HStack(spacing: 6) {
+                                    Image(systemName: "person.2.fill")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.indigo)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("THE ROOM")
+                                            .font(.system(size: 9, weight: .black))
+                                            .foregroundStyle(CinemaTheme.indigo)
+                                        Text(
+                                            rScore != nil
+                                                ? "\(CineScoring.format(rScore!))/5 (\(season.roomCount))"
+                                                : "No reviews"
+                                        )
+                                        .font(.caption2.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(rVerdict?.tier.accentColor ?? CinemaTheme.textMuted)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(CinemaTheme.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(CinemaTheme.indigo.opacity(0.28), lineWidth: 0.8)
+                                )
+                            }
                         }
                         .padding(14)
                         .cinemaCard(cornerRadius: 16, accentBorder: verdict.tier.badgeBorder)
                     } else if upcoming {
-                        HStack(spacing: 10) {
-                            Image(systemName: "calendar.badge.clock")
-                                .foregroundStyle(CinemaTheme.goldText)
-                            Text("Coming Soon — Season verdict & review will unlock once episodes premiere.")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(CinemaTheme.goldText)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "calendar.badge.clock")
+                                    .foregroundStyle(CinemaTheme.goldText)
+                                Text("Coming Soon — Founder's Cut & The Room unlock on premiere day. Approved Critics can post early press-screening reviews.")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.goldText)
+                            }
+                            if let cScore = season.calibratedCriticScore, season.criticCount > 0 {
+                                let cv = CineScoring.verdict(for: cScore, type: .tvSeries)
+                                HStack(spacing: 8) {
+                                    Image(systemName: "star.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.purpleAccent)
+                                    Text("Early Critics: \(CineScoring.format(cScore))/5 (\(season.criticCount)) • \(cv.shortTag)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.purpleAccent)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(CinemaTheme.purpleAccent.opacity(0.14), in: Capsule())
+                            }
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -485,6 +563,38 @@ struct SeasonReviewReaderSheet: View {
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
+                    // Rate This Season CTA (available on aired seasons, or early for Approved Critics)
+                    if let onRateSeason, (!upcoming || appState.user?.isApprovedCritic == true) {
+                        let isCritic = appState.user?.isApprovedCritic == true
+                        Button {
+                            Haptics.light()
+                            let targetSeason = season.seasonNumber
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                onRateSeason(targetSeason)
+                            }
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: isCritic ? "star.fill" : "plus.circle.fill")
+                                    .font(.caption.weight(.black))
+                                Text(
+                                    upcoming && isCritic
+                                        ? "Post Early Critic Review for \(season.name)"
+                                        : (isCritic ? "Rate \(season.name) as Critic" : "Rate \(season.name) in The Room")
+                                )
+                                .font(.caption.weight(.black))
+                            }
+                            .foregroundStyle(isCritic ? .white : .black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(
+                                isCritic ? CinemaTheme.purpleAccent : CinemaTheme.gold,
+                                in: Capsule()
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     // Unified Written Season Review

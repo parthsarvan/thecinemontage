@@ -147,22 +147,77 @@ actor APIClient {
         return try await send(req)
     }
 
-    // MARK: - The Room Reviews
-    func submitReview(slug: String, score: Double, comment: String) async throws -> ReviewSaveResponse {
+    // MARK: - The Room & Critic Reviews (Supports Per-Season TV Reviews!)
+    func submitReview(
+        slug: String,
+        score: Double,
+        comment: String,
+        seasonNumber: Int = 0
+    ) async throws -> ReviewSaveResponse {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
         let req = try makeRequest(
             path: "/api/titles/\(encoded)/reviews",
             method: "POST",
-            body: ["score": score, "comment": comment],
+            body: ["score": score, "comment": comment, "seasonNumber": seasonNumber],
             requiresAuth: true
         )
         return try await send(req)
     }
 
-    func deleteMyReview(slug: String) async throws -> ReviewDeleteResponse {
+    func deleteMyReview(slug: String, reviewId: String? = nil) async throws -> ReviewDeleteResponse {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+        let suffix: String
+        if let reviewId, !reviewId.isEmpty,
+           let encodedId = reviewId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            suffix = "?reviewId=\(encodedId)"
+        } else {
+            suffix = ""
+        }
         let req = try makeRequest(
-            path: "/api/titles/\(encoded)/reviews",
+            path: "/api/titles/\(encoded)/reviews\(suffix)",
+            method: "DELETE",
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    // MARK: - Founding Approved Critics Directory
+    func fetchCriticsDirectory() async throws -> CriticsDirectoryResponse {
+        let req = try makeRequest(path: "/api/critics")
+        return try await send(req)
+    }
+
+    // MARK: - Profile Photo Upload / Remove
+    func uploadAvatar(jpegData: Data) async throws -> AvatarUploadResponse {
+        guard let url = URL(string: "\(baseURL)/api/account/avatar") else {
+            throw APIError.invalidURL
+        }
+        guard let token = KeychainHelper.loadToken(), !token.isEmpty else {
+            throw APIError.unauthorized
+        }
+
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"avatar.jpg\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
+        body.append(jpegData)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        request.httpBody = body
+
+        return try await send(request)
+    }
+
+    func removeAvatar() async throws -> AvatarUploadResponse {
+        let req = try makeRequest(
+            path: "/api/account/avatar",
             method: "DELETE",
             requiresAuth: true
         )

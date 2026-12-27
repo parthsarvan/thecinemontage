@@ -21,8 +21,8 @@ struct RootTabView: View {
         case home
         case movies
         case series
+        case critics
         case why
-        case account
         case explore
     }
 
@@ -36,6 +36,13 @@ struct RootTabView: View {
                 .tint(appState.theme == .light ? CinemaTheme.goldText : CinemaTheme.gold)
                 .sheet(isPresented: $state.showAuthSheet) {
                     AuthSheetView()
+                }
+                .background {
+                    Color.clear
+                        .sheet(isPresented: $state.showAccountSheet) {
+                            AccountView(onDismiss: { state.showAccountSheet = false })
+                                .preferredColorScheme(appState.theme.colorScheme)
+                        }
                 }
                 .background {
                     Color.clear
@@ -226,8 +233,12 @@ struct RootTabView: View {
             selectedTab = .movies
         case "series":
             selectedTab = .series
+        case "critics":
+            selectedTab = .critics
         case "explore":
             selectedTab = .explore
+        case "account":
+            appState.showAccountSheet = true
         case "founder":
             showFounderSheet = true
         case "why-cinemontage":
@@ -303,13 +314,13 @@ struct RootTabView: View {
             Tab("TV Series", systemImage: "tv.fill", value: AppTab.series) {
                 ShowcaseFeedView(mode: .series)
             }
+            Tab("Critics", systemImage: "star.fill", value: AppTab.critics) {
+                CriticsDirectoryView()
+            }
             Tab("Why", systemImage: "crown.fill", value: AppTab.why) {
                 NavigationStack {
                     WhyCineMontageView()
                 }
-            }
-            Tab("Account", systemImage: "person.crop.circle.fill", value: AppTab.account) {
-                AccountView()
             }
             Tab("Explore", systemImage: "magnifyingglass", value: AppTab.explore) {
                 ExploreView()

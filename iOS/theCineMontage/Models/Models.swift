@@ -110,6 +110,23 @@ struct SeasonGuideDTO: Codable, Hashable, Identifiable {
     let overview: String?
     let score: Double?
     let review: String?
+    let criticScore: Double?
+    let criticReviewCount: Int?
+    let roomScore: Double?
+    let roomReviewCount: Int?
+
+    var criticCount: Int { criticReviewCount ?? 0 }
+    var roomCount: Int { roomReviewCount ?? 0 }
+
+    var calibratedCriticScore: Double? {
+        guard let s = criticScore, s > 0 else { return nil }
+        return s
+    }
+
+    var calibratedRoomScore: Double? {
+        guard !isUpcomingSeason, let s = roomScore, s > 0 else { return nil }
+        return s
+    }
 
     var isUpcomingSeason: Bool {
         guard let airDate, airDate.count == 10 else { return true }
@@ -310,7 +327,21 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
         if isUpcomingRelease {
             return "\"\(title)\" is Coming Soon on theCineMontage — tap Notify Me to get alerted when The Founder's Cut verdict drops!"
         }
-        return "Check out the review for \"\(title)\" on theCineMontage — see The Founder's Cut & The Room verdict!"
+        return "Check out the review for \"\(title)\" on theCineMontage — see The Founder's Cut, Approved Critics & The Room verdict!"
+    }
+}
+
+enum CineURLResolver {
+    static func absoluteAvatarURL(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+            return trimmed
+        }
+        if trimmed.hasPrefix("/") {
+            return "https://thecinemontage.com\(trimmed)"
+        }
+        return nil
     }
 }
 
@@ -318,7 +349,9 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     let id: String
     let titleId: String
     let userId: String
+    let seasonNumber: Int?
     let userName: String
+    let userAvatarUrl: String?
     let userVerified: Bool?
     let userIsCritic: Bool?
     let userCriticPublication: String?
@@ -327,8 +360,10 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     let createdAt: String
     let updatedAt: String
 
+    var seasonNum: Int { seasonNumber ?? 0 }
     var isVerifiedMember: Bool { userVerified ?? false }
     var isApprovedCritic: Bool { userIsCritic ?? false }
+    var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(userAvatarUrl) }
 
     var relativeTime: String {
         let date = CineDateFormatters.parseISO(updatedAt) ?? CineDateFormatters.parseISO(createdAt)
@@ -408,6 +443,7 @@ struct AuthUser: Codable, Hashable {
     let userId: String
     let email: String
     let name: String
+    let avatarUrl: String?
     let role: String
     let emailVerified: Bool?
     let isCritic: Bool?
@@ -416,6 +452,7 @@ struct AuthUser: Codable, Hashable {
     var isAdmin: Bool { role == "ADMIN" }
     var isVerifiedMember: Bool { emailVerified ?? false }
     var isApprovedCritic: Bool { isCritic ?? false }
+    var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(avatarUrl) }
 }
 
 struct AccountReviewTitleRef: Codable, Hashable {
@@ -439,6 +476,7 @@ struct AccountDetailsDTO: Codable {
     let userId: String
     let email: String
     let name: String
+    let avatarUrl: String?
     let role: String
     let emailVerified: Bool?
     let emailVerifiedAt: String?
@@ -453,6 +491,45 @@ struct AccountDetailsDTO: Codable {
     var isOAuthUser: Bool { hasOAuthProvider ?? false }
     var isVerifiedMember: Bool { emailVerified ?? false }
     var isApprovedCritic: Bool { isCritic ?? false }
+    var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(avatarUrl) }
+}
+
+struct AvatarUploadResponse: Codable {
+    let avatarUrl: String?
+}
+
+struct PublicCriticDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let joinOrder: Int
+    let name: String
+    let avatarUrl: String?
+    let publication: String
+    let existingPlatforms: String?
+    let portfolioUrls: [String]
+    let reviewCount: Int
+    let avgScore: Double?
+    let approvedAt: String
+
+    var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(avatarUrl) }
+
+    var platformList: [String] {
+        (existingPlatforms ?? "")
+            .components(separatedBy: CharacterSet(charactersIn: ",•|/\n"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.count <= 42 }
+            .prefix(3)
+            .map { $0 }
+    }
+
+    var formattedApprovedMonth: String {
+        guard let d = CineDateFormatters.parseISO(approvedAt) else { return "" }
+        return CineDateFormatters.formatMonthYear(d)
+    }
+}
+
+struct CriticsDirectoryResponse: Codable {
+    let critics: [PublicCriticDTO]
+    let total: Int
 }
 
 struct EmailVerifySendResponse: Codable {
@@ -574,6 +651,7 @@ struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {
 struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
     let id: String
     let name: String
+    let avatarUrl: String?
     let emailVerified: Bool?
     let isCritic: Bool?
     let criticPublication: String?
@@ -593,6 +671,7 @@ struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
 
     var isVerifiedMember: Bool { emailVerified ?? false }
     var isApprovedCritic: Bool { isCritic ?? false }
+    var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(avatarUrl) }
 }
 
 struct MemberProfileResponse: Codable {
