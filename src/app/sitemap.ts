@@ -28,6 +28,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
     },
     {
+      url: `${SITE_URL}/critics`,
+      lastModified: now,
+      changeFrequency: "daily",
+      priority: 0.85,
+    },
+    {
+      url: `${SITE_URL}/critics/code-of-conduct`,
+      lastModified: now,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+    {
       url: `${SITE_URL}/explore`,
       lastModified: now,
       changeFrequency: "daily",
@@ -54,15 +66,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   try {
-    const titles = await prisma.title.findMany({
-      select: {
-        slug: true,
-        updatedAt: true,
-        isFeatured: true,
-        isUpcoming: true,
-      },
-      orderBy: { updatedAt: "desc" },
-    });
+    const [titles, critics] = await Promise.all([
+      prisma.title.findMany({
+        select: {
+          slug: true,
+          updatedAt: true,
+          isFeatured: true,
+          isUpcoming: true,
+        },
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.user.findMany({
+        where: { isCritic: true },
+        select: {
+          id: true,
+          updatedAt: true,
+        },
+        orderBy: { criticApprovedAt: "asc" },
+      }),
+    ]);
 
     const titleRoutes: MetadataRoute.Sitemap = titles.map((t) => ({
       url: `${SITE_URL}/title/${t.slug}`,
@@ -71,7 +93,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: t.isFeatured ? 0.85 : 0.75,
     }));
 
-    return [...staticRoutes, ...titleRoutes];
+    const criticRoutes: MetadataRoute.Sitemap = critics.map((c) => ({
+      url: `${SITE_URL}/member/${c.id}`,
+      lastModified: c.updatedAt,
+      changeFrequency: "weekly",
+      priority: 0.7,
+    }));
+
+    return [...staticRoutes, ...criticRoutes, ...titleRoutes];
   } catch {
     return staticRoutes;
   }
