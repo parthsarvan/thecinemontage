@@ -145,8 +145,6 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        @Bindable var state = appState
-
         NavigationStack {
             ZStack {
                 CinemaTheme.background.ignoresSafeArea()
@@ -200,7 +198,6 @@ struct ExploreView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 32)
                     }
-                    .trackScrollForToolbarHiding($state.hideChromeOnScroll)
                     .refreshable {
                         await loadTitles()
                     }
@@ -213,7 +210,6 @@ struct ExploreView: View {
                     QuickActionsToolbarMenu()
                 }
             }
-            .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .tabBar)
             .searchable(text: $searchText, prompt: "Title, actor, genre, language…")
             .navigationDestination(item: $selectedTitle) { title in
                 TitleDetailView(initialTitle: title)

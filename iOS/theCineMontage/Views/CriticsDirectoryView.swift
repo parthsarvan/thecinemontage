@@ -45,8 +45,6 @@ struct CriticsDirectoryView: View {
     }
 
     var body: some View {
-        @Bindable var state = appState
-
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -198,7 +196,6 @@ struct CriticsDirectoryView: View {
                 .padding(.bottom, 32)
             }
             .background(CinemaTheme.background.ignoresSafeArea())
-            .trackScrollForToolbarHiding($state.hideChromeOnScroll)
             .navigationTitle("Approved Critics")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -206,7 +203,6 @@ struct CriticsDirectoryView: View {
                     QuickActionsToolbarMenu()
                 }
             }
-            .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .tabBar)
             .refreshable {
                 await loadCritics()
             }

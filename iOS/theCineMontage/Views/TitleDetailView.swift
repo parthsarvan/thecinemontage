@@ -158,8 +158,6 @@ struct TitleDetailView: View {
     }
 
     var body: some View {
-        @Bindable var state = appState
-
         ScrollViewReader { scrollProxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -278,7 +276,6 @@ struct TitleDetailView: View {
             }
             .background(CinemaTheme.background.ignoresSafeArea())
             .ignoresSafeArea(edges: .top)
-            .trackScrollForToolbarHiding($state.hideChromeOnScroll)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -310,10 +307,6 @@ struct TitleDetailView: View {
                 }
                 .accessibilityLabel("Share")
             }
-        }
-        .toolbarVisibility(appState.hideChromeOnScroll ? .hidden : .visible, for: .tabBar)
-        .onDisappear {
-            appState.hideChromeOnScroll = false
         }
         .navigationDestination(item: $nextSelectedTitle) { next in
             TitleDetailView(initialTitle: next)
@@ -996,7 +989,10 @@ struct TitleDetailView: View {
         .background {
             Color.clear
                 .overlay {
-                    CachedAsyncImage(urlString: title.backdropUrl ?? title.posterUrl) {
+                    CachedAsyncImage(
+                        urlString: title.backdropUrl ?? title.posterUrl,
+                        maxPixelSize: 1280
+                    ) {
                         Rectangle().fill(CinemaTheme.heroSurface)
                     }
                     .scaledToFill()

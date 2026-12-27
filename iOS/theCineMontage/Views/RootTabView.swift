@@ -164,9 +164,6 @@ struct RootTabView: View {
                 drainPendingPushDeepLinkIfNeeded()
             }
         }
-        .onChange(of: selectedTab) { _, _ in
-            appState.hideChromeOnScroll = false
-        }
         .onChange(of: appState.pendingExplorePreset) { _, preset in
             if preset != nil {
                 selectedTab = .explore

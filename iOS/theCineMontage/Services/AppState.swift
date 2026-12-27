@@ -68,7 +68,6 @@ final class AppState {
     var showWrappedSheet = false
     var showAccountSheet = false
     var pendingExplorePreset: ExploreFilterPreset? = nil
-    var hideChromeOnScroll = false
 
     func openExplore(preset: ExploreFilterPreset) {
         pendingExplorePreset = preset
@@ -188,14 +187,47 @@ final class AppState {
         clearUserLibrary()
     }
 
+    /// Fetches all 6 user library endpoints in parallel and commits them in ONE single @MainActor
+    /// batch so cold launch triggers 1 SwiftUI observation update instead of 6–7 staggered redraws.
     func refreshUserLibrary() async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.refreshWatchlist() }
-            group.addTask { await self.refreshNotifying() }
-            group.addTask { await self.refreshNotifications() }
-            group.addTask { await self.refreshFollowing() }
-            group.addTask { await self.refreshBlocked() }
-            group.addTask { await self.refreshDiary() }
+        guard user != nil else { return }
+
+        async let watchlistTask = try? APIClient.shared.fetchWatchlist()
+        async let notifyingTask = try? APIClient.shared.fetchNotifying()
+        async let notificationsTask = try? APIClient.shared.fetchNotifications()
+        async let followingTask = try? APIClient.shared.fetchFollowingIds()
+        async let blockedTask = try? APIClient.shared.fetchBlockedUsers()
+        async let diaryTask = try? APIClient.shared.fetchDiary()
+
+        let (wRes, nRes, aRes, fRes, bRes, dRes) = await (
+            watchlistTask,
+            notifyingTask,
+            notificationsTask,
+            followingTask,
+            blockedTask,
+            diaryTask
+        )
+
+        if let wRes {
+            self.watchlistTitles = wRes.titles
+            self.watchlistIDs = Set(wRes.titleIds)
+        }
+        if let nRes {
+            self.notifyingIDs = Set(nRes.titleIds)
+        }
+        if let aRes {
+            self.notifications = aRes.notifications
+            self.unreadNotificationCount = aRes.unreadCount
+        }
+        if let fRes {
+            self.followingIDs = Set(fRes)
+        }
+        if let bRes {
+            self.blockedIDs = Set(bRes.blockedIds)
+            self.blockedUsers = bRes.blocked
+        }
+        if let dRes {
+            self.diaryByTitleID = dRes
         }
     }
 

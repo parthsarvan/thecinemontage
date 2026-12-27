@@ -99,7 +99,9 @@ enum CinemaTheme {
     )
 }
 
-// MARK: - Refined Liquid Glass + Adaptive Cinema Card
+// MARK: - Lightweight Native Material Pills + Adaptive Cinema Card
+// Keep Apple's native iOS 26 Liquid Glass for system Tab Bars, Sidebars & Toolbars,
+// and use ultra-fast native material pills inside scrolling carousels/heroes to guarantee 120Hz.
 extension View {
     @ViewBuilder
     func liquidGlassSurface<S: InsettableShape>(
@@ -107,31 +109,18 @@ extension View {
         borderTint: Color? = nil,
         interactive: Bool = false
     ) -> some View {
-        if #available(iOS 26.0, *) {
-            self
-                .glassEffect(
-                    interactive ? .regular.interactive() : .regular,
-                    in: shape
-                )
-                .overlay {
-                    if let borderTint {
-                        shape.strokeBorder(borderTint.opacity(0.45), lineWidth: 1)
+        self
+            .background {
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        shape.strokeBorder(
+                            borderTint?.opacity(0.45) ?? CinemaTheme.subtleBorder,
+                            lineWidth: 1
+                        )
                     }
-                }
-        } else {
-            self
-                .background {
-                    shape
-                        .fill(.ultraThinMaterial)
-                        .overlay {
-                            shape.strokeBorder(
-                                borderTint?.opacity(0.45) ?? CinemaTheme.subtleBorder,
-                                lineWidth: 1
-                            )
-                        }
-                }
-                .clipShape(shape)
-        }
+            }
+            .clipShape(shape)
     }
 
     /// Adaptive cinema card: sleek dark obsidian in Dark Mode, crisp elevated slate in Light Mode.
@@ -184,13 +173,7 @@ struct LiquidGlassGroup<Content: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content()
-            }
-        } else {
-            content()
-        }
+        content()
     }
 }
 
@@ -340,107 +323,6 @@ struct CriticBadgeView: View {
                 .foregroundStyle(CinemaTheme.purpleAccent)
                 .accessibilityLabel("Approved Critic")
         }
-    }
-}
-
-/// Smoothly hides floating navigation & tab bars while scrolling down and reveals them on scroll up.
-/// Uses a non-observable tracker box + 12pt bucketed metrics so scrolling NEVER triggers SwiftUI view body re-renders.
-private struct ScrollDirectionToolbarHider: ViewModifier {
-    @Binding var isHidden: Bool
-
-    private final class Tracker {
-        var anchorOffset: CGFloat = 0
-        var isUserDragging = false
-        var lastToggleTime: TimeInterval = 0
-    }
-
-    @State private var tracker = Tracker()
-
-    private struct ScrollMetrics: Equatable {
-        let bucketedOffset: Int
-        let nearTop: Bool
-        let nearBottom: Bool
-        let isScrollable: Bool
-        let insetsHeight: Int
-    }
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content
-                .onScrollPhaseChange { _, newPhase in
-                    tracker.isUserDragging = (newPhase == .interacting)
-                }
-                .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
-                    let topInset = geo.contentInsets.top
-                    let bottomInset = geo.contentInsets.bottom
-                    let offset = geo.contentOffset.y + topInset
-                    let maxScrollable = max(0, geo.contentSize.height + topInset + bottomInset - geo.containerSize.height)
-                    let distanceFromBottom = maxScrollable - offset
-                    let isScrollable = maxScrollable > 140
-                    return ScrollMetrics(
-                        bucketedOffset: Int((offset / 12.0).rounded()) * 12,
-                        nearTop: offset <= 24,
-                        nearBottom: distanceFromBottom < 80,
-                        isScrollable: isScrollable,
-                        insetsHeight: Int((topInset + bottomInset).rounded())
-                    )
-                } action: { oldMetrics, newMetrics in
-                    let offset = CGFloat(newMetrics.bucketedOffset)
-                    let now = ProcessInfo.processInfo.systemUptime
-
-                    // Always restore chrome at the very top (including status-bar tap-to-top)
-                    if newMetrics.nearTop || !newMetrics.isScrollable {
-                        if isHidden {
-                            isHidden = false
-                            tracker.lastToggleTime = now
-                        }
-                        tracker.anchorOffset = max(0, offset)
-                        return
-                    }
-
-                    // Absorb safe-area inset changes caused by the nav/tab bar animating in or out
-                    if oldMetrics.insetsHeight != newMetrics.insetsHeight {
-                        tracker.anchorOffset = offset
-                        return
-                    }
-
-                    // Ignore bottom overscroll & rubber-band bounce zone so the page never jitters at the end
-                    if newMetrics.nearBottom {
-                        return
-                    }
-
-                    // Only flip visibility while the user is actively dragging (never on momentum bounce)
-                    guard tracker.isUserDragging else {
-                        return
-                    }
-
-                    // Cooldown prevents feedback loops while SwiftUI animates the toolbar frame
-                    if now - tracker.lastToggleTime < 0.4 {
-                        return
-                    }
-
-                    let delta = offset - tracker.anchorOffset
-                    if delta >= 36 && !isHidden {
-                        isHidden = true
-                        tracker.anchorOffset = offset
-                        tracker.lastToggleTime = now
-                    } else if delta <= -28 && isHidden {
-                        isHidden = false
-                        tracker.anchorOffset = offset
-                        tracker.lastToggleTime = now
-                    } else if (delta > 0 && isHidden) || (delta < 0 && !isHidden) {
-                        tracker.anchorOffset = offset
-                    }
-                }
-        } else {
-            content
-        }
-    }
-}
-
-extension View {
-    func trackScrollForToolbarHiding(_ isHidden: Binding<Bool>) -> some View {
-        modifier(ScrollDirectionToolbarHider(isHidden: isHidden))
     }
 }
 

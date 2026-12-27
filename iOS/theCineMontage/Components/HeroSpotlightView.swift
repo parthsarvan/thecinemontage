@@ -21,51 +21,41 @@ struct HeroSpotlightView: View {
         if titles.isEmpty {
             EmptyView()
         } else {
-            GeometryReader { geo in
-                let pageWidth = max(1, geo.size.width)
-
-                ZStack(alignment: .bottom) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 0) {
-                            ForEach(titles) { title in
-                                heroSlide(title)
-                                    .frame(width: pageWidth, height: heroHeight)
-                                    .id(title.id)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: $activeID)
-                    .frame(width: pageWidth, height: heroHeight)
-                    // Re-snap cleanly whenever iPhone Duo folds/unfolds or iPad rotates
-                    .onChange(of: pageWidth) { _, _ in
-                        let current = activeID ?? titles.first?.id
-                        if let current {
-                            activeID = current
+            ZStack(alignment: .bottom) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(titles) { title in
+                            heroSlide(title)
+                                .containerRelativeFrame(.horizontal)
+                                .frame(height: heroHeight)
+                                .id(title.id)
                         }
                     }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $activeID)
+                .frame(height: heroHeight)
 
-                    if titles.count > 1 {
-                        HStack(spacing: 7) {
-                            ForEach(Array(titles.enumerated()), id: \.element.id) { idx, item in
-                                Capsule()
-                                    .fill(idx == activeIndex ? CinemaTheme.gold : Color.white.opacity(0.32))
-                                    .frame(width: idx == activeIndex ? 22 : 7, height: 6)
-                                    .animation(.spring(response: 0.3, dampingFraction: 0.75), value: activeIndex)
-                                    .onTapGesture {
-                                        Haptics.selection()
-                                        withAnimation(.easeInOut(duration: 0.3)) {
-                                            activeID = item.id
-                                        }
+                if titles.count > 1 {
+                    HStack(spacing: 7) {
+                        ForEach(Array(titles.enumerated()), id: \.element.id) { idx, item in
+                            Capsule()
+                                .fill(idx == activeIndex ? CinemaTheme.gold : Color.white.opacity(0.32))
+                                .frame(width: idx == activeIndex ? 22 : 7, height: 6)
+                                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: activeIndex)
+                                .onTapGesture {
+                                    Haptics.selection()
+                                    withAnimation(.easeInOut(duration: 0.3)) {
+                                        activeID = item.id
                                     }
-                            }
+                                }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .liquidGlassPill(interactive: false)
-                        .padding(.bottom, 12)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .liquidGlassPill(interactive: false)
+                    .padding(.bottom, 12)
                 }
             }
             .frame(height: heroHeight)
@@ -200,7 +190,10 @@ struct HeroSpotlightView: View {
         .background {
             Color.clear
                 .overlay {
-                    CachedAsyncImage(urlString: item.backdropUrl ?? item.posterUrl) {
+                    CachedAsyncImage(
+                        urlString: item.backdropUrl ?? item.posterUrl,
+                        maxPixelSize: 1280
+                    ) {
                         Rectangle().fill(CinemaTheme.heroSurface)
                     }
                     .scaledToFill()
