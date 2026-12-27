@@ -32,6 +32,7 @@ import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.CriticBadge
+import com.thecinemontage.android.ui.theme.UserAvatar
 import com.thecinemontage.android.ui.theme.VerifiedBadge
 import com.thecinemontage.android.ui.theme.cinemaCard
 
@@ -392,6 +393,8 @@ fun SeasonReviewReaderSheet(
     showTitle: String,
     seasons: List<SeasonGuideDTO>,
     initialSeasonNumber: Int,
+    isCriticUser: Boolean = false,
+    onRateSeason: ((Int) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val sorted = remember(seasons) { seasons.sortedBy { it.seasonNumber } }
@@ -476,6 +479,94 @@ fun SeasonReviewReaderSheet(
             }
 
             HorizontalDivider(color = CinemaTheme.SubtleBorder)
+
+            // 3-Perspective Per-Season Consensus Strip (Critics & The Room alongside Founder's Cut)
+            if (!season.isUpcomingSeason || season.calibratedCriticScore != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val cScore = season.calibratedCriticScore
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CinemaTheme.PurpleAccent.copy(alpha = 0.10f))
+                            .border(0.8.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(13.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("CRITICS", color = CinemaTheme.PurpleAccent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                text = if (cScore != null) "${CineScoring.format(cScore)}/5 (${season.criticCount})" else "No reviews",
+                                color = if (cScore != null) CinemaTheme.TextPrimary else CinemaTheme.TextMuted,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (!season.isUpcomingSeason) {
+                        val rScore = season.calibratedRoomScore
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CinemaTheme.Indigo.copy(alpha = 0.10f))
+                                .border(0.8.dp, CinemaTheme.Indigo.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.Groups, contentDescription = null, tint = CinemaTheme.Indigo, modifier = Modifier.size(13.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("THE ROOM", color = CinemaTheme.Indigo, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                Text(
+                                    text = if (rScore != null) "${CineScoring.format(rScore)}/5 (${season.roomCount})" else "No reviews",
+                                    color = if (rScore != null) CinemaTheme.TextPrimary else CinemaTheme.TextMuted,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (onRateSeason != null && (!season.isUpcomingSeason || isCriticUser)) {
+                Button(
+                    onClick = {
+                        val target = season.seasonNumber
+                        onDismiss()
+                        onRateSeason(target)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isCriticUser) CinemaTheme.PurpleAccent else CinemaTheme.Gold,
+                        contentColor = if (isCriticUser) Color.White else Color.Black
+                    ),
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isCriticUser) Icons.Filled.Star else Icons.Filled.AddCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = when {
+                            season.isUpcomingSeason && isCriticUser -> "Post Early Critic Review for ${season.displayName}"
+                            isCriticUser -> "Rate ${season.displayName} as Critic"
+                            else -> "Rate ${season.displayName} in The Room"
+                        },
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
 
             if (season.isUpcomingSeason) {
                 Column(
@@ -985,20 +1076,12 @@ fun RoomReviewReaderSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                if (review.isApprovedCritic) listOf(CinemaTheme.PurpleAccent, CinemaTheme.Indigo)
-                                else listOf(CinemaTheme.Indigo, Color(0xFF9333EA))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(review.userName.take(2).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                }
+                UserAvatar(
+                    name = review.userName,
+                    avatarUrl = review.resolvedAvatarUrl,
+                    size = 44.dp,
+                    isCritic = review.isApprovedCritic
+                )
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(

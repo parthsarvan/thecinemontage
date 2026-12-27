@@ -1,5 +1,11 @@
 package com.thecinemontage.android.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -21,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -35,13 +43,18 @@ import com.thecinemontage.android.data.AppTheme
 import com.thecinemontage.android.data.AuthSheetMode
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import kotlin.math.min
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(
     appState: AppState,
+    onBack: (() -> Unit)? = null,
     onSelectTitle: (PublicTitleDTO) -> Unit,
     onOpenMember: (String) -> Unit,
     onOpenWrapped: () -> Unit,
@@ -49,6 +62,7 @@ fun AccountScreen(
     onOpenFounders: () -> Unit,
     onOpenPrivacy: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf<AccountDetailsDTO?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -56,6 +70,12 @@ fun AccountScreen(
     var displayName by remember { mutableStateOf("") }
     var nameFeedback by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf<String?>(null) }
+
+    // Profile Photo Upload (v1.6)
+    var isUploadingAvatar by remember { mutableStateOf(false) }
+    var avatarFeedback by remember { mutableStateOf<String?>(null) }
+    var avatarError by remember { mutableStateOf<String?>(null) }
+    var showCodeOfConduct by remember { mutableStateOf(false) }
 
     // Email Verification OTP (v1.5)
     var verifyCodeSent by remember { mutableStateOf(false) }
@@ -92,6 +112,7 @@ fun AccountScreen(
     val isVerifiedMember = account?.isVerifiedMember ?: appState.user?.isVerifiedMember ?: false
     val isApprovedCritic = account?.isApprovedCritic ?: appState.user?.isApprovedCritic ?: false
     val criticPublicationName = account?.criticPublication ?: appState.user?.criticPublication
+    val currentAvatarUrl = account?.resolvedAvatarUrl ?: appState.user?.resolvedAvatarUrl
 
     LaunchedEffect(verifyCooldown) {
         if (verifyCooldown > 0) {
@@ -113,6 +134,7 @@ fun AccountScreen(
                 userId = acc.userId,
                 email = acc.email,
                 name = acc.name,
+                avatarUrl = acc.avatarUrl,
                 role = acc.role,
                 emailVerified = acc.emailVerified,
                 isCritic = acc.isCritic,
@@ -120,6 +142,42 @@ fun AccountScreen(
             )
         }
         criticApp = runCatching { ApiClient.fetchCriticApplication() }.getOrNull()
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isUploadingAvatar = true
+            avatarError = null
+            avatarFeedback = null
+            try {
+                val jpegBytes = withContext(Dispatchers.IO) {
+                    val rawBmp = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    } ?: throw IllegalStateException("Could not read selected image.")
+                    val side = min(rawBmp.width, rawBmp.height)
+                    val x = (rawBmp.width - side) / 2
+                    val y = (rawBmp.height - side) / 2
+                    val cropped = Bitmap.createBitmap(rawBmp, x, y, side, side)
+                    val scaled = Bitmap.createScaledBitmap(cropped, 256, 256, true)
+                    val baos = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 84, baos)
+                    if (scaled != cropped) scaled.recycle()
+                    if (cropped != rawBmp) cropped.recycle()
+                    rawBmp.recycle()
+                    baos.toByteArray()
+                }
+                ApiClient.uploadAvatar(jpegBytes)
+                loadAccount()
+                avatarFeedback = "Profile photo updated!"
+            } catch (e: Exception) {
+                avatarError = e.message ?: "Could not upload profile photo."
+            } finally {
+                isUploadingAvatar = false
+            }
+        }
     }
 
     LaunchedEffect(appState.user?.userId) {
@@ -185,8 +243,23 @@ fun AccountScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Account", color = CinemaTheme.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Black)
-                QuickActionsMenuButton(appState = appState, onOpenWrapped = onOpenWrapped)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (onBack != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .cinemaGlassPill()
+                                .clickable { onBack() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CinemaTheme.TextPrimary)
+                        }
+                    }
+                    Text("Account", color = CinemaTheme.TextPrimary, fontSize = if (onBack != null) 22.sp else 30.sp, fontWeight = FontWeight.Black)
+                }
+                if (onBack == null) {
+                    QuickActionsMenuButton(appState = appState, onOpenWrapped = onOpenWrapped)
+                }
             }
 
             if (appState.user == null) {
@@ -220,7 +293,7 @@ fun AccountScreen(
                         }
                     }
                     item { AppearanceCard(appState) }
-                    item { InfoLinksCard(onOpenWhyCineMontage, onOpenFounders, onOpenPrivacy) }
+                    item { InfoLinksCard(onOpenWhyCineMontage, onOpenFounders, { showCodeOfConduct = true }, onOpenPrivacy) }
                 }
             } else {
                 val signedUser = appState.user!!
@@ -255,20 +328,43 @@ fun AccountScreen(
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
-                                            .size(50.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isApprovedCritic) Brush.linearGradient(listOf(CinemaTheme.PurpleAccent, CinemaTheme.Indigo))
-                                                else Brush.linearGradient(listOf(CinemaTheme.Gold, Color(0xFFEAB308)))
-                                            ),
-                                        contentAlignment = Alignment.Center
+                                            .size(56.dp)
+                                            .clickable(enabled = !isUploadingAvatar) {
+                                                photoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
                                     ) {
-                                        Text(
-                                            text = signedUser.name.take(2).uppercase(),
-                                            color = if (isApprovedCritic) Color.White else Color.Black,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Black
+                                        UserAvatar(
+                                            name = signedUser.name,
+                                            avatarUrl = currentAvatarUrl,
+                                            size = 56.dp,
+                                            isCritic = isApprovedCritic,
+                                            ringColor = if (isApprovedCritic) CinemaTheme.PurpleAccent.copy(alpha = 0.6f) else CinemaTheme.Gold.copy(alpha = 0.5f)
                                         )
+                                        if (isUploadingAvatar) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.opacityFallback(0.55f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                            }
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(CinemaTheme.Gold)
+                                                    .border(1.5.dp, CinemaTheme.Surface, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Filled.PhotoCamera, contentDescription = "Change Photo", tint = Color.Black, modifier = Modifier.size(11.dp))
+                                            }
+                                        }
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -316,6 +412,57 @@ fun AccountScreen(
                                         Text("Sign Out", color = CinemaTheme.DangerText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+
+                                // Profile Photo Actions
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CinemaTheme.SubtleFill)
+                                            .border(0.9.dp, CinemaTheme.SubtleBorder, CircleShape)
+                                            .clickable(enabled = !isUploadingAvatar) {
+                                                photoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Filled.AddAPhoto, contentDescription = null, tint = CinemaTheme.TextPrimary, modifier = Modifier.size(13.dp))
+                                        Text(if (currentAvatarUrl != null) "Change Photo" else "Upload Photo", color = CinemaTheme.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    if (currentAvatarUrl != null) {
+                                        Text(
+                                            text = "Remove Photo",
+                                            color = CinemaTheme.DangerText,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(CinemaTheme.DangerFill)
+                                                .clickable(enabled = !isUploadingAvatar) {
+                                                    scope.launch {
+                                                        isUploadingAvatar = true
+                                                        avatarError = null; avatarFeedback = null
+                                                        try {
+                                                            ApiClient.removeAvatar()
+                                                            loadAccount()
+                                                            avatarFeedback = "Profile photo removed."
+                                                        } catch (e: Exception) {
+                                                            avatarError = e.message
+                                                        } finally {
+                                                            isUploadingAvatar = false
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 11.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                                avatarFeedback?.let { Text(it, color = CinemaTheme.EmeraldText, fontSize = 12.sp) }
+                                avatarError?.let { Text(it, color = CinemaTheme.DangerRed, fontSize = 12.sp) }
 
                                 HorizontalDivider(color = CinemaTheme.SubtleBorder)
 
@@ -621,6 +768,14 @@ fun AccountScreen(
                                             OutlinedTextField(value = criticPlatforms, onValueChange = { criticPlatforms = it }, placeholder = { Text("Existing Platforms (RT, IGN, IMDb, YouTube)") }, singleLine = true, shape = RoundedCornerShape(10.dp), colors = cinemaInputColors(), modifier = Modifier.fillMaxWidth())
                                             OutlinedTextField(value = criticLinks, onValueChange = { criticLinks = it }, placeholder = { Text("Links to Past Reviews / Portfolio *") }, minLines = 2, maxLines = 4, shape = RoundedCornerShape(10.dp), colors = cinemaInputColors(), modifier = Modifier.fillMaxWidth())
                                             OutlinedTextField(value = criticBio, onValueChange = { criticBio = it }, placeholder = { Text("Short Critic Bio (min 20 chars) *") }, minLines = 3, maxLines = 5, shape = RoundedCornerShape(10.dp), colors = cinemaInputColors(), modifier = Modifier.fillMaxWidth())
+                                            Row(
+                                                modifier = Modifier.clickable { showCodeOfConduct = true },
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Gavel, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(13.dp))
+                                                Text("Read Critics Code of Conduct", color = CinemaTheme.PurpleAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                            }
                                             criticFeedback?.let { Text(it, color = CinemaTheme.EmeraldText, fontSize = 12.sp) }
                                             criticError?.let { Text(it, color = CinemaTheme.DangerRed, fontSize = 12.sp) }
                                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -788,7 +943,7 @@ fun AccountScreen(
                         }
 
                         // 8. Info Links
-                        item { InfoLinksCard(onOpenWhyCineMontage, onOpenFounders, onOpenPrivacy) }
+                        item { InfoLinksCard(onOpenWhyCineMontage, onOpenFounders, { showCodeOfConduct = true }, onOpenPrivacy) }
 
                         // 9. Permanent Account Deletion (OAuth-Aware)
                         item {
@@ -851,7 +1006,13 @@ fun AccountScreen(
             }
         }
     }
+
+    if (showCodeOfConduct) {
+        CriticsCodeOfConductSheet(onDismiss = { showCodeOfConduct = false })
+    }
 }
+
+private fun Color.opacityFallback(alpha: Float): Color = this.copy(alpha = alpha)
 
 @Composable
 private fun AppearanceCard(appState: AppState) {
@@ -908,6 +1069,7 @@ private fun AppearanceCard(appState: AppState) {
 private fun InfoLinksCard(
     onOpenWhyCineMontage: () -> Unit,
     onOpenFounders: () -> Unit,
+    onOpenCodeOfConduct: () -> Unit,
     onOpenPrivacy: () -> Unit,
 ) {
     Column(
@@ -934,6 +1096,16 @@ private fun InfoLinksCard(
             Icon(Icons.Filled.Movie, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Text("About the Founders — The Sarvan Brothers", color = CinemaTheme.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = CinemaTheme.TextMuted)
+        }
+        HorizontalDivider(color = CinemaTheme.SubtleBorder)
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { onOpenCodeOfConduct() }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Gavel, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Critics Code of Conduct", color = CinemaTheme.PurpleAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = CinemaTheme.TextMuted)
         }
         HorizontalDivider(color = CinemaTheme.SubtleBorder)

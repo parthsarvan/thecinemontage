@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.CacheControl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -126,16 +127,76 @@ object ApiClient {
         )
     )
 
-    // MARK: - The Room & Approved Critics Reviews
-    suspend fun submitReview(slug: String, score: Double, comment: String): ReviewSaveResponse = send(
+    // MARK: - The Room & Approved Critics Reviews (Per-Season TV Support v1.6)
+    suspend fun submitReview(
+        slug: String,
+        score: Double,
+        comment: String,
+        seasonNumber: Int = 0,
+    ): ReviewSaveResponse = send(
         path = "/api/titles/${enc(slug)}/reviews",
         method = "POST",
-        bodyFields = mapOf("score" to JsonPrimitive(score), "comment" to JsonPrimitive(comment)),
+        bodyFields = mapOf(
+            "score" to JsonPrimitive(score),
+            "comment" to JsonPrimitive(comment),
+            "seasonNumber" to JsonPrimitive(seasonNumber),
+        ),
         requiresAuth = true
     )
 
-    suspend fun deleteMyReview(slug: String): ReviewDeleteResponse = send(
-        path = "/api/titles/${enc(slug)}/reviews",
+    suspend fun deleteMyReview(slug: String, reviewId: String? = null): ReviewDeleteResponse {
+        val qs = if (!reviewId.isNullOrBlank()) "?reviewId=${enc(reviewId)}" else ""
+        return send(
+            path = "/api/titles/${enc(slug)}/reviews$qs",
+            method = "DELETE",
+            requiresAuth = true
+        )
+    }
+
+    // MARK: - Approved Critics Directory & Profile Photo Upload (v1.6)
+    suspend fun fetchCriticsDirectory(): CriticsDirectoryResponse = send("/api/critics")
+
+    suspend fun uploadAvatar(jpegBytes: ByteArray): AvatarUploadResponse = withContext(Dispatchers.IO) {
+        val token = TokenStore.loadToken()
+        if (token.isNullOrEmpty()) {
+            throw ApiException("Please sign in to upload a profile photo.")
+        }
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(
+                "file",
+                "avatar.jpg",
+                jpegBytes.toRequestBody("image/jpeg".toMediaType())
+            )
+            .build()
+
+        val request = Request.Builder()
+            .url("$BASE_URL/api/account/avatar")
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $token")
+            .post(body)
+            .build()
+
+        val response = try {
+            okHttp.newCall(request).execute()
+        } catch (e: Exception) {
+            throw ApiException(e.localizedMessage ?: "Network error uploading photo.")
+        }
+
+        response.use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                val errMsg = runCatching { json.decodeFromString<ApiErrorBody>(raw).error }.getOrNull()
+                throw ApiException(errMsg ?: "Could not upload photo (HTTP ${res.code}).")
+            }
+            runCatching { json.decodeFromString<AvatarUploadResponse>(raw) }
+                .getOrElse { throw ApiException("Unexpected response from server.") }
+        }
+    }
+
+    suspend fun removeAvatar(): AvatarUploadResponse = send(
+        path = "/api/account/avatar",
         method = "DELETE",
         requiresAuth = true
     )

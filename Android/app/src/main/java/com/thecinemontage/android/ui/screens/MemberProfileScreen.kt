@@ -223,28 +223,13 @@ fun MemberProfileScreen(
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (p.isApprovedCritic) {
-                                                    Brush.linearGradient(listOf(CinemaTheme.PurpleAccent, CinemaTheme.Indigo))
-                                                } else {
-                                                    Brush.linearGradient(listOf(CinemaTheme.Gold, Color(0xFFEAB308)))
-                                                }
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = p.name.split(" ").filter { it.isNotBlank() }.take(2)
-                                                .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-                                                .joinToString("").ifEmpty { "CM" },
-                                            color = if (p.isApprovedCritic) Color.White else Color.Black,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                    }
+                                    UserAvatar(
+                                        name = p.name,
+                                        avatarUrl = p.resolvedAvatarUrl,
+                                        size = 56.dp,
+                                        isCritic = p.isApprovedCritic,
+                                        ringColor = if (p.isApprovedCritic) CinemaTheme.PurpleAccent.copy(alpha = 0.6f) else CinemaTheme.Gold.copy(alpha = 0.5f)
+                                    )
 
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Row(

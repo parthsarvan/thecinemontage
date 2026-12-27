@@ -16,11 +16,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.data.AppTheme
 import kotlinx.coroutines.launch
@@ -339,8 +341,62 @@ fun CriticBadge(
 }
 
 /**
- * Unified 1-tap Quick Actions Menu button (matches iOS 1.5.0 QuickActionsToolbarMenu):
- * Review Alerts (with badge) + Diary & Wrapped + Dark/Light Mode Toggle.
+ * Reusable user/critic avatar that renders an uploaded profile photo (`avatarUrl`)
+ * or falls back cleanly to a 2-letter gradient initials circle/rounded badge.
+ */
+@Composable
+fun UserAvatar(
+    name: String,
+    avatarUrl: String?,
+    size: Dp = 40.dp,
+    cornerRadius: Dp? = null,
+    isCritic: Boolean = false,
+    ringColor: Color? = null,
+    modifier: Modifier = Modifier,
+) {
+    val shape = if (cornerRadius != null) RoundedCornerShape(cornerRadius) else CircleShape
+    val initials = name.trim()
+        .split(" ")
+        .filter { it.isNotBlank() }
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifEmpty { name.trim().take(2).uppercase().ifEmpty { "M" } }
+    val gradient = if (isCritic) {
+        Brush.linearGradient(listOf(CinemaTheme.PurpleAccent, CinemaTheme.Indigo))
+    } else {
+        Brush.linearGradient(listOf(CinemaTheme.Indigo, Color(0xFF9333EA)))
+    }
+    val borderCol = ringColor ?: Color.White.copy(alpha = 0.18f)
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(gradient, shape)
+            .border(1.2.dp, borderCol, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = initials,
+            color = Color.White,
+            fontSize = (size.value * 0.34f).coerceAtLeast(10f).sp,
+            fontWeight = FontWeight.Black
+        )
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(shape)
+            )
+        }
+    }
+}
+
+/**
+ * Unified 1-tap Quick Actions Menu button (matches iOS 1.6.0 QuickActionsToolbarMenu):
+ * My Account + Review Alerts (with badge) + Diary & Wrapped + Dark/Light Mode Toggle.
  */
 @Composable
 fun QuickActionsMenuButton(
@@ -387,6 +443,28 @@ fun QuickActionsMenuButton(
             onDismissRequest = { expanded = false },
             containerColor = CinemaTheme.Elevated
         ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = appState.user?.name?.takeIf { it.isNotBlank() }?.let { "My Account ($it)" } ?: "Account & Sign In",
+                        color = CinemaTheme.TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.AccountCircle,
+                        contentDescription = null,
+                        tint = CinemaTheme.GoldText
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    appState.openAccount()
+                }
+            )
+            HorizontalDivider(color = CinemaTheme.SubtleBorder)
+
             if (appState.user != null) {
                 DropdownMenuItem(
                     text = {

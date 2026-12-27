@@ -150,7 +150,10 @@ html[data-theme="light"] .bg-\[\#080a12\]:not([data-cinema-hero="true"] *) {
   box-shadow: 0 3px 16px rgba(15, 23, 42, 0.075);
 }
 
-/* Gradient Editorial Cards (Why CineMontage Hero, CineMontage Guide, Tonight's Pick, Wrapped, Bento Cards) */
+/* Gradient Editorial Cards (Why CineMontage Hero, Critics Hero/Cards, CineMontage Guide, Tonight's Pick, Wrapped, Bento Cards) */
+html[data-theme="light"] .from-\[\#171329\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#151226\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-\[\#131626\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .from-\[\#161a2c\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .from-\[\#161926\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .from-\[\#141827\]:not([data-cinema-hero="true"] *),
@@ -334,6 +337,18 @@ html[data-theme="light"] .bg-orange-500\/25:not([data-cinema-hero="true"] *) {
 html[data-theme="light"] .bg-indigo-500\/15:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-indigo-500\/20:not([data-cinema-hero="true"] *) {
   background-color: rgba(99, 102, 241, 0.14) !important;
+}
+
+html[data-theme="light"] .bg-purple-500\/15:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-purple-500\/10:not([data-cinema-hero="true"] *) {
+  background-color: rgba(147, 51, 234, 0.10) !important;
+}
+
+html[data-theme="light"] .border-purple-400\/20:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .border-purple-400\/25:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .border-purple-400\/30:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .border-purple-400\/35:not([data-cinema-hero="true"] *) {
+  border-color: rgba(126, 34, 206, 0.28) !important;
 }
 
 /* Dark tier rings on Why CineMontage 5-tier cards -> Clean warm tinted light cards */

@@ -37,6 +37,11 @@ class AppState {
     var notifications by mutableStateOf<List<AppNotificationDTO>>(emptyList())
     var unreadNotificationCount by mutableIntStateOf(0)
     var showNotificationsSheet by mutableStateOf(false)
+    var openAccountRequestTick by mutableLongStateOf(0L)
+
+    fun openAccount() {
+        openAccountRequestTick = System.currentTimeMillis()
+    }
 
     // v1.3–1.5 Social, Diary & OAuth state
     var followingIds by mutableStateOf<Set<String>>(emptySet())

@@ -224,30 +224,61 @@ fun PosterCard(
             }
 
             if (title.isUpcomingRelease) {
-                // Coming Soon Countdown Badge
+                // Coming Soon Countdown Badge (+ Early Approved Critics pill if reviewed)
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(CinemaTheme.Gold.copy(alpha = 0.14f))
-                        .border(0.8.dp, CinemaTheme.GoldText.copy(alpha = 0.34f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Schedule,
-                        contentDescription = null,
-                        tint = CinemaTheme.GoldText,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Text(
-                        text = title.countdownBadge,
-                        color = CinemaTheme.GoldText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CinemaTheme.Gold.copy(alpha = 0.14f))
+                            .border(0.8.dp, CinemaTheme.GoldText.copy(alpha = 0.34f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Schedule,
+                            contentDescription = null,
+                            tint = CinemaTheme.GoldText,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = title.countdownBadge,
+                            color = CinemaTheme.GoldText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    val earlyCritic = title.criticScore
+                    if (earlyCritic != null && title.criticCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(CinemaTheme.PurpleAccent.copy(alpha = 0.16f))
+                                .border(0.8.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.42f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = CinemaTheme.PurpleAccent,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = CineScoring.format(earlyCritic),
+                                color = CinemaTheme.PurpleAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
                 }
 
                 // Direct Notify Me / Notification Set Toggle

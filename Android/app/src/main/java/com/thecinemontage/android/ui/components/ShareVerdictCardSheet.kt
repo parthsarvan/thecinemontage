@@ -172,11 +172,14 @@ fun ShareVerdictCardSheet(
                 }
             }
 
-            // Live Dark-Cinema Preview Card
+            // Live Dark-Cinema Preview Card (explicit dp dimensions + tight lineHeights so 1:1 is a true crisp square!)
+            val isStory = format == CardFormat.STORY
             Box(
                 modifier = Modifier
-                    .width(if (format == CardFormat.STORY) 248.dp else 290.dp)
-                    .aspectRatio(format.ratio)
+                    .size(
+                        width = if (isStory) 248.dp else 320.dp,
+                        height = if (isStory) 440.dp else 320.dp
+                    )
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.verticalGradient(
@@ -198,15 +201,28 @@ fun ShareVerdictCardSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text("theCineMontage", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                            Text("AD-FREE CINEMA VERDICTS", color = accentHex, fontSize = 7.sp, fontWeight = FontWeight.ExtraBold)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "theCineMontage",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = "AD-FREE CINEMA VERDICTS",
+                                color = accentHex,
+                                fontSize = 7.5.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                         if (activePayload.isCriticCard) {
                             Text(
                                 text = "★ CRITIC",
                                 color = CinemaTheme.HeroPurple,
                                 fontSize = 8.sp,
+                                lineHeight = 10.sp,
                                 fontWeight = FontWeight.Black,
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -216,35 +232,78 @@ fun ShareVerdictCardSheet(
                         }
                     }
 
-                    // Poster
-                    AsyncImage(
-                        model = activePayload.posterUrl,
-                        contentDescription = activePayload.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(if (format == CardFormat.STORY) 114.dp else 88.dp)
-                            .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
-                    )
+                    if (isStory) {
+                        // Story 9:16: Centered Poster + Title/Meta stacked
+                        AsyncImage(
+                            model = activePayload.posterUrl,
+                            contentDescription = activePayload.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(114.dp)
+                                .aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                        )
 
-                    // Title + Meta
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = activePayload.title,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${activePayload.mediaType.displayName.uppercase()} • ${activePayload.releaseYear} • ${activePayload.language.uppercase()}",
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = activePayload.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${activePayload.mediaType.displayName.uppercase()} • ${activePayload.releaseYear} • ${activePayload.language.uppercase()}",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 8.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        // Square 1:1: Side-by-side Poster + Title/Meta (true 1:1 editorial card)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AsyncImage(
+                                model = activePayload.posterUrl,
+                                contentDescription = activePayload.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(74.dp)
+                                    .height(111.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = activePayload.title,
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${activePayload.mediaType.displayName.uppercase()} • ${activePayload.releaseYear} • ${activePayload.language.uppercase()}",
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    fontSize = 9.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2
+                                )
+                            }
+                        }
                     }
 
                     // Verdict Box
@@ -260,40 +319,44 @@ fun ShareVerdictCardSheet(
                         Text(
                             text = activePayload.sourceLabel.uppercase(),
                             color = accentHex,
-                            fontSize = 7.5.sp,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             Column(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(activePayload.verdict.tier.scoreBadgeFill)
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Text(
                                     text = CineScoring.format(activePayload.score),
                                     color = activePayload.verdict.tier.scoreBadgeText,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
+                                    lineHeight = 17.sp,
                                     fontWeight = FontWeight.Black
                                 )
                                 Text(
                                     text = "OUT OF 5",
                                     color = activePayload.verdict.tier.scoreBadgeText.copy(alpha = 0.85f),
-                                    fontSize = 6.sp,
+                                    fontSize = 6.5.sp,
+                                    lineHeight = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
                                 text = activePayload.verdict.message,
                                 color = Color.White,
-                                fontSize = 9.5.sp,
-                                lineHeight = 13.sp,
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
@@ -311,24 +374,26 @@ fun ShareVerdictCardSheet(
                                     Text(
                                         text = "★ Critics ${CineScoring.format(cs)}/5",
                                         color = CinemaTheme.HeroPurple,
-                                        fontSize = 7.5.sp,
+                                        fontSize = 8.sp,
+                                        lineHeight = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .background(CinemaTheme.HeroPurple.copy(alpha = 0.18f))
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp)
                                     )
                                 }
                                 activePayload.roomScore?.let { rs ->
                                     Text(
                                         text = "The Room ${CineScoring.format(rs)}/5",
                                         color = CinemaTheme.HeroIndigo,
-                                        fontSize = 7.5.sp,
+                                        fontSize = 8.sp,
+                                        lineHeight = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .background(CinemaTheme.HeroIndigo.copy(alpha = 0.18f))
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -338,7 +403,8 @@ fun ShareVerdictCardSheet(
                     Text(
                         text = "thecinemontage.com",
                         color = accentHex,
-                        fontSize = 9.sp,
+                        fontSize = 9.5.sp,
+                        lineHeight = 12.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -440,61 +506,131 @@ private suspend fun renderAndSaveVerdictCardPng(
     canvas.drawText("theCineMontage", 80f, if (isStory) 130f else 90f, brandPaint)
     canvas.drawText("AD-FREE CINEMA VERDICTS", 80f, if (isStory) 166f else 124f, subPaint)
 
-    // Poster centered
-    val posterW = if (isStory) 500f else 310f
-    val posterH = posterW * 1.5f
-    val posterLeft = (w - posterW) / 2f
-    val posterTop = if (isStory) 240f else 160f
-    val posterRect = RectF(posterLeft, posterTop, posterLeft + posterW, posterTop + posterH)
-    val posterPath = Path().apply { addRoundRect(posterRect, 36f, 36f, Path.Direction.CW) }
+    // Poster + Title/Meta (Centered vertical on 9:16 Story, Side-by-side on 1:1 Square so Verdict Box never clips!)
+    val boxTop: Float
+    if (isStory) {
+        val posterW = 500f
+        val posterH = posterW * 1.5f
+        val posterLeft = (w - posterW) / 2f
+        val posterTop = 240f
+        val posterRect = RectF(posterLeft, posterTop, posterLeft + posterW, posterTop + posterH)
+        val posterPath = Path().apply { addRoundRect(posterRect, 36f, 36f, Path.Direction.CW) }
 
-    if (posterBmp != null) {
-        canvas.save()
-        canvas.clipPath(posterPath)
-        canvas.drawBitmap(posterBmp, null, posterRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        canvas.restore()
-    } else {
-        canvas.drawRoundRect(posterRect, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF191D2B.toInt() })
-    }
-    canvas.drawRoundRect(
-        posterRect,
-        36f,
-        36f,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            color = 0x44FFFFFF
+        if (posterBmp != null) {
+            canvas.save()
+            canvas.clipPath(posterPath)
+            canvas.drawBitmap(posterBmp, null, posterRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            canvas.restore()
+        } else {
+            canvas.drawRoundRect(posterRect, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF191D2B.toInt() })
         }
-    )
+        canvas.drawRoundRect(
+            posterRect,
+            36f,
+            36f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                color = 0x44FFFFFF
+            }
+        )
 
-    // Title & Meta
-    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textSize = if (isStory) 56f else 44f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val titleY = posterTop + posterH + (if (isStory) 95f else 66f)
-    val displayTitle = if (payload.title.length > 34) payload.title.take(33) + "…" else payload.title
-    canvas.drawText(displayTitle, w / 2f, titleY, titlePaint)
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 56f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val titleY = posterTop + posterH + 95f
+        val displayTitle = if (payload.title.length > 34) payload.title.take(33) + "…" else payload.title
+        canvas.drawText(displayTitle, w / 2f, titleY, titlePaint)
 
-    val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xAAFFFFFF.toInt()
-        textSize = 26f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xAAFFFFFF.toInt()
+            textSize = 26f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(
+            "${payload.mediaType.displayName.uppercase()} • ${payload.releaseYear} • ${payload.language.uppercase()}",
+            w / 2f,
+            titleY + 46f,
+            metaPaint
+        )
+        boxTop = titleY + 100f
+    } else {
+        val posterW = 260f
+        val posterH = 390f
+        val posterLeft = 80f
+        val posterTop = 165f
+        val posterRect = RectF(posterLeft, posterTop, posterLeft + posterW, posterTop + posterH)
+        val posterPath = Path().apply { addRoundRect(posterRect, 28f, 28f, Path.Direction.CW) }
+
+        if (posterBmp != null) {
+            canvas.save()
+            canvas.clipPath(posterPath)
+            canvas.drawBitmap(posterBmp, null, posterRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            canvas.restore()
+        } else {
+            canvas.drawRoundRect(posterRect, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF191D2B.toInt() })
+        }
+        canvas.drawRoundRect(
+            posterRect,
+            28f,
+            28f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                color = 0x44FFFFFF
+            }
+        )
+
+        val textX = posterLeft + posterW + 42f
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 48f
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val tWords = payload.title.split(" ")
+        val tLine1 = StringBuilder()
+        val tLine2 = StringBuilder()
+        for (word in tWords) {
+            if (tLine1.length + word.length <= 20) {
+                if (tLine1.isNotEmpty()) tLine1.append(" ")
+                tLine1.append(word)
+            } else if (tLine2.length + word.length <= 22) {
+                if (tLine2.isNotEmpty()) tLine2.append(" ")
+                tLine2.append(word)
+            }
+        }
+        val baseY = posterTop + 150f
+        canvas.drawText(tLine1.toString(), textX, baseY, titlePaint)
+        val metaY = if (tLine2.isNotEmpty()) {
+            canvas.drawText(tLine2.toString(), textX, baseY + 58f, titlePaint)
+            baseY + 114f
+        } else {
+            baseY + 56f
+        }
+
+        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xAAFFFFFF.toInt()
+            textSize = 26f
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(
+            "${payload.mediaType.displayName.uppercase()} • ${payload.releaseYear} • ${payload.language.uppercase()}",
+            textX,
+            metaY,
+            metaPaint
+        )
+        boxTop = 605f
     }
-    canvas.drawText(
-        "${payload.mediaType.displayName.uppercase()} • ${payload.releaseYear} • ${payload.language.uppercase()}",
-        w / 2f,
-        titleY + 46f,
-        metaPaint
-    )
 
     // Verdict Box
-    val boxTop = titleY + (if (isStory) 100f else 74f)
     val hasSecondaryStrip = !payload.isCriticCard && (payload.criticScore != null || payload.roomScore != null)
-    val boxH = if (hasSecondaryStrip) 330f else 255f
+    val boxH = if (hasSecondaryStrip) 320f else 255f
     val boxRect = RectF(80f, boxTop, w - 80f, boxTop + boxH)
     canvas.drawRoundRect(boxRect, 32f, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF131623.toInt() })
     canvas.drawRoundRect(

@@ -78,10 +78,13 @@ fun TitleDetailScreen(
     var showRateSheet by remember { mutableStateOf(false) }
     var showAllRoomSheet by remember { mutableStateOf(false) }
     var showDiaryMenu by remember { mutableStateOf(false) }
+    var showShareMenu by remember { mutableStateOf(false) }
 
-    // Rate Composer State
+    // Rate Composer & Per-Season Filter State (v1.6)
     var draftScore by remember(initialTitle.slug) { mutableDoubleStateOf(3.5) }
     var draftComment by remember(initialTitle.slug) { mutableStateOf("") }
+    var selectedReviewSeason by remember(initialTitle.slug) { mutableIntStateOf(0) }
+    var activeSeasonFilter by remember(initialTitle.slug) { mutableStateOf<Int?>(null) }
     var isSavingReview by remember { mutableStateOf(false) }
     var reviewMessage by remember { mutableStateOf<String?>(null) }
     var reviewError by remember { mutableStateOf<String?>(null) }
@@ -106,6 +109,56 @@ fun TitleDetailScreen(
     }
     val criticReviews = remember(visibleReviews) { visibleReviews.filter { it.isApprovedCritic } }
     val audienceReviews = remember(visibleReviews) { visibleReviews.filterNot { it.isApprovedCritic } }
+    val isMultiSeasonTV = title.isMultiSeasonSeries
+
+    val defaultReviewSeasonNumber = remember(title.seasonsList, isMultiSeasonTV, isCriticUser) {
+        if (!isMultiSeasonTV) 0
+        else title.seasonsList.filterNot { it.isUpcomingSeason }.maxByOrNull { it.seasonNumber }?.seasonNumber
+            ?: (if (isCriticUser) title.seasonsList.minByOrNull { it.seasonNumber }?.seasonNumber else null)
+            ?: 0
+    }
+
+    val myReviewsList = remember(reviews, appState.user?.userId) {
+        val uid = appState.user?.userId ?: return@remember emptyList()
+        reviews.filter { it.userId == uid }
+    }
+
+    fun myReviewForSeason(seasonNum: Int): RoomReviewDTO? =
+        myReviewsList.firstOrNull { it.seasonNum == seasonNum }
+
+    val activeDraftReview = myReviewForSeason(if (isMultiSeasonTV) selectedReviewSeason else 0)
+
+    val displayedCriticReviews = remember(criticReviews, activeSeasonFilter, isMultiSeasonTV) {
+        if (!isMultiSeasonTV || activeSeasonFilter == null) criticReviews
+        else criticReviews.filter { it.seasonNum == activeSeasonFilter }
+    }
+
+    val displayedAudienceReviews = remember(audienceReviews, activeSeasonFilter, isMultiSeasonTV) {
+        if (!isMultiSeasonTV || activeSeasonFilter == null) audienceReviews
+        else audienceReviews.filter { it.seasonNum == activeSeasonFilter }
+    }
+
+    fun seasonBadgeLabel(seasonNum: Int): String =
+        if (seasonNum > 0) "Season $seasonNum" else "Overall Series"
+
+    fun openRateSheet(requestedSeason: Int? = null) {
+        if (appState.user == null) {
+            appState.presentAuth(AuthSheetMode.REGISTER)
+            return
+        }
+        val target = when {
+            requestedSeason != null && isMultiSeasonTV -> requestedSeason
+            isMultiSeasonTV -> defaultReviewSeasonNumber
+            else -> 0
+        }
+        selectedReviewSeason = target
+        val existing = myReviewForSeason(target)
+        draftScore = existing?.score ?: 3.5
+        draftComment = existing?.comment.orEmpty()
+        reviewError = null
+        reviewMessage = null
+        showRateSheet = true
+    }
 
     suspend fun loadFullDetails() {
         isLoadingDetails = true
@@ -116,7 +169,13 @@ fun TitleDetailScreen(
             reviews = detail.reviews
             similarTitles = detail.similarTitles
             myReview = detail.myReview
-            detail.myReview?.let {
+            val initSeason = if (detail.title.isMultiSeasonSeries) {
+                detail.title.seasonsList.filterNot { it.isUpcomingSeason }.maxByOrNull { it.seasonNumber }?.seasonNumber ?: 0
+            } else 0
+            selectedReviewSeason = initSeason
+            val matched = detail.reviews.firstOrNull { it.userId == appState.user?.userId && it.seasonNum == initSeason }
+                ?: detail.myReview
+            matched?.let {
                 draftScore = it.score
                 draftComment = it.comment.orEmpty()
             }
@@ -169,6 +228,7 @@ fun TitleDetailScreen(
     }
 
     fun openPersonalReviewCard(rev: RoomReviewDTO) {
+        val seasonTag = if (rev.seasonNum > 0) " • SEASON ${rev.seasonNum}" else ""
         shareCardState = ShareCardSheetState(
             primary = VerdictCardPayload(
                 title = title.title,
@@ -180,9 +240,9 @@ fun TitleDetailScreen(
                 score = rev.score,
                 verdict = CineScoring.verdict(rev.score, title.type),
                 sourceLabel = if (rev.isApprovedCritic) {
-                    "★ Approved Critic • ${rev.userCriticPublication ?: rev.userName}"
+                    "★ Approved Critic • ${rev.userCriticPublication ?: rev.userName}$seasonTag"
                 } else {
-                    "My Verdict"
+                    "My Verdict$seasonTag"
                 },
                 reviewerName = rev.userName,
                 quote = rev.comment,
@@ -195,16 +255,18 @@ fun TitleDetailScreen(
         isSavingReview = true
         reviewError = null
         reviewMessage = null
+        val targetSeason = if (isMultiSeasonTV) selectedReviewSeason else 0
         try {
-            val res = ApiClient.submitReview(title.slug, draftScore, draftComment)
+            val res = ApiClient.submitReview(title.slug, draftScore, draftComment, targetSeason)
             title = res.title
             appState.broadcastUpdatedTitle(res.title)
             myReview = res.review
-            reviews = listOf(res.review) + reviews.filterNot { it.userId == res.review.userId }
+            reviews = listOf(res.review) + reviews.filterNot { it.userId == res.review.userId && it.seasonNum == res.review.seasonNum }
+            val scopeNote = if (isMultiSeasonTV) " (${seasonBadgeLabel(targetSeason)})" else ""
             reviewMessage = if (isCriticUser) {
-                "Your score is now live in Approved Critics!"
+                "Your score$scopeNote is now live in Approved Critics!"
             } else {
-                "Your score is now live in The Room!"
+                "Your score$scopeNote is now live in The Room!"
             }
         } catch (e: Exception) {
             reviewError = e.message ?: "Could not submit review."
@@ -217,14 +279,17 @@ fun TitleDetailScreen(
         isSavingReview = true
         reviewError = null
         reviewMessage = null
+        val target = activeDraftReview ?: myReview
         try {
-            val res = ApiClient.deleteMyReview(title.slug)
+            val res = ApiClient.deleteMyReview(title.slug, target?.id)
             title = res.title
             appState.broadcastUpdatedTitle(res.title)
-            appState.user?.userId?.let { uid ->
-                reviews = reviews.filterNot { it.userId == uid }
+            if (target != null) {
+                reviews = reviews.filterNot { it.id == target.id }
+            } else {
+                appState.user?.userId?.let { uid -> reviews = reviews.filterNot { it.userId == uid } }
             }
-            myReview = null
+            myReview = reviews.firstOrNull { it.userId == appState.user?.userId }
             draftScore = 3.5
             draftComment = ""
             reviewMessage = "Review removed."
@@ -248,6 +313,8 @@ fun TitleDetailScreen(
     // Confirm Review Dialog
     if (showConfirmReviewDialog) {
         val chosen = CineScoring.verdict(draftScore, title.type)
+        val hasExisting = activeDraftReview != null
+        val scopeSuffix = if (isMultiSeasonTV) " (${seasonBadgeLabel(selectedReviewSeason)})" else ""
         AlertDialog(
             onDismissRequest = { if (!isSavingReview) showConfirmReviewDialog = false },
             containerColor = CinemaTheme.Surface,
@@ -256,16 +323,16 @@ fun TitleDetailScreen(
             title = {
                 Text(
                     text = if (isCriticUser) {
-                        if (myReview != null) "Update Your Critic Score?" else "Post Your Critic Score?"
+                        if (hasExisting) "Update Your Critic Score?" else "Post Your Critic Score?"
                     } else {
-                        if (myReview != null) "Update Your Room Score?" else "Post Your Room Score?"
+                        if (hasExisting) "Update Your Room Score?" else "Post Your Room Score?"
                     },
                     fontWeight = FontWeight.Black
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(text = "Rate \"${title.title}\"?", fontSize = 14.sp)
+                    Text(text = "Rate \"${title.title}\"$scopeSuffix?", fontSize = 14.sp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -397,48 +464,58 @@ fun TitleDetailScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                                ) {
-                                    Text(
-                                        text = title.type.displayName.uppercase(),
-                                        color = CinemaTheme.HeroGold,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Black,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(CinemaTheme.HeroGold.copy(alpha = 0.16f))
-                                            .border(0.8.dp, CinemaTheme.HeroGold.copy(alpha = 0.38f), CircleShape)
-                                            .padding(horizontal = 8.dp, vertical = 3.5.dp)
-                                    )
-                                    title.certification?.takeIf { it.isNotBlank() }?.let { cert ->
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
                                         Text(
-                                            text = cert,
-                                            color = Color.White,
+                                            text = title.type.displayName.uppercase(),
+                                            color = CinemaTheme.HeroGold,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Black,
+                                            maxLines = 1,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(Color.White.copy(alpha = 0.10f))
-                                                .border(0.9.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(5.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                                                .clip(CircleShape)
+                                                .background(CinemaTheme.HeroGold.copy(alpha = 0.16f))
+                                                .border(0.8.dp, CinemaTheme.HeroGold.copy(alpha = 0.38f), CircleShape)
+                                                .padding(horizontal = 8.dp, vertical = 3.5.dp)
                                         )
+                                        title.certification?.takeIf { it.isNotBlank() }?.let { cert ->
+                                            Text(
+                                                text = cert,
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Black,
+                                                maxLines = 1,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(Color.White.copy(alpha = 0.10f))
+                                                    .border(0.9.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(5.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        text = title.formattedReleaseBadge,
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    title.runtime?.takeIf { it.isNotBlank() }?.let { rt ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
                                         Text(
-                                            text = "• $rt",
-                                            color = Color.White.copy(alpha = 0.78f),
+                                            text = title.formattedReleaseBadge,
+                                            color = Color.White.copy(alpha = 0.85f),
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
+                                        title.runtime?.takeIf { it.isNotBlank() }?.let { rt ->
+                                            Text(
+                                                text = "• $rt",
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
 
@@ -642,37 +719,6 @@ fun TitleDetailScreen(
                                         }
                                     }
                                 }
-
-                                Row(
-                                    modifier = Modifier
-                                        .cinemaGlassPill(borderTint = CinemaTheme.HeroGold, forceDark = true)
-                                        .clickable { openHeroShareCard() }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Filled.Style, contentDescription = null, tint = CinemaTheme.HeroGold, modifier = Modifier.size(15.dp))
-                                    Text("Verdict Card", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .cinemaGlassPill(forceDark = true)
-                                    .clickable {
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "${title.title} — theCineMontage")
-                                            putExtra(Intent.EXTRA_TEXT, title.noSpoilerShareMessage)
-                                        }
-                                        context.startActivity(Intent.createChooser(shareIntent, "Share via"))
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                Text(if (title.isUpcomingRelease) "Share Upcoming" else "Share Review", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -891,6 +937,38 @@ fun TitleDetailScreen(
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp
                         )
+
+                        val earlyScore = title.criticScore
+                        val earlyVerdict = title.criticVerdict
+                        if (earlyScore != null && earlyVerdict != null && title.criticCount > 0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CinemaTheme.PurpleAccent.copy(alpha = 0.12f))
+                                    .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 44.dp, height = 40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(earlyVerdict.tier.scoreBadgeFill),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(CineScoring.format(earlyScore), color = earlyVerdict.tier.scoreBadgeText, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(Icons.Filled.Star, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(12.dp))
+                                        Text("EARLY APPROVED CRITICS (${title.criticCount})", color = CinemaTheme.PurpleAccent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                    }
+                                    Text(earlyVerdict.message, color = CinemaTheme.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1131,19 +1209,6 @@ fun TitleDetailScreen(
                                                     .background(CinemaTheme.HeroGold)
                                                     .padding(horizontal = 7.dp, vertical = 3.dp)
                                             )
-                                        } else if (season.score != null && sVerdict != null) {
-                                            Text(
-                                                text = "${CineScoring.format(season.score)} /5",
-                                                color = sVerdict.tier.scoreBadgeText,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Black,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(7.dp)
-                                                    .clip(RoundedCornerShape(7.dp))
-                                                    .background(sVerdict.tier.scoreBadgeFill)
-                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                                            )
                                         }
 
                                         if (season.isRecentSeason) {
@@ -1175,6 +1240,56 @@ fun TitleDetailScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+
+                                        // 3-Score Per-Season Mini Strip (Founder | ★ Critics | 👥 Room)
+                                        if (!season.isUpcomingSeason || season.calibratedCriticScore != null) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(sVerdict?.tier?.scoreBadgeFill ?: CinemaTheme.SubtleFill)
+                                                        .padding(vertical = 3.dp),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = sVerdict?.tier?.scoreBadgeText ?: CinemaTheme.TextMuted, modifier = Modifier.size(9.dp))
+                                                    Spacer(Modifier.width(1.5.dp))
+                                                    Text(season.score?.let(CineScoring::format) ?: "—", color = sVerdict?.tier?.scoreBadgeText ?: CinemaTheme.TextMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                                                }
+                                                val cs = season.calibratedCriticScore
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(CinemaTheme.PurpleAccent.copy(alpha = 0.14f))
+                                                        .padding(vertical = 3.dp),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Filled.Star, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(9.dp))
+                                                    Spacer(Modifier.width(1.5.dp))
+                                                    Text(cs?.let(CineScoring::format) ?: "—", color = CinemaTheme.PurpleAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                val rs = season.calibratedRoomScore
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(if (rs != null) CinemaTheme.Indigo.copy(alpha = 0.14f) else CinemaTheme.SubtleFill)
+                                                        .padding(vertical = 3.dp),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Filled.Groups, contentDescription = null, tint = if (rs != null) CinemaTheme.Indigo else CinemaTheme.TextMuted, modifier = Modifier.size(9.dp))
+                                                    Spacer(Modifier.width(1.5.dp))
+                                                    Text(rs?.let(CineScoring::format) ?: "—", color = if (rs != null) CinemaTheme.Indigo else CinemaTheme.TextMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
 
                                         val hasWritten = !season.isUpcomingSeason && !season.review.isNullOrBlank()
                                         Row(
@@ -1247,99 +1362,150 @@ fun TitleDetailScreen(
                                 )
                             }
                         }
+                    }
 
-                        // Row 2A: Approved Critics (ALWAYS visible on released titles — exact iOS match!)
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Season Filter Bar for Multi-Season TV Series (v1.6)
+                    if (isMultiSeasonTV && (criticReviews.isNotEmpty() || audienceReviews.isNotEmpty())) {
+                        val orderedDesc = remember(title.seasonsList) { title.seasonsList.sortedByDescending { it.seasonNumber } }
+                        val overallCnt = visibleReviews.count { it.seasonNum == 0 }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "FILTER REVIEWS BY SEASON",
+                                color = CinemaTheme.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = hPad)
+                            )
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = hPad),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.PurpleAccent))
-                                    Text("Approved Critics", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                                    Text(
-                                        text = "${criticReviews.size}",
-                                        color = CinemaTheme.PurpleAccent,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(CinemaTheme.PurpleAccent.copy(alpha = 0.14f))
-                                            .padding(horizontal = 8.dp, vertical = 2.5.dp)
-                                    )
+                                SeasonFilterChip("All (${criticReviews.size + audienceReviews.size})", activeSeasonFilter == null) {
+                                    activeSeasonFilter = null
                                 }
-
-                                if (isCriticUser) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(CinemaTheme.PurpleAccent)
-                                            .clickable {
-                                                reviewError = null; reviewMessage = null
-                                                showRateSheet = true
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                orderedDesc.forEach { s ->
+                                    val cnt = visibleReviews.count { it.seasonNum == s.seasonNumber }
+                                    SeasonFilterChip(
+                                        label = if (cnt > 0) "S${s.seasonNumber} ($cnt)" else "Season ${s.seasonNumber}",
+                                        selected = activeSeasonFilter == s.seasonNumber
                                     ) {
-                                        Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                        Text(
-                                            text = if (myReview != null) "Edit Critic Review" else "Post Critic Review",
-                                            color = Color.White,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Black
-                                        )
+                                        activeSeasonFilter = s.seasonNumber
+                                    }
+                                }
+                                if (overallCnt > 0) {
+                                    SeasonFilterChip("Overall ($overallCnt)", activeSeasonFilter == 0) {
+                                        activeSeasonFilter = 0
                                     }
                                 }
                             }
+                        }
+                    }
 
-                            if (criticReviews.isEmpty()) {
-                                Column(
+                    // Row 2A: Approved Critics (ALWAYS visible — unlocked early for press screenings!)
+                    val upcoming = title.isUpcomingRelease
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = hPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.PurpleAccent))
+                                Text(if (upcoming) "Early Approved Critics" else "Approved Critics", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                Text(
+                                    text = "${displayedCriticReviews.size}",
+                                    color = CinemaTheme.PurpleAccent,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = hPad)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(CinemaTheme.PurpleAccent.copy(alpha = 0.08f))
-                                        .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .clip(CircleShape)
+                                        .background(CinemaTheme.PurpleAccent.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 2.5.dp)
+                                )
+                            }
+
+                            if (isCriticUser) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(CinemaTheme.PurpleAccent)
+                                        .clickable { openRateSheet(activeSeasonFilter) }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
+                                    Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                                     Text(
-                                        text = "No Approved Critic reviews for ${title.title} yet",
-                                        color = CinemaTheme.TextPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Critic ratings stay separate from audience scores so they're never skewed. Publish film/TV reviews? Apply as a Critic in your Account tab.",
-                                        color = CinemaTheme.TextSecondary,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp
+                                        text = when {
+                                            upcoming && myReviewsList.isNotEmpty() -> "Edit Early Review"
+                                            upcoming -> "Post Early Review"
+                                            myReviewsList.isNotEmpty() -> "Edit Critic Review"
+                                            else -> "Post Critic Review"
+                                        },
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Black
                                     )
                                 }
-                            } else {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = hPad),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(criticReviews, key = { it.id }) { rev ->
-                                        ReviewCardItem(
-                                            rev = rev,
-                                            title = title,
-                                            appState = appState,
-                                            reportedReviewIds = reportedReviewIds,
-                                            fixedWidth = 296.dp,
-                                            onExpand = { expandedRoomReview = rev },
-                                            onViewProfile = { onOpenMember(rev.userId) },
-                                            onShareOwnCard = { openPersonalReviewCard(rev) },
-                                            onReport = {
-                                                reportedReviewIds = reportedReviewIds + rev.id
-                                                showReportDialog = true
-                                            },
-                                            onBlock = { scope.launch { appState.blockUser(rev.userId) } }
-                                        )
-                                    }
+                            }
+                        }
+
+                        if (displayedCriticReviews.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = hPad)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(CinemaTheme.PurpleAccent.copy(alpha = 0.08f))
+                                    .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = when {
+                                        activeSeasonFilter != null -> "No Approved Critic reviews for ${seasonBadgeLabel(activeSeasonFilter!!)} yet"
+                                        upcoming -> "No early press-screening reviews for ${title.title} yet"
+                                        else -> "No Approved Critic reviews for ${title.title} yet"
+                                    },
+                                    color = CinemaTheme.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (upcoming) {
+                                        "Approved Critics with press-screening access can publish early verdicts ahead of release day — isolated from audience scores."
+                                    } else {
+                                        "Critic ratings stay separate from audience scores so they're never skewed. Publish film/TV reviews? Apply as a Critic in Account."
+                                    },
+                                    color = CinemaTheme.TextSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                        } else {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = hPad),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(displayedCriticReviews, key = { it.id }) { rev ->
+                                    ReviewCardItem(
+                                        rev = rev,
+                                        title = title,
+                                        appState = appState,
+                                        reportedReviewIds = reportedReviewIds,
+                                        fixedWidth = 296.dp,
+                                        onExpand = { expandedRoomReview = rev },
+                                        onViewProfile = { onOpenMember(rev.userId) },
+                                        onShareOwnCard = { openPersonalReviewCard(rev) },
+                                        onReport = {
+                                            reportedReviewIds = reportedReviewIds + rev.id
+                                            showReportDialog = true
+                                        },
+                                        onBlock = { scope.launch { appState.blockUser(rev.userId) } }
+                                    )
                                 }
                             }
                         }
@@ -1376,7 +1542,7 @@ fun TitleDetailScreen(
                                     Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(CinemaTheme.Indigo))
                                     Text("The Room Reviews", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
                                     Text(
-                                        text = "${audienceReviews.size}",
+                                        text = "${displayedAudienceReviews.size}",
                                         color = CinemaTheme.TextSecondary,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1384,7 +1550,7 @@ fun TitleDetailScreen(
                                     )
                                 }
 
-                                if (audienceReviews.isNotEmpty()) {
+                                if (displayedAudienceReviews.isNotEmpty()) {
                                     Text(
                                         text = "View All",
                                         color = CinemaTheme.TextPrimary,
@@ -1401,6 +1567,7 @@ fun TitleDetailScreen(
 
                             // Primary Rate / Edit CTA (hidden for Approved Critics who use Critics section above — exact iOS match!)
                             if (!isCriticUser) {
+                                val primaryOwn = myReviewsList.firstOrNull()
                                 Row(
                                     modifier = Modifier.padding(horizontal = hPad),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1410,33 +1577,30 @@ fun TitleDetailScreen(
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .background(CinemaTheme.Gold)
-                                            .clickable {
-                                                if (appState.user == null) {
-                                                    appState.presentAuth(AuthSheetMode.REGISTER)
-                                                } else {
-                                                    reviewError = null; reviewMessage = null
-                                                    showRateSheet = true
-                                                }
-                                            }
+                                            .clickable { openRateSheet(activeSeasonFilter) }
                                             .padding(horizontal = 16.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (myReview != null) Icons.Filled.Edit else Icons.Filled.Add,
+                                            imageVector = if (primaryOwn != null) Icons.Filled.Edit else Icons.Filled.Add,
                                             contentDescription = null,
                                             tint = Color.Black,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = if (myReview != null) "Edit My Room Rating" else "Rate in The Room",
+                                            text = when {
+                                                primaryOwn != null && isMultiSeasonTV -> "Rate / Edit Season"
+                                                primaryOwn != null -> "Edit My Room Rating"
+                                                else -> "Rate in The Room"
+                                            },
                                             color = Color.Black,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Black
                                         )
                                     }
 
-                                    myReview?.let { mine ->
+                                    primaryOwn?.let { mine ->
                                         Row(
                                             modifier = Modifier
                                                 .clip(CircleShape)
@@ -1454,13 +1618,17 @@ fun TitleDetailScreen(
                                 }
                             }
 
-                            if (isLoadingDetails && audienceReviews.isEmpty()) {
+                            if (isLoadingDetails && displayedAudienceReviews.isEmpty()) {
                                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(color = CinemaTheme.Gold)
                                 }
-                            } else if (audienceReviews.isEmpty()) {
+                            } else if (displayedAudienceReviews.isEmpty()) {
                                 Text(
-                                    text = "The Room is quiet so far — be the first member to rate ${title.title}.",
+                                    text = if (activeSeasonFilter != null) {
+                                        "No Room reviews for ${seasonBadgeLabel(activeSeasonFilter!!)} yet — be the first!"
+                                    } else {
+                                        "The Room is quiet so far — be the first member to rate ${title.title}."
+                                    },
                                     color = CinemaTheme.TextMuted,
                                     fontSize = 13.sp,
                                     textAlign = TextAlign.Center,
@@ -1477,7 +1645,7 @@ fun TitleDetailScreen(
                                     contentPadding = PaddingValues(horizontal = hPad),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(audienceReviews.take(20), key = { it.id }) { rev ->
+                                    items(displayedAudienceReviews.take(20), key = { it.id }) { rev ->
                                         ReviewCardItem(
                                             rev = rev,
                                             title = title,
@@ -1532,6 +1700,65 @@ fun TitleDetailScreen(
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
         }
+
+        // Floating Top-Right Share Menu (Exact iOS Option 2 Parity: Share Link + Share HD Verdict Card)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 10.dp, end = 14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .cinemaGlassPill(forceDark = true)
+                    .clickable { showShareMenu = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(19.dp))
+            }
+            DropdownMenu(
+                expanded = showShareMenu,
+                onDismissRequest = { showShareMenu = false },
+                containerColor = CinemaTheme.Elevated
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (title.isUpcomingRelease) "Share Upcoming Link" else "Share Review Link",
+                            color = CinemaTheme.TextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null, tint = CinemaTheme.TextSecondary) },
+                    onClick = {
+                        showShareMenu = false
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "${title.title} — theCineMontage")
+                            putExtra(Intent.EXTRA_TEXT, title.noSpoilerShareMessage)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share via"))
+                    }
+                )
+                if (!title.isUpcomingRelease) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Share HD Verdict Card",
+                                color = CinemaTheme.GoldText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Style, contentDescription = null, tint = CinemaTheme.GoldText) },
+                        onClick = {
+                            showShareMenu = false
+                            openHeroShareCard()
+                        }
+                    )
+                }
+            }
+        }
     }
 
     // Modal Sheets
@@ -1548,6 +1775,8 @@ fun TitleDetailScreen(
             showTitle = title.title,
             seasons = title.seasonsList,
             initialSeasonNumber = sNum,
+            isCriticUser = isCriticUser,
+            onRateSeason = { targetSeason -> openRateSheet(targetSeason) },
             onDismiss = { selectedSeasonNumber = null }
         )
     }
@@ -1628,7 +1857,108 @@ fun TitleDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CriticBadge(pill = true)
-                        Text("Counts toward Approved Critics", color = CinemaTheme.TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (title.isUpcomingRelease) "Early Press Review — counts toward Approved Critics" else "Counts toward Approved Critics",
+                            color = CinemaTheme.TextSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Per-Season Picker for Multi-Season TV Series (v1.6)
+                if (isMultiSeasonTV) {
+                    val orderedSeasons = remember(title.seasonsList) { title.seasonsList.sortedByDescending { it.seasonNumber } }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("WHICH SEASON ARE YOU REVIEWING?", color = CinemaTheme.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            orderedSeasons.forEach { s ->
+                                val locked = s.isUpcomingSeason && !isCriticUser
+                                val selected = selectedReviewSeason == s.seasonNumber
+                                val hasRated = myReviewForSeason(s.seasonNumber) != null
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                selected && isCriticUser -> CinemaTheme.PurpleAccent
+                                                selected -> CinemaTheme.Gold
+                                                else -> CinemaTheme.Surface
+                                            }
+                                        )
+                                        .border(0.9.dp, if (selected) Color.Transparent else CinemaTheme.SubtleBorder, CircleShape)
+                                        .clickable(enabled = !locked) {
+                                            selectedReviewSeason = s.seasonNumber
+                                            val ex = myReviewForSeason(s.seasonNumber)
+                                            draftScore = ex?.score ?: 3.5
+                                            draftComment = ex?.comment.orEmpty()
+                                            reviewError = null; reviewMessage = null
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (hasRated) {
+                                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (selected) Color.Black else CinemaTheme.EmeraldText))
+                                    }
+                                    Text(
+                                        text = if (s.isUpcomingSeason && isCriticUser) "S${s.seasonNumber} (Early)" else "Season ${s.seasonNumber}",
+                                        color = when {
+                                            locked -> CinemaTheme.TextMuted.copy(alpha = 0.5f)
+                                            selected && isCriticUser -> Color.White
+                                            selected -> Color.Black
+                                            else -> CinemaTheme.TextPrimary
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (locked) {
+                                        Icon(Icons.Filled.Lock, contentDescription = null, tint = CinemaTheme.TextMuted.copy(alpha = 0.5f), modifier = Modifier.size(11.dp))
+                                    }
+                                }
+                            }
+                            val overallSel = selectedReviewSeason == 0
+                            val hasOverall = myReviewForSeason(0) != null
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            overallSel && isCriticUser -> CinemaTheme.PurpleAccent
+                                            overallSel -> CinemaTheme.Gold
+                                            else -> CinemaTheme.Surface
+                                        }
+                                    )
+                                    .border(0.9.dp, if (overallSel) Color.Transparent else CinemaTheme.SubtleBorder, CircleShape)
+                                    .clickable {
+                                        selectedReviewSeason = 0
+                                        val ex = myReviewForSeason(0)
+                                        draftScore = ex?.score ?: 3.5
+                                        draftComment = ex?.comment.orEmpty()
+                                        reviewError = null; reviewMessage = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (hasOverall) {
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (overallSel) Color.Black else CinemaTheme.EmeraldText))
+                                }
+                                Text(
+                                    text = "Overall Series",
+                                    color = when {
+                                        overallSel && isCriticUser -> Color.White
+                                        overallSel -> Color.Black
+                                        else -> CinemaTheme.TextPrimary
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1662,7 +1992,7 @@ fun TitleDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(msg, color = CinemaTheme.EmeraldText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        myReview?.let { saved ->
+                        (activeDraftReview ?: myReview)?.let { saved ->
                             Button(
                                 onClick = {
                                     showRateSheet = false
@@ -1697,16 +2027,16 @@ fun TitleDetailScreen(
                         }
                         Text(
                             text = when {
-                                isCriticUser && myReview != null -> "Update Critic Review"
+                                isCriticUser && activeDraftReview != null -> "Update Critic Review"
                                 isCriticUser -> "Post Approved Critic Review"
-                                myReview != null -> "Update My Review"
+                                activeDraftReview != null -> "Update My Review"
                                 else -> "Post to The Room"
                             },
                             fontWeight = FontWeight.Black
                         )
                     }
 
-                    if (myReview != null) {
+                    if (activeDraftReview != null) {
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -1742,14 +2072,14 @@ fun TitleDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("The Room (${audienceReviews.size})", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    Text("The Room (${displayedAudienceReviews.size})", color = CinemaTheme.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
                     TextButton(onClick = { showAllRoomSheet = false }) {
                         Text("Done", color = CinemaTheme.TextPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
                 HorizontalDivider(color = CinemaTheme.SubtleBorder)
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(audienceReviews, key = { it.id }) { rev ->
+                    items(displayedAudienceReviews, key = { it.id }) { rev ->
                         ReviewCardItem(
                             rev = rev,
                             title = title,
@@ -1981,20 +2311,12 @@ private fun ReviewCardItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                if (rev.isApprovedCritic) listOf(CinemaTheme.PurpleAccent, CinemaTheme.Indigo)
-                                else listOf(CinemaTheme.Indigo, Color(0xFF9333EA))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(rev.userName.take(2).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                }
+                UserAvatar(
+                    name = rev.userName,
+                    avatarUrl = rev.resolvedAvatarUrl,
+                    size = 34.dp,
+                    isCritic = rev.isApprovedCritic
+                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2039,12 +2361,34 @@ private fun ReviewCardItem(
         }
 
         Row(
-            modifier = Modifier.clip(CircleShape).background(CinemaTheme.SubtleFill).padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(v.tier.barFill))
-            Text(v.message, color = v.tier.accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(CircleShape)
+                    .background(CinemaTheme.SubtleFill)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(v.tier.barFill))
+                Text(v.message, color = v.tier.accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (title.isMultiSeasonSeries) {
+                val badgeColor = if (rev.isApprovedCritic) CinemaTheme.PurpleAccent else CinemaTheme.GoldText
+                Text(
+                    text = if (rev.seasonNum > 0) "S${rev.seasonNum}" else "Overall",
+                    color = badgeColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(badgeColor.copy(alpha = 0.15f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
         }
 
         if (trimmed.isNotEmpty()) {
@@ -2078,6 +2422,22 @@ private fun ReviewCardItem(
             Text("View profile ↗", color = CinemaTheme.TextSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onViewProfile() })
         }
     }
+}
+
+@Composable
+private fun SeasonFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = if (selected) Color.Black else CinemaTheme.TextSecondary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) CinemaTheme.Gold else CinemaTheme.Surface)
+            .border(0.9.dp, if (selected) Color.Transparent else CinemaTheme.SubtleBorder, CircleShape)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    )
 }
 
 @Composable

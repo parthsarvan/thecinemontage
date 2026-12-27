@@ -102,14 +102,15 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
     MOVIES("Movies", Icons.Filled.Movie),
     SERIES("TV Series", Icons.Filled.Tv),
+    CRITICS("Critics", Icons.Filled.Star),
     WHY("Why", Icons.Filled.WorkspacePremium),
-    ACCOUNT("Account", Icons.Filled.AccountCircle),
     EXPLORE("Explore", Icons.Filled.Search),
 }
 
 private sealed interface OverlayRoute {
     data class TitleDetail(val title: PublicTitleDTO) : OverlayRoute
     data class MemberProfile(val memberId: String) : OverlayRoute
+    data object Account : OverlayRoute
     data object Wrapped : OverlayRoute
     data object WhyCineMontage : OverlayRoute
     data object Founders : OverlayRoute
@@ -170,6 +171,13 @@ private fun RootCineMontageApp(
         appState.bootstrap()
     }
 
+    LaunchedEffect(appState.openAccountRequestTick) {
+        if (appState.openAccountRequestTick == 0L) return@LaunchedEffect
+        if (backStack.lastOrNull() != OverlayRoute.Account) {
+            pushRoute(OverlayRoute.Account)
+        }
+    }
+
     LaunchedEffect(incomingPushSlug) {
         val slug = incomingPushSlug ?: return@LaunchedEffect
         onConsumedPushSlug()
@@ -202,6 +210,8 @@ private fun RootCineMontageApp(
         when (segments.firstOrNull()?.lowercase()) {
             "title" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }?.let(::openBySlug)
             "members" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { pushRoute(OverlayRoute.MemberProfile(it)) }
+            "critics" -> { backStack.clear(); selectedTab = AppTab.CRITICS }
+            "account" -> pushRoute(OverlayRoute.Account)
             "wrapped" -> pushRoute(OverlayRoute.Wrapped)
             "why", "why-cinemontage" -> { backStack.clear(); selectedTab = AppTab.WHY }
             "movies" -> { backStack.clear(); selectedTab = AppTab.MOVIES }
@@ -322,6 +332,18 @@ private fun RootCineMontageApp(
                             onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) }
                         )
                     }
+                    OverlayRoute.Account -> {
+                        AccountScreen(
+                            appState = appState,
+                            onBack = { popRoute() },
+                            onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
+                            onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) },
+                            onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
+                            onOpenWhyCineMontage = { backStack.clear(); selectedTab = AppTab.WHY },
+                            onOpenFounders = { pushRoute(OverlayRoute.Founders) },
+                            onOpenPrivacy = { pushRoute(OverlayRoute.Privacy) }
+                        )
+                    }
                     OverlayRoute.Wrapped -> {
                         WrappedScreen(
                             appState = appState,
@@ -363,20 +385,16 @@ private fun RootCineMontageApp(
                                 onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
                                 onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
                             )
+                            AppTab.CRITICS -> CriticsDirectoryScreen(
+                                appState = appState,
+                                onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) },
+                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) }
+                            )
                             AppTab.WHY -> WhyCineMontageScreen(
                                 appState = appState,
                                 onBack = null,
                                 onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
                                 onOpenFounders = { pushRoute(OverlayRoute.Founders) }
-                            )
-                            AppTab.ACCOUNT -> AccountScreen(
-                                appState = appState,
-                                onSelectTitle = { pushRoute(OverlayRoute.TitleDetail(it)) },
-                                onOpenMember = { pushRoute(OverlayRoute.MemberProfile(it)) },
-                                onOpenWrapped = { pushRoute(OverlayRoute.Wrapped) },
-                                onOpenWhyCineMontage = { selectedTab = AppTab.WHY },
-                                onOpenFounders = { pushRoute(OverlayRoute.Founders) },
-                                onOpenPrivacy = { pushRoute(OverlayRoute.Privacy) }
                             )
                             AppTab.EXPLORE -> ExploreScreen(
                                 appState = appState,

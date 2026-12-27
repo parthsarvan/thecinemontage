@@ -45,8 +45,20 @@ data class SeasonGuideDTO(
     val overview: String? = null,
     val score: Double? = null,
     val review: String? = null,
+    val criticScore: Double? = null,
+    val criticReviewCount: Int? = null,
+    val roomScore: Double? = null,
+    val roomReviewCount: Int? = null,
 ) {
     val displayName: String get() = name.ifBlank { "Season $seasonNumber" }
+    val criticCount: Int get() = criticReviewCount ?: 0
+    val roomCount: Int get() = roomReviewCount ?: 0
+
+    val calibratedCriticScore: Double?
+        get() = criticScore?.takeIf { criticCount > 0 }?.let { CineScoring.snap(it) }
+
+    val calibratedRoomScore: Double?
+        get() = roomScore?.takeIf { !isUpcomingSeason && roomCount > 0 }?.let { CineScoring.snap(it) }
 
     val isUpcomingSeason: Boolean
         get() {
@@ -231,9 +243,11 @@ data class RoomReviewDTO(
     val titleId: String,
     val userId: String,
     val userName: String,
+    val userAvatarUrl: String? = null,
     val userVerified: Boolean? = null,
     val userIsCritic: Boolean? = null,
     val userCriticPublication: String? = null,
+    val seasonNumber: Int? = null,
     val score: Double,
     val comment: String? = null,
     val createdAt: String = "",
@@ -241,6 +255,8 @@ data class RoomReviewDTO(
 ) {
     val isVerifiedMember: Boolean get() = userVerified ?: false
     val isApprovedCritic: Boolean get() = userIsCritic ?: false
+    val seasonNum: Int get() = seasonNumber ?: 0
+    val resolvedAvatarUrl: String? get() = CineUrlResolver.absoluteAvatarUrl(userAvatarUrl)
 
     val relativeTime: String
         get() = CineDateUtils.relativeTime(updatedAt.ifBlank { createdAt })
@@ -301,6 +317,7 @@ data class AuthUser(
     val userId: String,
     val email: String,
     val name: String,
+    val avatarUrl: String? = null,
     val role: String = "MEMBER",
     val emailVerified: Boolean? = null,
     val isCritic: Boolean? = null,
@@ -309,6 +326,7 @@ data class AuthUser(
     val isAdmin: Boolean get() = role == "ADMIN"
     val isVerifiedMember: Boolean get() = emailVerified ?: false
     val isApprovedCritic: Boolean get() = isCritic ?: false
+    val resolvedAvatarUrl: String? get() = CineUrlResolver.absoluteAvatarUrl(avatarUrl)
 }
 
 @Serializable
@@ -335,6 +353,7 @@ data class AccountDetailsDTO(
     val userId: String,
     val email: String,
     val name: String,
+    val avatarUrl: String? = null,
     val role: String = "MEMBER",
     val emailVerified: Boolean? = null,
     val emailVerifiedAt: String? = null,
@@ -349,7 +368,45 @@ data class AccountDetailsDTO(
     val isOAuthUser: Boolean get() = hasOAuthProvider ?: false
     val isVerifiedMember: Boolean get() = emailVerified ?: false
     val isApprovedCritic: Boolean get() = isCritic ?: false
+    val resolvedAvatarUrl: String? get() = CineUrlResolver.absoluteAvatarUrl(avatarUrl)
 }
+
+@Serializable
+data class AvatarUploadResponse(
+    val avatarUrl: String? = null,
+)
+
+@Serializable
+data class PublicCriticDTO(
+    val id: String,
+    val joinOrder: Int = 1,
+    val name: String,
+    val avatarUrl: String? = null,
+    val publication: String = "",
+    val existingPlatforms: String? = null,
+    val portfolioUrls: List<String> = emptyList(),
+    val reviewCount: Int = 0,
+    val avgScore: Double? = null,
+    val approvedAt: String = "",
+) {
+    val resolvedAvatarUrl: String? get() = CineUrlResolver.absoluteAvatarUrl(avatarUrl)
+
+    val platformList: List<String>
+        get() = (existingPlatforms ?: "")
+            .split(',', '•', '|', '/', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it.length <= 42 }
+            .take(3)
+
+    val formattedApprovedMonth: String
+        get() = if (approvedAt.isBlank()) "" else CineDateUtils.formatMonthYear(approvedAt)
+}
+
+@Serializable
+data class CriticsDirectoryResponse(
+    val critics: List<PublicCriticDTO> = emptyList(),
+    val total: Int = 0,
+)
 
 // Email Verification OTP & Approved Critics (v1.5)
 @Serializable
@@ -474,6 +531,7 @@ data class MemberPublicReviewDTO(
 data class MemberPublicProfileDTO(
     val id: String,
     val name: String,
+    val avatarUrl: String? = null,
     val emailVerified: Boolean? = null,
     val isCritic: Boolean? = null,
     val criticPublication: String? = null,
@@ -493,6 +551,7 @@ data class MemberPublicProfileDTO(
 ) {
     val isVerifiedMember: Boolean get() = emailVerified ?: false
     val isApprovedCritic: Boolean get() = isCritic ?: false
+    val resolvedAvatarUrl: String? get() = CineUrlResolver.absoluteAvatarUrl(avatarUrl)
 }
 
 @Serializable data class MemberProfileResponse(val member: MemberPublicProfileDTO)
@@ -635,6 +694,19 @@ data class WrappedDTO(
 @Serializable data class AccountUpdateResponse(val user: AuthUser)
 @Serializable data class BasicOkResponse(val ok: Boolean? = null, val message: String? = null)
 @Serializable data class ApiErrorBody(val error: String? = null)
+
+object CineUrlResolver {
+    fun absoluteAvatarUrl(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+        return if (trimmed.startsWith("/")) {
+            "https://thecinemontage.com$trimmed"
+        } else {
+            "https://thecinemontage.com/$trimmed"
+        }
+    }
+}
 
 object CineDateUtils {
     fun formatYmd(raw: String?): String? {

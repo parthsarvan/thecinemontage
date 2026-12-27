@@ -61,6 +61,7 @@ fun WhyCineMontageScreen(
                 CompareRow("Movies & TV Together", CompareStatus.Yes(), listOf(CompareStatus.Yes(), CompareStatus.Yes(), CompareStatus.Yes(), CompareStatus.Partial("Movies"), CompareStatus.Yes())),
                 CompareRow("IMAX / Theater / Couch Scale", CompareStatus.Yes("21-pt"), listOf(CompareStatus.No, CompareStatus.No, CompareStatus.No, CompareStatus.No, CompareStatus.No)),
                 CompareRow("3 Scores (Founder + Critics + Room)", CompareStatus.Yes("3-Tier"), listOf(CompareStatus.Partial("1 Score"), CompareStatus.Partial("2 Scores"), CompareStatus.Partial("1 Score"), CompareStatus.Partial("Room"), CompareStatus.Partial("Room"))),
+                CompareRow("Per-Season TV Ratings", CompareStatus.Yes(), listOf(CompareStatus.No, CompareStatus.Partial("Partial"), CompareStatus.Partial("Articles"), CompareStatus.No, CompareStatus.Yes())),
                 CompareRow("Tonight's Pick Finder", CompareStatus.Yes(), listOf(CompareStatus.No, CompareStatus.No, CompareStatus.No, CompareStatus.Partial("Pro"), CompareStatus.Partial("VIP"))),
                 CompareRow("Zero-Spoiler Push Alerts", CompareStatus.Yes(), listOf(CompareStatus.No, CompareStatus.No, CompareStatus.No, CompareStatus.No, CompareStatus.Partial("Air Dates"))),
                 CompareRow("Taste Match % & Block", CompareStatus.Yes(), listOf(CompareStatus.No, CompareStatus.Partial("Follow"), CompareStatus.No, CompareStatus.Partial("No %"), CompareStatus.Partial("Follow"))),
