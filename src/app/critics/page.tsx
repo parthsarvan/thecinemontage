@@ -10,7 +10,7 @@ import {
   Scale,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { extractSafeUrls } from "@/app/api/critics/route";
+import { extractSafeUrls } from "@/lib/critics";
 import {
   CriticsDirectoryClient,
   type PublicCriticItem,
