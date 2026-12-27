@@ -1,8 +1,7 @@
 import SwiftUI
-import ImageIO
 
-/// High-performance downsampling image cache using dedicated URLSession + ImageIO thumbnail decoding
-/// + NSCache for silky 120Hz scrolling and ~75% lower RAM across poster carousels, grids, and heroes.
+/// High-performance downsampling image cache using dedicated URLSession + UIKit off-thread thumbnail
+/// preparation + NSCache for silky 120Hz scrolling and ~75% lower RAM across carousels, grids & heroes.
 final class ImageMemoryCache: @unchecked Sendable {
     static let shared = ImageMemoryCache()
     private let cache = NSCache<NSString, UIImage>()
@@ -35,24 +34,25 @@ final class ImageMemoryCache: @unchecked Sendable {
         cache.setObject(image, forKey: cacheKey(for: url, maxPixelSize: maxPixelSize), cost: cost)
     }
 
-    /// Downsamples and pre-decodes image bytes directly to display pixel size off the Main Thread.
-    nonisolated static func decodeThumbnail(from data: Data, maxPixelSize: Int) -> UIImage? {
-        let sourceOptions: [CFString: Any] = [
-            kCGImageSourceShouldCache: false
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
-            return UIImage(data: data)
+    /// Downsamples and pre-decodes image bytes directly to display pixel size off the Main Thread
+    /// using UIKit's native display-format pipeline (zero CVPixelBuffer -6680 logs on Simulator).
+    nonisolated static func decodeThumbnail(from data: Data, maxPixelSize: Int) async -> UIImage? {
+        guard let raw = UIImage(data: data) else { return nil }
+        let maxDim = CGFloat(maxPixelSize)
+        let w = raw.size.width * raw.scale
+        let h = raw.size.height * raw.scale
+        let longest = max(w, h)
+        if longest > maxDim, longest > 0 {
+            let ratio = maxDim / longest
+            let targetSize = CGSize(
+                width: max(1, (w * ratio).rounded()),
+                height: max(1, (h * ratio).rounded())
+            )
+            if let thumb = await raw.byPreparingThumbnail(ofSize: targetSize) {
+                return thumb
+            }
         }
-        let downsampleOptions: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
-        ]
-        if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) {
-            return UIImage(cgImage: cgImage)
-        }
-        return UIImage(data: data)
+        return await raw.byPreparingForDisplay() ?? raw
     }
 }
 
@@ -109,7 +109,7 @@ struct CachedAsyncImage<Placeholder: View>: View {
             let (data, _) = try await ImageMemoryCache.shared.session.data(for: req)
             if Task.isCancelled { return }
             let prepared: UIImage? = await Task.detached(priority: .userInitiated) {
-                ImageMemoryCache.decodeThumbnail(from: data, maxPixelSize: targetPixels)
+                await ImageMemoryCache.decodeThumbnail(from: data, maxPixelSize: targetPixels)
             }.value
             if Task.isCancelled { return }
             if let img = prepared {
