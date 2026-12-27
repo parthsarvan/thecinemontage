@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thecinemontage.android.data.ApiClient
 import com.thecinemontage.android.data.AppState
+import com.thecinemontage.android.data.ExploreReleaseStatus
+import com.thecinemontage.android.data.ExploreSortOption
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.PosterCard
 import com.thecinemontage.android.ui.theme.CinemaTheme
@@ -33,14 +35,6 @@ import com.thecinemontage.android.ui.theme.QuickActionsMenuButton
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
 import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 import kotlinx.coroutines.launch
-
-private enum class ExploreReleaseStatus { RELEASED, UPCOMING, ALL }
-private enum class ExploreSortOption(val label: String) {
-    NEWEST("Newest Release"),
-    FOUNDERS_CUT("Highest Founder's Cut"),
-    CRITICS("Highest Critics"),
-    ROOM("Highest The Room"),
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,12 +52,28 @@ fun ExploreScreen(
 
     var searchText by remember { mutableStateOf("") }
     var releaseStatus by remember { mutableStateOf(ExploreReleaseStatus.RELEASED) }
+    var windowDays by remember { mutableStateOf<Int?>(null) }
     var selectedType by remember { mutableStateOf<MediaType?>(null) }
     var selectedTier by remember { mutableStateOf<VerdictTier?>(null) }
     var selectedGenre by remember { mutableStateOf("ALL") }
     var selectedLanguage by remember { mutableStateOf("ALL") }
     var selectedYear by remember { mutableStateOf("ALL") }
     var sortOption by remember { mutableStateOf(ExploreSortOption.NEWEST) }
+
+    // Apply incoming smart "See All →" filter preset from Home / Movies / TV Series
+    LaunchedEffect(appState.pendingExplorePreset) {
+        val preset = appState.pendingExplorePreset ?: return@LaunchedEffect
+        searchText = ""
+        releaseStatus = preset.status
+        windowDays = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.windowDays
+        selectedType = preset.type
+        selectedTier = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.tier
+        selectedGenre = "ALL"
+        selectedLanguage = "ALL"
+        selectedYear = "ALL"
+        sortOption = preset.sort
+        appState.pendingExplorePreset = null
+    }
 
     suspend fun loadTitles(fromRefresh: Boolean = false) {
         if (fromRefresh) isRefreshing = true else isLoading = true
@@ -91,6 +101,7 @@ fun ExploreScreen(
     val upcomingCount = remember(allTitles) { allTitles.count { it.isUpcomingRelease } }
 
     val hasActiveFilters = releaseStatus != ExploreReleaseStatus.RELEASED ||
+        windowDays != null ||
         selectedType != null ||
         selectedTier != null ||
         selectedGenre != "ALL" ||
@@ -101,6 +112,7 @@ fun ExploreScreen(
     fun resetFilters() {
         searchText = ""
         releaseStatus = ExploreReleaseStatus.RELEASED
+        windowDays = null
         selectedType = null
         selectedTier = null
         selectedGenre = "ALL"
@@ -109,25 +121,30 @@ fun ExploreScreen(
     }
 
     val filteredTitles = remember(
-        allTitles, searchText, releaseStatus, selectedType,
+        allTitles, searchText, releaseStatus, windowDays, selectedType,
         selectedTier, selectedGenre, selectedLanguage, selectedYear, sortOption
     ) {
         val q = searchText.trim().lowercase()
-        val list = allTitles.filter { item ->
-            if (releaseStatus == ExploreReleaseStatus.RELEASED && item.isUpcomingRelease) return@filter false
-            if (releaseStatus == ExploreReleaseStatus.UPCOMING && !item.isUpcomingRelease) return@filter false
-            if (selectedType != null && item.type != selectedType) return@filter false
+        val nowSec = System.currentTimeMillis() / 1000L
+        val maxFutureSec = nowSec + 7L * 86_400L
+        val minWindowSec = windowDays?.let { nowSec - it.toLong() * 86_400L }
+
+        val keyed = ArrayList<Pair<PublicTitleDTO, Long>>(allTitles.size)
+        for (item in allTitles) {
+            if (releaseStatus == ExploreReleaseStatus.RELEASED && item.isUpcomingRelease) continue
+            if (releaseStatus == ExploreReleaseStatus.UPCOMING && !item.isUpcomingRelease) continue
+            if (selectedType != null && item.type != selectedType) continue
             if (releaseStatus != ExploreReleaseStatus.UPCOMING && selectedTier != null) {
-                if (item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier) return@filter false
+                if (item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier) continue
             }
             if (selectedGenre != "ALL" && item.genres.none { it.equals(selectedGenre, ignoreCase = true) }) {
-                return@filter false
+                continue
             }
             if (selectedLanguage != "ALL" && !item.language.equals(selectedLanguage, ignoreCase = true)) {
-                return@filter false
+                continue
             }
             if (selectedYear != "ALL" && item.releaseYear.toString() != selectedYear) {
-                return@filter false
+                continue
             }
             if (q.isNotEmpty()) {
                 val matches = item.title.lowercase().contains(q) ||
@@ -135,29 +152,34 @@ fun ExploreScreen(
                     item.releaseYear.toString().contains(q) ||
                     item.genres.any { it.lowercase().contains(q) } ||
                     item.castMembers.any { it.lowercase().contains(q) }
-                if (!matches) return@filter false
+                if (!matches) continue
             }
-            true
+            val ts = item.releaseTimestamp
+            if (minWindowSec != null && releaseStatus != ExploreReleaseStatus.UPCOMING) {
+                if (item.isUpcomingRelease || ts < minWindowSec || ts > maxFutureSec) continue
+            }
+            keyed.add(item to ts)
         }
 
-        if (releaseStatus == ExploreReleaseStatus.UPCOMING) {
-            list.sortedWith(compareBy<PublicTitleDTO> { it.releaseTimestamp }.thenByDescending { it.waitingCount })
+        val sorted = if (releaseStatus == ExploreReleaseStatus.UPCOMING) {
+            keyed.sortedWith(compareBy<Pair<PublicTitleDTO, Long>> { it.second }.thenByDescending { it.first.waitingCount })
         } else {
             when (sortOption) {
-                ExploreSortOption.NEWEST -> list.sortedWith(
-                    compareByDescending<PublicTitleDTO> { it.releaseTimestamp }.thenByDescending { it.foundersCutScore }
+                ExploreSortOption.NEWEST -> keyed.sortedWith(
+                    compareByDescending<Pair<PublicTitleDTO, Long>> { it.second }.thenByDescending { it.first.foundersCutScore }
                 )
-                ExploreSortOption.FOUNDERS_CUT -> list.sortedWith(
-                    compareByDescending<PublicTitleDTO> { it.foundersCutScore }.thenByDescending { it.releaseTimestamp }
+                ExploreSortOption.FOUNDERS_CUT -> keyed.sortedWith(
+                    compareByDescending<Pair<PublicTitleDTO, Long>> { it.first.foundersCutScore }.thenByDescending { it.second }
                 )
-                ExploreSortOption.CRITICS -> list.sortedWith(
-                    compareByDescending<PublicTitleDTO> { it.criticScore ?: -1.0 }.thenByDescending { it.foundersCutScore }
+                ExploreSortOption.CRITICS -> keyed.sortedWith(
+                    compareByDescending<Pair<PublicTitleDTO, Long>> { it.first.criticScore ?: -1.0 }.thenByDescending { it.first.foundersCutScore }
                 )
-                ExploreSortOption.ROOM -> list.sortedWith(
-                    compareByDescending<PublicTitleDTO> { it.roomScore ?: -1.0 }.thenByDescending { it.foundersCutScore }
+                ExploreSortOption.ROOM -> keyed.sortedWith(
+                    compareByDescending<Pair<PublicTitleDTO, Long>> { it.first.roomScore ?: -1.0 }.thenByDescending { it.first.foundersCutScore }
                 )
             }
         }
+        sorted.map { it.first }
     }
 
     Column(
@@ -274,6 +296,7 @@ fun ExploreScreen(
                                 ) {
                                     releaseStatus = ExploreReleaseStatus.UPCOMING
                                     selectedTier = null
+                                    windowDays = null
                                 }
 
                                 FilterPill(
@@ -282,6 +305,28 @@ fun ExploreScreen(
                                     accent = CinemaTheme.Indigo,
                                     activeTextColor = Color.White,
                                 ) { releaseStatus = ExploreReleaseStatus.ALL }
+
+                                if (releaseStatus != ExploreReleaseStatus.UPCOMING) {
+                                    val windowTextColor = if (CinemaTheme.isLight) Color.White else Color.Black
+                                    FilterPill(
+                                        label = if (windowDays == 30) "Last 30 Days ×" else "Last 30 Days",
+                                        active = windowDays == 30,
+                                        accent = CinemaTheme.EmeraldText,
+                                        activeTextColor = windowTextColor,
+                                    ) {
+                                        windowDays = if (windowDays == 30) null else 30
+                                    }
+                                    if (windowDays == 60) {
+                                        FilterPill(
+                                            label = "Last 60 Days ×",
+                                            active = true,
+                                            accent = CinemaTheme.EmeraldText,
+                                            activeTextColor = windowTextColor,
+                                        ) {
+                                            windowDays = null
+                                        }
+                                    }
+                                }
 
                                 Box(
                                     Modifier

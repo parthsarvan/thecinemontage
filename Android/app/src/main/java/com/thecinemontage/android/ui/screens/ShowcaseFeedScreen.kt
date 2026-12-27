@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thecinemontage.android.data.ApiClient
 import com.thecinemontage.android.data.AppState
+import com.thecinemontage.android.data.ExploreFilterPreset
+import com.thecinemontage.android.data.ExploreReleaseStatus
+import com.thecinemontage.android.data.ExploreSortOption
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.HeroSpotlight
 import com.thecinemontage.android.ui.components.PosterCarousel
@@ -157,20 +160,36 @@ fun ShowcaseFeedScreen(
                         }
 
                         item(key = "latest") {
+                            val latestSubtitle = when {
+                                currentFeed.latest30DayCount > currentFeed.latestTitles.size ->
+                                    "Showing ${currentFeed.latestTitles.size} of ${currentFeed.latest30DayCount} from the last 30 days · See All →"
+                                currentFeed.latest30DayCount >= 14 ->
+                                    "${currentFeed.latest30DayCount} new releases from the last 30 days"
+                                currentFeed.latest30DayCount > 0 ->
+                                    "Real latest releases — ${currentFeed.latest30DayCount} from the last 30 days & this year"
+                                else ->
+                                    "Newest releases sorted by release date"
+                            }
                             PosterCarousel(
                                 heading = when (mode) {
                                     ShowcaseMode.MOVIES -> "Latest Movies on theCineMontage"
                                     ShowcaseMode.SERIES -> "Latest TV Series on theCineMontage"
                                     ShowcaseMode.ALL -> "Latest on theCineMontage"
                                 },
-                                subtitle = if (currentFeed.latest30DayCount > 0) {
-                                    "Real latest releases — ${currentFeed.latest30DayCount} from the last 30 days & this year"
-                                } else {
-                                    "Newest releases sorted by release date"
-                                },
+                                subtitle = latestSubtitle,
                                 titles = currentFeed.latestTitles,
                                 appState = appState,
-                                onSelect = onSelectTitle
+                                onSelect = onSelectTitle,
+                                onSeeAll = {
+                                    appState.openExplore(
+                                        ExploreFilterPreset(
+                                            type = mode.mediaType,
+                                            status = ExploreReleaseStatus.RELEASED,
+                                            windowDays = 30,
+                                            sort = ExploreSortOption.NEWEST,
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -185,7 +204,15 @@ fun ShowcaseFeedScreen(
                                     subtitle = "Tap Notify Me — we'll alert you the moment The Founder's Cut drops",
                                     titles = currentFeed.upcomingList,
                                     appState = appState,
-                                    onSelect = onSelectTitle
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.UPCOMING,
+                                            )
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -229,7 +256,18 @@ fun ShowcaseFeedScreen(
                                 },
                                 titles = currentFeed.premiumRecentTitles,
                                 appState = appState,
-                                onSelect = onSelectTitle
+                                onSelect = onSelectTitle,
+                                onSeeAll = {
+                                    appState.openExplore(
+                                        ExploreFilterPreset(
+                                            type = mode.mediaType,
+                                            status = ExploreReleaseStatus.RELEASED,
+                                            tier = VerdictTier.PREMIUM,
+                                            windowDays = if (currentFeed.premium60DayCount > 0) 60 else null,
+                                            sort = ExploreSortOption.NEWEST,
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -243,7 +281,17 @@ fun ShowcaseFeedScreen(
                                 subtitle = "Highest-scored releases across the catalog",
                                 titles = currentFeed.topRatedTitles,
                                 appState = appState,
-                                onSelect = onSelectTitle
+                                onSelect = onSelectTitle,
+                                onSeeAll = {
+                                    appState.openExplore(
+                                        ExploreFilterPreset(
+                                            type = mode.mediaType,
+                                            status = ExploreReleaseStatus.RELEASED,
+                                            tier = VerdictTier.PREMIUM,
+                                            sort = ExploreSortOption.FOUNDERS_CUT,
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -257,7 +305,17 @@ fun ShowcaseFeedScreen(
                                 subtitle = "Ranked by Founder's Cut stars",
                                 titles = currentFeed.bigScreenPicks,
                                 appState = appState,
-                                onSelect = onSelectTitle
+                                onSelect = onSelectTitle,
+                                onSeeAll = {
+                                    appState.openExplore(
+                                        ExploreFilterPreset(
+                                            type = mode.mediaType,
+                                            status = ExploreReleaseStatus.RELEASED,
+                                            tier = VerdictTier.THEATER,
+                                            sort = ExploreSortOption.FOUNDERS_CUT,
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -268,7 +326,16 @@ fun ShowcaseFeedScreen(
                                     subtitle = "Newest theatrical & streaming films",
                                     titles = currentFeed.movies,
                                     appState = appState,
-                                    onSelect = onSelectTitle
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = MediaType.MOVIE,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                sort = ExploreSortOption.NEWEST,
+                                            )
+                                        )
+                                    }
                                 )
                             }
                             item(key = "series_row") {
@@ -277,7 +344,16 @@ fun ShowcaseFeedScreen(
                                     subtitle = "Newest series & binge verdicts",
                                     titles = currentFeed.tvSeries,
                                     appState = appState,
-                                    onSelect = onSelectTitle
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = MediaType.TV_SERIES,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                sort = ExploreSortOption.NEWEST,
+                                            )
+                                        )
+                                    }
                                 )
                             }
                             item(key = "couch_weekend") {
@@ -286,7 +362,17 @@ fun ShowcaseFeedScreen(
                                     subtitle = "Easy home & weekend watches ranked by stars",
                                     titles = currentFeed.couchAndWeekend,
                                     appState = appState,
-                                    onSelect = onSelectTitle
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = null,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                tier = VerdictTier.FLEX,
+                                                sort = ExploreSortOption.FOUNDERS_CUT,
+                                            )
+                                        )
+                                    }
                                 )
                             }
                         } else {
@@ -300,7 +386,17 @@ fun ShowcaseFeedScreen(
                                     subtitle = "Ranked by stars",
                                     titles = currentFeed.flexPicks,
                                     appState = appState,
-                                    onSelect = onSelectTitle
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                tier = VerdictTier.FLEX,
+                                                sort = ExploreSortOption.FOUNDERS_CUT,
+                                            )
+                                        )
+                                    }
                                 )
                             }
                             item(key = "home_row") {
@@ -313,7 +409,17 @@ fun ShowcaseFeedScreen(
                                     subtitle = "Ranked by stars",
                                     titles = currentFeed.homeOnlyPicks,
                                     appState = appState,
-                                    onSelect = onSelectTitle
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                tier = VerdictTier.HOME,
+                                                sort = ExploreSortOption.FOUNDERS_CUT,
+                                            )
+                                        )
+                                    }
                                 )
                             }
                         }

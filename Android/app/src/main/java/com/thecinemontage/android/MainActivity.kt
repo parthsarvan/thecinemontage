@@ -178,6 +178,13 @@ private fun RootCineMontageApp(
         }
     }
 
+    LaunchedEffect(appState.pendingExplorePreset) {
+        if (appState.pendingExplorePreset != null) {
+            backStack.clear()
+            selectedTab = AppTab.EXPLORE
+        }
+    }
+
     LaunchedEffect(incomingPushSlug) {
         val slug = incomingPushSlug ?: return@LaunchedEffect
         onConsumedPushSlug()

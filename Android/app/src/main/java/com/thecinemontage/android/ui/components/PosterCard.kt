@@ -50,6 +50,21 @@ fun PosterCard(
     val primaryProvider = providers.firstOrNull()
     val extraProviderCount = (providers.size - 1).coerceAtLeast(0)
 
+    // Parse returning-season Coming Soon titles ("S24 · Super Wings") for crisp S# badge + clean title
+    val returningSeason: Pair<String, String>? = if (title.isUpcomingRelease && title.title.startsWith("S")) {
+        val sepIdx = title.title.indexOf(" · ")
+        if (sepIdx > 1) {
+            val num = title.title.substring(1, sepIdx)
+            val rest = title.title.substring(sepIdx + 3)
+            if (num.isNotEmpty() && num.all { it.isDigit() } && rest.isNotEmpty()) num to rest else null
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    val displayTitle = returningSeason?.second ?: title.title
+
     val cardShape = RoundedCornerShape(16.dp)
     val borderColor = if (title.isUpcomingRelease) {
         CinemaTheme.GoldText.copy(alpha = 0.35f)
@@ -94,15 +109,46 @@ fun PosterCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${title.type.shortName} • ${title.formattedReleaseBadge.uppercase()}",
-                    color = CinemaTheme.TextMuted,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                if (returningSeason != null) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "TV •",
+                            color = CinemaTheme.TextMuted,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "S${returningSeason.first}",
+                            color = CinemaTheme.GoldText,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "• ${title.formattedReleaseBadge.uppercase()}",
+                            color = CinemaTheme.TextMuted,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "${title.type.shortName} • ${title.formattedReleaseBadge.uppercase()}",
+                        color = CinemaTheme.TextMuted,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = title.language,
@@ -120,7 +166,7 @@ fun PosterCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = title.title,
+                    text = displayTitle,
                     color = CinemaTheme.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,

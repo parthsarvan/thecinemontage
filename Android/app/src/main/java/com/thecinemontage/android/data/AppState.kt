@@ -12,6 +12,24 @@ import java.time.Instant
 
 enum class AuthSheetMode { LOGIN, REGISTER }
 
+enum class ExploreReleaseStatus { RELEASED, UPCOMING, ALL }
+
+enum class ExploreSortOption(val label: String) {
+    NEWEST("Newest Release"),
+    FOUNDERS_CUT("Highest Founder's Cut"),
+    CRITICS("Highest Critics"),
+    ROOM("Highest The Room"),
+}
+
+data class ExploreFilterPreset(
+    val type: MediaType? = null,
+    val status: ExploreReleaseStatus = ExploreReleaseStatus.RELEASED,
+    val tier: VerdictTier? = null,
+    val windowDays: Int? = null,
+    val sort: ExploreSortOption = ExploreSortOption.NEWEST,
+    val requestId: Long = System.nanoTime(),
+)
+
 enum class AppTheme(val rawValue: String) {
     DARK("dark"),
     LIGHT("light");
@@ -38,9 +56,14 @@ class AppState {
     var unreadNotificationCount by mutableIntStateOf(0)
     var showNotificationsSheet by mutableStateOf(false)
     var openAccountRequestTick by mutableLongStateOf(0L)
+    var pendingExplorePreset by mutableStateOf<ExploreFilterPreset?>(null)
 
     fun openAccount() {
         openAccountRequestTick = System.currentTimeMillis()
+    }
+
+    fun openExplore(preset: ExploreFilterPreset) {
+        pendingExplorePreset = preset
     }
 
     // v1.3–1.5 Social, Diary & OAuth state
