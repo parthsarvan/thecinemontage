@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { toPublicTitle } from "@/lib/serializers";
+import { PUBLIC_CARD_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType, type VerdictTier } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
@@ -28,13 +28,14 @@ export async function GET(request: Request) {
 
     const titles = await prisma.title.findMany({
       where,
+      select: PUBLIC_CARD_SELECT,
       orderBy:
         upcomingParam === "true"
           ? [{ releaseDate: "asc" }, { notifyCount: "desc" }]
           : [{ isFeatured: "desc" }, { createdAt: "desc" }],
     });
 
-    let publicTitles = titles.map(toPublicTitle);
+    let publicTitles = titles.map((row) => toPublicCardTitle(row));
 
     if (q) {
       publicTitles = publicTitles.filter(

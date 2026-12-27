@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { toPublicTitle } from "@/lib/serializers";
+import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { buildHomeFeed } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +16,12 @@ export async function GET(request: Request) {
 
     const dbTitles = await prisma.title.findMany({
       where,
+      select: PUBLIC_FEED_SELECT,
       orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
     });
-    const feed = buildHomeFeed(dbTitles.map(toPublicTitle));
+    const feed = buildHomeFeed(
+      dbTitles.map((row) => toPublicCardTitle(row, { includeCompactSeasons: true }))
+    );
     return NextResponse.json(
       { feed },
       {

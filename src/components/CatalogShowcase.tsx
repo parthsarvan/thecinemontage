@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { Award, Film, Tv, Users, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { toPublicTitle } from "@/lib/serializers";
+import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType } from "@/lib/scoring";
 import { buildHomeFeed } from "@/lib/feed";
 import { HeroBanner } from "./HeroBanner";
@@ -18,16 +18,19 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
   const where = mode === "ALL" ? {} : { type: mode };
   const allDbTitles = await prisma.title.findMany({
     where,
+    select: PUBLIC_FEED_SELECT,
     orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
   });
 
-  const titles = allDbTitles.map(toPublicTitle);
+  const titles = allDbTitles.map((row) =>
+    toPublicCardTitle(row, { includeCompactSeasons: true })
+  );
   const feed = buildHomeFeed(titles);
 
   const isMovieOnly = mode === "MOVIE";
   const isSeriesOnly = mode === "TV_SERIES";
   const exploreTypeQuery = mode === "ALL" ? "" : `type=${mode}&`;
-  const exploreBase = mode === "ALL" ? "/explore" : `/explore?type=${mode}`;
+  const exploreLatestHref = `/explore?${exploreTypeQuery}window=30d`;
 
   const latestHeading = isMovieOnly
     ? "Latest Movies on theCineMontage"
@@ -85,12 +88,16 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         <PosterRow
           heading={latestHeading}
           subtitle={
-            feed.latest30DayCount > 0
-              ? `Real latest releases — ${feed.latest30DayCount} from the last 30 days & this year`
-              : `Newest ${isSeriesOnly ? "TV Series" : isMovieOnly ? "Movies" : "Movies & TV Series"} sorted by release date`
+            feed.latest30DayCount > feed.latestTitles.length
+              ? `Showing ${feed.latestTitles.length} of ${feed.latest30DayCount} from the last 30 days · tap See All →`
+              : feed.latest30DayCount >= 14
+                ? `${feed.latest30DayCount} new releases from the last 30 days`
+                : feed.latest30DayCount > 0
+                  ? `Real latest releases — ${feed.latest30DayCount} from the last 30 days & this year`
+                  : `Newest ${isSeriesOnly ? "TV Series" : isMovieOnly ? "Movies" : "Movies & TV Series"} sorted by release date`
           }
           titles={feed.latestTitles}
-          seeAllHref={exploreBase}
+          seeAllHref={exploreLatestHref}
         />
 
         {/* Coming Soon Row — Tap Notify Me to get alerted when reviewed */}
@@ -124,7 +131,11 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
               : "Newest 4.0 – 5.0 standouts — newest to oldest"
           }
           titles={feed.premiumRecentTitles}
-          seeAllHref={`/explore?${exploreTypeQuery}tier=premium`}
+          seeAllHref={
+            feed.premium60DayCount > 0
+              ? `/explore?${exploreTypeQuery}tier=premium&window=60d`
+              : `/explore?${exploreTypeQuery}tier=premium`
+          }
         />
 
         {/* Row 3: Ranked by Stars (4.0 - 5.0) */}

@@ -12,11 +12,15 @@ interface ExploreClientProps {
   initialType?: string;
   initialTier?: string;
   initialStatus?: string;
+  initialWindow?: string;
   initialQuery?: string;
   initialGenre?: string;
   initialLanguage?: string;
   initialYear?: string;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const INITIAL_VISIBLE_COUNT = 48;
 
 const TIER_FILTERS: Array<{ id: VerdictTier | "ALL"; label: string }> = [
   { id: "ALL", label: "All Verdicts" },
@@ -32,6 +36,7 @@ export function ExploreClient({
   initialType = "ALL",
   initialTier = "ALL",
   initialStatus = "released",
+  initialWindow = "ALL",
   initialQuery = "",
   initialGenre = "ALL",
   initialLanguage = "ALL",
@@ -43,9 +48,19 @@ export function ExploreClient({
       : initialStatus?.toLowerCase() === "all"
         ? "ALL"
         : "RELEASED";
+  const normalizedInitWindow =
+    initialWindow?.toLowerCase() === "30d"
+      ? "30d"
+      : initialWindow?.toLowerCase() === "60d"
+        ? "60d"
+        : "ALL";
   const [statusFilter, setStatusFilter] = useState<"RELEASED" | "UPCOMING" | "ALL">(
     normalizedInitStatus
   );
+  const [windowFilter, setWindowFilter] = useState<"ALL" | "30d" | "60d">(
+    normalizedInitWindow
+  );
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
   const [typeFilter, setTypeFilter] = useState<string>(initialType || "ALL");
   const [tierFilter, setTierFilter] = useState<string>(initialTier || "ALL");
   const [genreFilter, setGenreFilter] = useState<string>(initialGenre || "ALL");
@@ -79,6 +94,7 @@ export function ExploreClient({
 
   const hasActiveFilters =
     statusFilter !== "RELEASED" ||
+    windowFilter !== "ALL" ||
     typeFilter !== "ALL" ||
     tierFilter !== "ALL" ||
     genreFilter !== "ALL" ||
@@ -88,12 +104,14 @@ export function ExploreClient({
 
   const resetAll = () => {
     setStatusFilter("RELEASED");
+    setWindowFilter("ALL");
     setTypeFilter("ALL");
     setTierFilter("ALL");
     setGenreFilter("ALL");
     setLanguageFilter("ALL");
     setYearFilter("ALL");
     setQuery("");
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
   };
 
   const upcomingCount = useMemo(
@@ -103,9 +121,22 @@ export function ExploreClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const nowMs = Date.now();
+    const maxFutureMs = nowMs + 7 * DAY_MS;
+    const minWindowMs =
+      windowFilter === "30d"
+        ? nowMs - 30 * DAY_MS
+        : windowFilter === "60d"
+          ? nowMs - 60 * DAY_MS
+          : null;
+
     let list = initialTitles.filter((t) => {
       if (statusFilter === "RELEASED" && t.isUpcoming) return false;
       if (statusFilter === "UPCOMING" && !t.isUpcoming) return false;
+      if (minWindowMs !== null && statusFilter !== "UPCOMING") {
+        const ts = getReleaseTimestamp(t);
+        if (t.isUpcoming || ts < minWindowMs || ts > maxFutureMs) return false;
+      }
       if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
       if (
         statusFilter !== "UPCOMING" &&
@@ -175,6 +206,7 @@ export function ExploreClient({
   }, [
     initialTitles,
     statusFilter,
+    windowFilter,
     typeFilter,
     tierFilter,
     genreFilter,
@@ -183,6 +215,9 @@ export function ExploreClient({
     query,
     sortBy,
   ]);
+
+  const visibleTitles = filtered.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filtered.length - visibleTitles.length);
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-7">
@@ -241,7 +276,10 @@ export function ExploreClient({
               type="button"
               onClick={() => {
                 setStatusFilter(st.id);
-                if (st.id === "UPCOMING") setTierFilter("ALL");
+                if (st.id === "UPCOMING") {
+                  setTierFilter("ALL");
+                  setWindowFilter("ALL");
+                }
               }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                 statusFilter === st.id
@@ -254,6 +292,33 @@ export function ExploreClient({
               {st.label}
             </button>
           ))}
+
+          {statusFilter !== "UPCOMING" && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setWindowFilter((prev) => (prev === "30d" ? "ALL" : "30d"))
+                }
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  windowFilter === "30d"
+                    ? "bg-emerald-500 text-black"
+                    : "bg-white/5 text-zinc-300 hover:bg-white/15"
+                }`}
+              >
+                Last 30 Days{windowFilter === "30d" ? " ×" : ""}
+              </button>
+              {windowFilter === "60d" && (
+                <button
+                  type="button"
+                  onClick={() => setWindowFilter("ALL")}
+                  className="rounded-full bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-black transition cursor-pointer"
+                >
+                  Last 60 Days ×
+                </button>
+              )}
+            </>
+          )}
 
           <span className="hidden sm:inline-block h-5 w-px bg-white/10 mx-1" />
 
@@ -417,10 +482,24 @@ export function ExploreClient({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5 items-stretch">
-          {filtered.map((title) => (
-            <PosterCard key={title.id} title={title} fluid />
-          ))}
+        <div className="space-y-8">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5 items-stretch">
+            {visibleTitles.map((title) => (
+              <PosterCard key={title.id} title={title} fluid />
+            ))}
+          </div>
+
+          {remainingCount > 0 && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 48)}
+                className="rounded-full border border-white/15 bg-[#10131d] px-6 py-2.5 text-xs font-extrabold text-white hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+              >
+                Load More ({remainingCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -131,7 +131,7 @@ export function buildHomeFeed(
   );
   const pool = released.length > 0 ? released : scoredTitles;
 
-  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, padded to 14 with newest releases)
+  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, up to 30 cards; padded to 14 if quiet month)
   const last30Days = pool
     .filter((t) => getReleaseTimestamp(t) >= thirtyDaysAgoMs)
     .sort(sortByNewestThenStars);
@@ -141,7 +141,10 @@ export function buildHomeFeed(
     .filter((t) => !latestIds.has(t.id))
     .sort(sortByNewestThenStars);
 
-  const latestTitles = [...last30Days, ...latestPadding].slice(0, 14);
+  const latestTitles =
+    last30Days.length >= 14
+      ? last30Days.slice(0, 30)
+      : [...last30Days, ...latestPadding].slice(0, 14);
 
   // 2. IMAX, Dolby & 4K Must-Watches (4.0 - 5.0 from last 60 days, newest -> oldest)
   const allPremium = pool.filter((t) => t.foundersCutScore >= 4);

@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { toPublicTitle } from "@/lib/serializers";
+import { PUBLIC_CARD_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { ExploreClient } from "@/components/ExploreClient";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,7 @@ export default async function ExplorePage({
     type?: string;
     tier?: string;
     status?: string;
+    window?: string;
     q?: string;
     genre?: string;
     language?: string;
@@ -28,15 +29,17 @@ export default async function ExplorePage({
 }) {
   const params = await searchParams;
   const dbTitles = await prisma.title.findMany({
+    select: PUBLIC_CARD_SELECT,
     orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
   });
 
   return (
     <ExploreClient
-      initialTitles={dbTitles.map(toPublicTitle)}
+      initialTitles={dbTitles.map((row) => toPublicCardTitle(row))}
       initialType={params.type}
       initialTier={params.tier}
       initialStatus={params.status}
+      initialWindow={params.window}
       initialQuery={params.q}
       initialGenre={params.genre}
       initialLanguage={params.language}
