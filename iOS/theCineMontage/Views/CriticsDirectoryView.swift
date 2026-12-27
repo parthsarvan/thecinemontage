@@ -79,16 +79,16 @@ struct CriticsDirectoryView: View {
 
                             HStack {
                                 HStack(spacing: 6) {
-                                    Capsule().fill(Color.purple).frame(width: 4, height: 18)
+                                    Capsule().fill(CinemaTheme.purpleAccent).frame(width: 4, height: 18)
                                     Text("Accredited Roster")
                                         .font(.headline.weight(.black))
                                         .foregroundStyle(CinemaTheme.textPrimary)
                                     Text("\(filteredCritics.count)")
                                         .font(.caption.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(Color.purple)
+                                        .foregroundStyle(CinemaTheme.purpleAccent)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 2.5)
-                                        .background(Color.purple.opacity(0.16), in: Capsule())
+                                        .background(CinemaTheme.purpleAccent.opacity(0.16), in: Capsule())
                                 }
                                 Spacer()
                                 Menu {
@@ -122,7 +122,7 @@ struct CriticsDirectoryView: View {
                     if isLoading && critics.isEmpty {
                         HStack {
                             Spacer()
-                            ProgressView().tint(Color.purple)
+                            ProgressView().tint(CinemaTheme.purpleAccent)
                             Spacer()
                         }
                         .padding(.vertical, 36)
@@ -160,7 +160,7 @@ struct CriticsDirectoryView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("FREE · MERIT-BASED · ZERO ADS")
                             .font(.caption2.weight(.black))
-                            .foregroundStyle(Color.purple)
+                            .foregroundStyle(CinemaTheme.purpleAccent)
                         Text("Publish film or TV reviews? Join our Founding Critics panel.")
                             .font(.headline.weight(.black))
                             .foregroundStyle(CinemaTheme.textPrimary)
@@ -191,7 +191,7 @@ struct CriticsDirectoryView: View {
                     }
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .cinemaCard(cornerRadius: 20, accentBorder: Color.purple.opacity(0.6))
+                    .cinemaCard(cornerRadius: 20, accentBorder: CinemaTheme.purpleAccent.opacity(0.6))
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
@@ -226,10 +226,10 @@ struct CriticsDirectoryView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("APPROVED CRITICS PANEL", systemImage: "star.fill")
                 .font(.caption2.weight(.black))
-                .foregroundStyle(Color.purple)
+                .foregroundStyle(CinemaTheme.purpleAccent)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Color.purple.opacity(0.16), in: Capsule())
+                .background(CinemaTheme.purpleAccent.opacity(0.16), in: Capsule())
 
             Text("Founding Approved Critics")
                 .font(.title.weight(.black))
@@ -241,7 +241,7 @@ struct CriticsDirectoryView: View {
                 .lineSpacing(3)
 
             HStack(spacing: 8) {
-                statChip(icon: "star.fill", color: .purple, text: "\(critics.count) \(critics.count == 1 ? "Critic" : "Critics")")
+                statChip(icon: "star.fill", color: CinemaTheme.purpleAccent, text: "\(critics.count) \(critics.count == 1 ? "Critic" : "Critics")")
                 statChip(icon: "text.quote", color: CinemaTheme.goldText, text: "\(totalCriticReviews) Verdicts")
             }
 
@@ -259,7 +259,7 @@ struct CriticsDirectoryView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
-                        .background(Color.purple, in: Capsule())
+                        .background(CinemaTheme.purpleAccent, in: Capsule())
                 }
 
                 Button {
@@ -279,7 +279,7 @@ struct CriticsDirectoryView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cinemaCard(cornerRadius: 22, accentBorder: Color.purple)
+        .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.purpleAccent)
     }
 
     private func statChip(icon: String, color: Color, text: String) -> some View {
@@ -306,7 +306,7 @@ struct CriticsDirectoryView: View {
                             size: 42,
                             cornerRadius: 12,
                             isCritic: true,
-                            ringColor: Color.purple.opacity(0.45)
+                            ringColor: CinemaTheme.purpleAccent.opacity(0.45)
                         )
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
@@ -316,7 +316,7 @@ struct CriticsDirectoryView: View {
                                     .lineLimit(1)
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 10))
-                                    .foregroundStyle(Color.purple)
+                                    .foregroundStyle(CinemaTheme.purpleAccent)
                             }
                             Text(critic.publication)
                                 .font(.caption.weight(.bold))
@@ -331,10 +331,10 @@ struct CriticsDirectoryView: View {
 
                 Text("#\(critic.joinOrder)")
                     .font(.caption2.weight(.black).monospacedDigit())
-                    .foregroundStyle(Color.purple)
+                    .foregroundStyle(CinemaTheme.purpleAccent)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(CinemaTheme.purpleAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
 
             if !critic.platformList.isEmpty {
@@ -359,11 +359,11 @@ struct CriticsDirectoryView: View {
                                             .font(.system(size: 9, weight: .bold))
                                     }
                                     .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(Color.purple)
+                                    .foregroundStyle(CinemaTheme.purpleAccent)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
-                                    .background(Color.purple.opacity(0.12), in: Capsule())
-                                    .overlay(Capsule().stroke(Color.purple.opacity(0.3), lineWidth: 0.8))
+                                    .background(CinemaTheme.purpleAccent.opacity(0.12), in: Capsule())
+                                    .overlay(Capsule().stroke(CinemaTheme.purpleAccent.opacity(0.3), lineWidth: 0.8))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -404,7 +404,7 @@ struct CriticsDirectoryView: View {
         .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.purple.opacity(0.28), lineWidth: 1)
+                .strokeBorder(CinemaTheme.purpleAccent.opacity(0.28), lineWidth: 1)
         )
     }
 
@@ -446,7 +446,7 @@ struct CriticsCodeOfConductSheet: View {
     private let items: [RuleItem] = [
         RuleItem(id: "1", icon: "checkmark.shield.fill", title: "1. Editorial Independence", color: CinemaTheme.goldText, bodyText: "Every score and review must reflect your genuine opinion. Never accept payment, gifts, or undisclosed incentives for favorable scores."),
         RuleItem(id: "2", icon: "eye.fill", title: "2. Watched-It-Yourself Criticism", color: .cyan, bodyText: "Only review movies or TV seasons you genuinely watched. Zero plagiarized text, copy-pasted press releases, or coordinated review-bombing."),
-        RuleItem(id: "3", icon: "clock.fill", title: "3. Early Screening & Embargo Integrity", color: .purple, bodyText: "Approved Critics get early pre-release review access. Honor official studio/festival embargoes and avoid unwarned major spoilers."),
+        RuleItem(id: "3", icon: "clock.fill", title: "3. Early Screening & Embargo Integrity", color: CinemaTheme.purpleAccent, bodyText: "Approved Critics get early pre-release review access. Honor official studio/festival embargoes and avoid unwarned major spoilers."),
         RuleItem(id: "4", icon: "scale.3d", title: "4. Critique the Work, Not the Person", color: CinemaTheme.emeraldText, bodyText: "Sharp criticism of filmmaking is welcome. Hate speech, slurs, harassment, or personal attacks are never allowed."),
         RuleItem(id: "5", icon: "rosette", title: "5. Conflict of Interest Disclosure", color: .orange, bodyText: "Abstain or clearly disclose if you worked on a title or hold a financial/personal stake in its creators."),
         RuleItem(id: "6", icon: "star.fill", title: "6. Fair Moderation", color: CinemaTheme.indigo, bodyText: "Approved Critic (★) status is free and merit-based. theCineMontage may remove reviews or revoke status for violations."),
@@ -459,7 +459,7 @@ struct CriticsCodeOfConductSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("EDITORIAL STANDARDS", systemImage: "star.fill")
                             .font(.caption2.weight(.black))
-                            .foregroundStyle(.purple)
+                            .foregroundStyle(CinemaTheme.purpleAccent)
                         Text("Critics Code of Conduct")
                             .font(.title2.weight(.black))
                             .foregroundStyle(CinemaTheme.textPrimary)
@@ -470,7 +470,7 @@ struct CriticsCodeOfConductSheet: View {
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .cinemaCard(cornerRadius: 18, accentBorder: .purple)
+                    .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.purpleAccent)
 
                     ForEach(items) { item in
                         ruleCard(item)

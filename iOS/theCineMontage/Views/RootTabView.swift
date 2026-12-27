@@ -167,6 +167,11 @@ struct RootTabView: View {
         .onChange(of: selectedTab) { _, _ in
             appState.hideChromeOnScroll = false
         }
+        .onChange(of: appState.pendingExplorePreset) { _, preset in
+            if preset != nil {
+                selectedTab = .explore
+            }
+        }
         .onChange(of: deepLinkedTitle) { _, newValue in
             if newValue == nil {
                 activeDeepLinkSlug = nil

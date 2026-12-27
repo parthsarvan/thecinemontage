@@ -24,6 +24,15 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
+struct ExploreFilterPreset: Equatable {
+    let id = UUID()
+    var type: MediaType? = nil
+    var status: ExploreReleaseStatus = .released
+    var tier: VerdictTier? = nil
+    var windowDays: Int? = nil
+    var sort: ExploreSortOption = .newest
+}
+
 @MainActor
 @Observable
 final class AppState {
@@ -58,7 +67,12 @@ final class AppState {
     var showNotificationsSheet = false
     var showWrappedSheet = false
     var showAccountSheet = false
+    var pendingExplorePreset: ExploreFilterPreset? = nil
     var hideChromeOnScroll = false
+
+    func openExplore(preset: ExploreFilterPreset) {
+        pendingExplorePreset = preset
+    }
     var pendingDeepLinkSlug: String? = nil
     var lastUpdatedTitle: PublicTitleDTO? = nil
     var lastUpdatedTimestamp: Date = .distantPast

@@ -73,7 +73,12 @@ struct CachedAsyncImage<Placeholder: View>: View {
             var req = URLRequest(url: url)
             req.cachePolicy = .returnCacheDataElseLoad
             let (data, _) = try await URLSession.shared.data(for: req)
-            if let img = UIImage(data: data) {
+            // Decode & prepare bitmap OFF the main thread to eliminate scroll-frame decode hitches
+            let prepared: UIImage? = await Task.detached(priority: .userInitiated) {
+                guard let raw = UIImage(data: data) else { return nil }
+                return await raw.byPreparingForDisplay() ?? raw
+            }.value
+            if let img = prepared {
                 ImageMemoryCache.shared.store(img, for: url)
                 self.loadedImage = img
             }

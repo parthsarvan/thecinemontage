@@ -73,24 +73,40 @@ struct ShowcaseFeedView: View {
                     }
                 } else if let feed {
                     ScrollView {
-                        VStack(spacing: 28) {
+                        LazyVStack(spacing: 28) {
                             // Full-bleed Hero Spotlight
                             HeroSpotlightView(titles: feed.heroTitles) { title in
                                 selectedTitle = title
                             }
 
                             // Row 1: Real Latest (Last 30 Days & Current Year)
+                            let latestSubtitle: String = {
+                                if feed.latest30DayCount > feed.latestTitles.count {
+                                    return "Showing \(feed.latestTitles.count) of \(feed.latest30DayCount) from the last 30 days · See All →"
+                                } else if feed.latest30DayCount >= 14 {
+                                    return "\(feed.latest30DayCount) new releases from the last 30 days"
+                                } else if feed.latest30DayCount > 0 {
+                                    return "Real latest releases — \(feed.latest30DayCount) from the last 30 days & this year"
+                                }
+                                return "Newest releases sorted by release date"
+                            }()
                             PosterCarouselView(
                                 heading: mode == .movies
                                     ? "Latest Movies on theCineMontage"
                                     : mode == .series
                                         ? "Latest TV Series on theCineMontage"
                                         : "Latest on theCineMontage",
-                                subtitle: feed.latest30DayCount > 0
-                                    ? "Real latest releases — \(feed.latest30DayCount) from the last 30 days & this year"
-                                    : "Newest releases sorted by release date",
+                                subtitle: latestSubtitle,
                                 titles: feed.latestTitles,
-                                onSelect: { selectedTitle = $0 }
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        windowDays: 30,
+                                        sort: .newest
+                                    ))
+                                }
                             )
 
                             // Coming Soon Carousel — Tap Notify Me to get alerted when reviewed
@@ -103,7 +119,13 @@ struct ShowcaseFeedView: View {
                                             : "Coming Soon on theCineMontage",
                                     subtitle: "Tap Notify Me — we'll send a push alert when The Founder's Cut drops",
                                     titles: feed.upcomingList,
-                                    onSelect: { selectedTitle = $0 }
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .upcoming
+                                        ))
+                                    }
                                 )
                             }
 
@@ -139,7 +161,16 @@ struct ShowcaseFeedView: View {
                                     ? "4.0 – 5.0 standouts from the last 60 days — newest to oldest"
                                     : "Newest 4.0 – 5.0 standouts — newest to oldest",
                                 titles: feed.premiumRecentTitles,
-                                onSelect: { selectedTitle = $0 }
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .premium,
+                                        windowDays: feed.premium60DayCount > 0 ? 60 : nil,
+                                        sort: .newest
+                                    ))
+                                }
                             )
 
                             // Row 3: Top Rated by Stars (4.0 - 5.0)
@@ -151,7 +182,15 @@ struct ShowcaseFeedView: View {
                                         : "Top Rated by Stars (4.0 – 5.0)",
                                 subtitle: "Highest-scored releases across the catalog",
                                 titles: feed.topRatedTitles,
-                                onSelect: { selectedTitle = $0 }
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .premium,
+                                        sort: .foundersCut
+                                    ))
+                                }
                             )
 
                             // Row 4: Big Screen & Big TV Picks (3.5 - 3.7)
@@ -163,7 +202,15 @@ struct ShowcaseFeedView: View {
                                         : "Big Screen & Big TV Picks (3.5 – 3.7)",
                                 subtitle: "Ranked by Founder's Cut stars",
                                 titles: feed.bigScreenPicks,
-                                onSelect: { selectedTitle = $0 }
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .theater,
+                                        sort: .foundersCut
+                                    ))
+                                }
                             )
 
                             if mode == .all {
@@ -171,21 +218,43 @@ struct ShowcaseFeedView: View {
                                     heading: "Movies",
                                     subtitle: "Newest theatrical & streaming films",
                                     titles: feed.movies,
-                                    onSelect: { selectedTitle = $0 }
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: .movie,
+                                            status: .released,
+                                            sort: .newest
+                                        ))
+                                    }
                                 )
 
                                 PosterCarouselView(
                                     heading: "TV Series",
                                     subtitle: "Newest series & binge verdicts",
                                     titles: feed.tvSeries,
-                                    onSelect: { selectedTitle = $0 }
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: .tvSeries,
+                                            status: .released,
+                                            sort: .newest
+                                        ))
+                                    }
                                 )
 
                                 PosterCarouselView(
                                     heading: "Couch Night & Weekend Watches (2.0 – 3.3)",
                                     subtitle: "Easy home & weekend watches ranked by stars",
                                     titles: feed.couchAndWeekend,
-                                    onSelect: { selectedTitle = $0 }
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: nil,
+                                            status: .released,
+                                            tier: .flex,
+                                            sort: .foundersCut
+                                        ))
+                                    }
                                 )
                             } else {
                                 PosterCarouselView(
@@ -194,7 +263,15 @@ struct ShowcaseFeedView: View {
                                         : "Theater or Couch Picks (3.0 – 3.3)",
                                     subtitle: "Ranked by stars",
                                     titles: feed.flexPicks,
-                                    onSelect: { selectedTitle = $0 }
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            tier: .flex,
+                                            sort: .foundersCut
+                                        ))
+                                    }
                                 )
 
                                 PosterCarouselView(
@@ -203,7 +280,15 @@ struct ShowcaseFeedView: View {
                                         : "Couch Night Watches (2.0 – 2.7)",
                                     subtitle: "Ranked by stars",
                                     titles: feed.homeOnlyPicks,
-                                    onSelect: { selectedTitle = $0 }
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            tier: .home,
+                                            sort: .foundersCut
+                                        ))
+                                    }
                                 )
                             }
 

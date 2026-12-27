@@ -344,25 +344,31 @@ struct CriticBadgeView: View {
 }
 
 /// Smoothly hides floating navigation & tab bars while scrolling down and reveals them on scroll up.
-/// Hardened against bottom overscroll / rubber-band bounce and safe-area inset feedback loops.
+/// Uses a non-observable tracker box + 12pt bucketed metrics so scrolling NEVER triggers SwiftUI view body re-renders.
 private struct ScrollDirectionToolbarHider: ViewModifier {
     @Binding var isHidden: Bool
-    @State private var anchorOffset: CGFloat = 0
-    @State private var isUserDragging = false
-    @State private var lastToggleTime: Date = .distantPast
+
+    private final class Tracker {
+        var anchorOffset: CGFloat = 0
+        var isUserDragging = false
+        var lastToggleTime: TimeInterval = 0
+    }
+
+    @State private var tracker = Tracker()
 
     private struct ScrollMetrics: Equatable {
-        let offset: CGFloat
-        let distanceFromBottom: CGFloat
+        let bucketedOffset: Int
+        let nearTop: Bool
+        let nearBottom: Bool
         let isScrollable: Bool
-        let insetsHeight: CGFloat
+        let insetsHeight: Int
     }
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
                 .onScrollPhaseChange { _, newPhase in
-                    isUserDragging = (newPhase == .interacting)
+                    tracker.isUserDragging = (newPhase == .interacting)
                 }
                 .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
                     let topInset = geo.contentInsets.top
@@ -370,59 +376,60 @@ private struct ScrollDirectionToolbarHider: ViewModifier {
                     let offset = geo.contentOffset.y + topInset
                     let maxScrollable = max(0, geo.contentSize.height + topInset + bottomInset - geo.containerSize.height)
                     let distanceFromBottom = maxScrollable - offset
-                    let isScrollable = maxScrollable > 120
+                    let isScrollable = maxScrollable > 140
                     return ScrollMetrics(
-                        offset: offset,
-                        distanceFromBottom: distanceFromBottom,
+                        bucketedOffset: Int((offset / 12.0).rounded()) * 12,
+                        nearTop: offset <= 24,
+                        nearBottom: distanceFromBottom < 80,
                         isScrollable: isScrollable,
-                        insetsHeight: (topInset + bottomInset).rounded()
+                        insetsHeight: Int((topInset + bottomInset).rounded())
                     )
                 } action: { oldMetrics, newMetrics in
+                    let offset = CGFloat(newMetrics.bucketedOffset)
+                    let now = ProcessInfo.processInfo.systemUptime
+
                     // Always restore chrome at the very top (including status-bar tap-to-top)
-                    if newMetrics.offset <= 24 || !newMetrics.isScrollable {
+                    if newMetrics.nearTop || !newMetrics.isScrollable {
                         if isHidden {
                             isHidden = false
-                            lastToggleTime = Date()
+                            tracker.lastToggleTime = now
                         }
-                        anchorOffset = max(0, newMetrics.offset)
+                        tracker.anchorOffset = max(0, offset)
                         return
                     }
 
                     // Absorb safe-area inset changes caused by the nav/tab bar animating in or out
                     if oldMetrics.insetsHeight != newMetrics.insetsHeight {
-                        anchorOffset = newMetrics.offset
+                        tracker.anchorOffset = offset
                         return
                     }
 
                     // Ignore bottom overscroll & rubber-band bounce zone so the page never jitters at the end
-                    if newMetrics.distanceFromBottom < 64 {
-                        anchorOffset = newMetrics.offset
+                    if newMetrics.nearBottom {
                         return
                     }
 
                     // Only flip visibility while the user is actively dragging (never on momentum bounce)
-                    guard isUserDragging else {
-                        anchorOffset = newMetrics.offset
+                    guard tracker.isUserDragging else {
                         return
                     }
 
                     // Cooldown prevents feedback loops while SwiftUI animates the toolbar frame
-                    if Date().timeIntervalSince(lastToggleTime) < 0.35 {
-                        anchorOffset = newMetrics.offset
+                    if now - tracker.lastToggleTime < 0.4 {
                         return
                     }
 
-                    let delta = newMetrics.offset - anchorOffset
-                    if delta > 28 && !isHidden {
+                    let delta = offset - tracker.anchorOffset
+                    if delta >= 36 && !isHidden {
                         isHidden = true
-                        anchorOffset = newMetrics.offset
-                        lastToggleTime = Date()
-                    } else if delta < -22 && isHidden {
+                        tracker.anchorOffset = offset
+                        tracker.lastToggleTime = now
+                    } else if delta <= -28 && isHidden {
                         isHidden = false
-                        anchorOffset = newMetrics.offset
-                        lastToggleTime = Date()
+                        tracker.anchorOffset = offset
+                        tracker.lastToggleTime = now
                     } else if (delta > 0 && isHidden) || (delta < 0 && !isHidden) {
-                        anchorOffset = newMetrics.offset
+                        tracker.anchorOffset = offset
                     }
                 }
         } else {

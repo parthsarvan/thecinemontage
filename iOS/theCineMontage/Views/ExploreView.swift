@@ -21,11 +21,17 @@ struct ExploreView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var allTitles: [PublicTitleDTO] = []
+    @State private var cachedFilteredTitles: [PublicTitleDTO] = []
+    @State private var availableGenres: [String] = []
+    @State private var availableLanguages: [String] = []
+    @State private var availableYears: [Int] = []
+    @State private var upcomingCount: Int = 0
     @State private var isLoading = true
     @State private var errorMessage: String?
 
     @State private var searchText = ""
     @State private var releaseStatus: ExploreReleaseStatus = .released
+    @State private var windowDays: Int? = nil
     @State private var selectedType: MediaType? = nil
     @State private var selectedTier: VerdictTier? = nil
     @State private var selectedGenre: String = "ALL"
@@ -35,20 +41,9 @@ struct ExploreView: View {
 
     @State private var selectedTitle: PublicTitleDTO?
 
-    private var availableGenres: [String] {
-        Array(Set(allTitles.flatMap { $0.genres })).sorted()
-    }
-
-    private var availableLanguages: [String] {
-        Array(Set(allTitles.map { $0.language })).sorted()
-    }
-
-    private var availableYears: [Int] {
-        Array(Set(allTitles.map { $0.releaseYear })).sorted(by: >)
-    }
-
     private var hasActiveFilters: Bool {
         releaseStatus != .released ||
+        windowDays != nil ||
         selectedType != nil ||
         selectedTier != nil ||
         selectedGenre != "ALL" ||
@@ -57,28 +52,43 @@ struct ExploreView: View {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    private var upcomingCount: Int {
-        allTitles.filter { $0.isUpcomingRelease }.count
+    private var filterSignature: String {
+        "\(allTitles.count)|\(releaseStatus.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")|\(selectedGenre)|\(selectedLanguage)|\(selectedYear)|\(sortOption.rawValue)|\(searchText)"
     }
 
-    private var filteredTitles: [PublicTitleDTO] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    private func rebuildFilterMetadata() {
+        availableGenres = Array(Set(allTitles.flatMap { $0.genres })).sorted()
+        availableLanguages = Array(Set(allTitles.map { $0.language })).sorted()
+        availableYears = Array(Set(allTitles.map { $0.releaseYear })).sorted(by: >)
+        upcomingCount = allTitles.filter { $0.isUpcomingRelease }.count
+    }
 
-        let list = allTitles.filter { item in
-            if releaseStatus == .released && item.isUpcomingRelease { return false }
-            if releaseStatus == .upcoming && !item.isUpcomingRelease { return false }
-            if let selectedType, item.type != selectedType { return false }
+    /// Runs ONLY when filter criteria or catalog actually change (never during scrolling!),
+    /// and pre-computes each item's releaseTimestamp once (O(N) instead of O(N log N) DateFormatter calls).
+    private func recomputeFilteredTitles() {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let nowTs = Date().timeIntervalSince1970
+        let maxFutureTs = nowTs + 7 * 86_400
+        let minWindowTs: TimeInterval? = windowDays.map { nowTs - Double($0) * 86_400 }
+
+        var keyed: [(item: PublicTitleDTO, ts: TimeInterval)] = []
+        keyed.reserveCapacity(allTitles.count)
+
+        for item in allTitles {
+            if releaseStatus == .released && item.isUpcomingRelease { continue }
+            if releaseStatus == .upcoming && !item.isUpcomingRelease { continue }
+            if let selectedType, item.type != selectedType { continue }
             if releaseStatus != .upcoming, let selectedTier {
-                if item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier { return false }
+                if item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier { continue }
             }
             if selectedGenre != "ALL", !item.genres.contains(where: { $0.caseInsensitiveCompare(selectedGenre) == .orderedSame }) {
-                return false
+                continue
             }
             if selectedLanguage != "ALL", item.language.caseInsensitiveCompare(selectedLanguage) != .orderedSame {
-                return false
+                continue
             }
             if selectedYear != "ALL", String(item.releaseYear) != selectedYear {
-                return false
+                continue
             }
             if !q.isEmpty {
                 let matches = item.title.lowercased().contains(q)
@@ -86,43 +96,47 @@ struct ExploreView: View {
                     || String(item.releaseYear).contains(q)
                     || item.genres.contains(where: { $0.lowercased().contains(q) })
                     || item.castMembers.contains(where: { $0.lowercased().contains(q) })
-                if !matches { return false }
+                if !matches { continue }
             }
-            return true
+            let ts = item.releaseTimestamp
+            if let minWindowTs, releaseStatus != .upcoming {
+                if item.isUpcomingRelease || ts < minWindowTs || ts > maxFutureTs {
+                    continue
+                }
+            }
+            keyed.append((item, ts))
         }
 
         if releaseStatus == .upcoming {
-            return list.sorted {
-                if $0.releaseTimestamp != $1.releaseTimestamp {
-                    return $0.releaseTimestamp < $1.releaseTimestamp
+            keyed.sort {
+                if $0.ts != $1.ts { return $0.ts < $1.ts }
+                return $0.item.waitingCount > $1.item.waitingCount
+            }
+        } else {
+            switch sortOption {
+            case .newest:
+                keyed.sort {
+                    if $0.ts != $1.ts { return $0.ts > $1.ts }
+                    return $0.item.foundersCutScore > $1.item.foundersCutScore
                 }
-                return $0.waitingCount > $1.waitingCount
+            case .foundersCut:
+                keyed.sort {
+                    if abs($0.item.foundersCutScore - $1.item.foundersCutScore) > 1e-6 {
+                        return $0.item.foundersCutScore > $1.item.foundersCutScore
+                    }
+                    return $0.ts > $1.ts
+                }
+            case .room:
+                keyed.sort {
+                    let r0 = $0.item.roomScore ?? -1
+                    let r1 = $1.item.roomScore ?? -1
+                    if abs(r0 - r1) > 1e-6 { return r0 > r1 }
+                    return $0.item.foundersCutScore > $1.item.foundersCutScore
+                }
             }
         }
 
-        switch sortOption {
-        case .newest:
-            return list.sorted {
-                if $0.releaseTimestamp != $1.releaseTimestamp {
-                    return $0.releaseTimestamp > $1.releaseTimestamp
-                }
-                return $0.foundersCutScore > $1.foundersCutScore
-            }
-        case .foundersCut:
-            return list.sorted {
-                if abs($0.foundersCutScore - $1.foundersCutScore) > 1e-6 {
-                    return $0.foundersCutScore > $1.foundersCutScore
-                }
-                return $0.releaseTimestamp > $1.releaseTimestamp
-            }
-        case .room:
-            return list.sorted {
-                let r0 = $0.roomScore ?? -1
-                let r1 = $1.roomScore ?? -1
-                if abs(r0 - r1) > 1e-6 { return r0 > r1 }
-                return $0.foundersCutScore > $1.foundersCutScore
-            }
-        }
+        cachedFilteredTitles = keyed.map(\.item)
     }
 
     private var gridColumns: [GridItem] {
@@ -147,7 +161,7 @@ struct ExploreView: View {
                             filterToolbar
                             resultCountBar
 
-                            if filteredTitles.isEmpty {
+                            if cachedFilteredTitles.isEmpty {
                                 VStack(spacing: 12) {
                                     Image(systemName: "film.stack")
                                         .font(.largeTitle)
@@ -171,7 +185,7 @@ struct ExploreView: View {
                                 .padding(.vertical, 52)
                             } else {
                                 LazyVGrid(columns: gridColumns, spacing: 16) {
-                                    ForEach(filteredTitles) { item in
+                                    ForEach(cachedFilteredTitles) { item in
                                         PosterCardView(title: item)
                                             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                             .onTapGesture {
@@ -206,14 +220,25 @@ struct ExploreView: View {
             }
         }
         .task {
+            consumePendingPresetIfNeeded()
             if allTitles.isEmpty {
                 await loadTitles()
             }
+        }
+        .onAppear {
+            consumePendingPresetIfNeeded()
+        }
+        .onChange(of: appState.pendingExplorePreset) { _, _ in
+            consumePendingPresetIfNeeded()
+        }
+        .onChange(of: filterSignature) { _, _ in
+            recomputeFilteredTitles()
         }
         .onChange(of: appState.lastUpdatedTimestamp) { _, _ in
             if let updated = appState.lastUpdatedTitle,
                let idx = allTitles.firstIndex(where: { $0.id == updated.id }) {
                 allTitles[idx] = updated
+                recomputeFilteredTitles()
             }
         }
     }
@@ -234,9 +259,29 @@ struct ExploreView: View {
                         ) {
                             releaseStatus = .upcoming
                             selectedTier = nil
+                            windowDays = nil
                         }
                         filterPill("All Status", active: releaseStatus == .all, accent: CinemaTheme.indigo) {
                             releaseStatus = .all
+                        }
+
+                        if releaseStatus != .upcoming {
+                            filterPill(
+                                windowDays == 30 ? "Last 30 Days ×" : "Last 30 Days",
+                                active: windowDays == 30,
+                                accent: CinemaTheme.emeraldText
+                            ) {
+                                windowDays = (windowDays == 30) ? nil : 30
+                            }
+                            if windowDays == 60 {
+                                filterPill(
+                                    "Last 60 Days ×",
+                                    active: true,
+                                    accent: CinemaTheme.emeraldText
+                                ) {
+                                    windowDays = nil
+                                }
+                            }
                         }
 
                         Divider()
@@ -341,7 +386,7 @@ struct ExploreView: View {
 
     private var resultCountBar: some View {
         HStack {
-            Text("Showing \(filteredTitles.count) of \(allTitles.count) titles")
+            Text("Showing \(cachedFilteredTitles.count) of \(allTitles.count) titles")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(CinemaTheme.textMuted)
             Spacer()
@@ -401,9 +446,24 @@ struct ExploreView: View {
         .liquidGlassPill(borderTint: active ? CinemaTheme.goldText : nil, interactive: true)
     }
 
+    private func consumePendingPresetIfNeeded() {
+        guard let preset = appState.pendingExplorePreset else { return }
+        searchText = ""
+        releaseStatus = preset.status
+        selectedType = preset.type
+        selectedTier = preset.tier
+        windowDays = preset.windowDays
+        selectedGenre = "ALL"
+        selectedLanguage = "ALL"
+        selectedYear = "ALL"
+        sortOption = preset.sort
+        appState.pendingExplorePreset = nil
+    }
+
     private func resetFilters() {
         searchText = ""
         releaseStatus = .released
+        windowDays = nil
         selectedType = nil
         selectedTier = nil
         selectedGenre = "ALL"
@@ -417,6 +477,8 @@ struct ExploreView: View {
         defer { isLoading = false }
         do {
             allTitles = try await APIClient.shared.fetchAllTitles()
+            rebuildFilterMetadata()
+            recomputeFilteredTitles()
         } catch {
             errorMessage = error.localizedDescription
         }

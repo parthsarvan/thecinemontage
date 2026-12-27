@@ -22,6 +22,21 @@ struct PosterCardView: View {
         max(0, title.watchProvidersList.count - 1)
     }
 
+    /// Parses returning-season Coming Soon titles ("S24 · Super Wings") so we display
+    /// a crisp gold S24 badge in the metadata bar alongside the clean series name.
+    private var parsedReturningSeason: (seasonNum: String, cleanTitle: String)? {
+        guard title.isUpcomingRelease else { return nil }
+        let raw = title.title
+        if raw.hasPrefix("S"), let sepRange = raw.range(of: " · ") {
+            let num = String(raw[raw.index(after: raw.startIndex)..<sepRange.lowerBound])
+            let rest = String(raw[sepRange.upperBound...])
+            if !num.isEmpty, num.allSatisfy(\.isNumber), !rest.isEmpty {
+                return (num, rest)
+            }
+        }
+        return nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Unobstructed 2:3 HD Poster Artwork
@@ -40,10 +55,25 @@ struct PosterCardView: View {
             // Structured Metadata Footer — Zero overlap with artwork
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 4) {
-                    Text("\(title.type == .tvSeries ? "TV" : "MOVIE") • \(title.formattedReleaseBadge.uppercased())")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(CinemaTheme.textMuted)
-                        .lineLimit(1)
+                    if let rs = parsedReturningSeason {
+                        HStack(spacing: 3) {
+                            Text("TV •")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(CinemaTheme.textMuted)
+                            Text("S\(rs.seasonNum)")
+                                .font(.system(size: 9.5, weight: .black))
+                                .foregroundStyle(CinemaTheme.goldText)
+                            Text("• \(title.formattedReleaseBadge.uppercased())")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(CinemaTheme.textMuted)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text("\(title.type == .tvSeries ? "TV" : "MOVIE") • \(title.formattedReleaseBadge.uppercased())")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 2)
                     Text(title.language)
                         .font(.system(size: 9.5, weight: .medium))
@@ -53,7 +83,7 @@ struct PosterCardView: View {
 
                 // Title + Direct Red Heart Watchlist Button
                 HStack(spacing: 6) {
-                    Text(title.title)
+                    Text(parsedReturningSeason?.cleanTitle ?? title.title)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(CinemaTheme.textPrimary)
                         .lineLimit(1)
