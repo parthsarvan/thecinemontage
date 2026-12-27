@@ -25,6 +25,7 @@ import type { MemberPublicProfileDTO } from "@/lib/memberProfile";
 import { useAuth } from "./AuthProvider";
 import { tierStripeClass, formatRelativeDate } from "./RoomReviewCard";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
+import { UserAvatar } from "./UserAvatar";
 import {
   ShareVerdictCardModal,
   type VerdictCardData,
@@ -243,9 +244,15 @@ export function MemberProfileClient({
       <header className="relative overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-[#141827] via-[#101320] to-[#0a0c14] p-6 sm:p-8 shadow-2xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-5">
-            <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-600 to-fuchsia-600 text-xl sm:text-2xl font-black text-white uppercase shadow-lg shadow-indigo-500/20 ring-2 ring-white/15">
-              {member.name.slice(0, 2)}
-            </div>
+            <UserAvatar
+              name={member.name}
+              avatarUrl={member.avatarUrl}
+              sizeClass="h-16 w-16 sm:h-20 sm:w-20"
+              textClass="text-xl sm:text-2xl"
+              shapeClass="rounded-2xl"
+              ringClass="ring-2 ring-white/15 shadow-lg shadow-indigo-500/20"
+              gradientClass="bg-gradient-to-br from-indigo-500 via-purple-600 to-fuchsia-600"
+            />
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 {member.isCritic ? (

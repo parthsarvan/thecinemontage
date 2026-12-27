@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Trash2, ArrowUpRight, Image as ImageIcon } from "lucide-react";
 import type { RoomReviewDTO } from "@/lib/serializers";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
+import { UserAvatar } from "./UserAvatar";
 import {
   formatScore,
   getVerdict,
@@ -106,9 +107,13 @@ export function RoomReviewCard({
               className="group/member flex items-center gap-2.5 min-w-0"
               title={`View all reviews by ${review.userName}`}
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-xs font-black text-white uppercase ring-1 ring-white/15 group-hover/member:ring-yellow-400/60 transition">
-                {review.userName.slice(0, 2)}
-              </div>
+              <UserAvatar
+                name={review.userName}
+                avatarUrl={review.userAvatarUrl}
+                sizeClass="h-10 w-10"
+                shapeClass="rounded-full"
+                ringClass="ring-1 ring-white/15 group-hover/member:ring-yellow-400/60 transition"
+              />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <p className="text-sm font-extrabold text-white group-hover/member:text-yellow-300 transition truncate">

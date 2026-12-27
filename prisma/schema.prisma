@@ -28,6 +28,7 @@ model User {
   id                        String             @id @default(cuid())
   email                     String             @unique
   name                      String
+  avatarUrl                 String?
   passwordHash              String
   googleSub                 String?            @unique
   appleSub                  String?            @unique

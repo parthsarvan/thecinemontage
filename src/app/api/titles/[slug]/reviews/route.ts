@@ -129,6 +129,7 @@ export async function POST(
         user: {
           select: {
             name: true,
+            avatarUrl: true,
             emailVerified: true,
             isCritic: true,
             criticPublication: true,

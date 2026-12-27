@@ -30,6 +30,7 @@ export interface TasteMatchInfo {
 export interface MemberPublicProfileDTO {
   id: string;
   name: string;
+  avatarUrl: string | null;
   emailVerified: boolean;
   isCritic: boolean;
   criticPublication: string | null;
@@ -60,6 +61,7 @@ export async function loadPublicMemberProfile(
       select: {
         id: true,
         name: true,
+        avatarUrl: true,
         emailVerified: true,
         isCritic: true,
         criticPublication: true,
@@ -201,6 +203,7 @@ export async function loadPublicMemberProfile(
   return {
     id: member.id,
     name: member.name,
+    avatarUrl: member.avatarUrl ?? null,
     emailVerified: member.emailVerified,
     isCritic: member.isCritic,
     criticPublication: member.criticPublication,

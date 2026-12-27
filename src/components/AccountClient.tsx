@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,9 +22,11 @@ import {
   BadgeCheck,
   Send,
   Star,
+  Camera,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
+import { UserAvatar } from "./UserAvatar";
 import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
 import type { PublicTitleDTO } from "@/lib/serializers";
 
@@ -47,6 +49,7 @@ interface AccountDetails {
   userId: string;
   email: string;
   name: string;
+  avatarUrl: string | null;
   role: "MEMBER" | "ADMIN";
   emailVerified: boolean;
   emailVerifiedAt: string | null;
@@ -84,6 +87,101 @@ export function AccountClient() {
   const [savingName, setSavingName] = useState(false);
   const [nameFeedback, setNameFeedback] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+
+  // Profile photo upload state
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarFeedback, setAvatarFeedback] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  const compressAvatarSquare = async (file: File): Promise<Blob> => {
+    const imgUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Could not read image file."));
+        el.src = imgUrl;
+      });
+      const size = 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unsupported.");
+
+      const minSide = Math.min(img.naturalWidth, img.naturalHeight);
+      const sx = (img.naturalWidth - minSide) / 2;
+      const sy = (img.naturalHeight - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/webp", 0.86)
+      );
+      if (blob && blob.type === "image/webp") return blob;
+      const jpegBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.88)
+      );
+      if (!jpegBlob) throw new Error("Failed to compress photo.");
+      return jpegBlob;
+    } finally {
+      URL.revokeObjectURL(imgUrl);
+    }
+  };
+
+  const handleAvatarSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAvatarError(null);
+    setAvatarFeedback(null);
+    setUploadingAvatar(true);
+    try {
+      const compressed = await compressAvatarSquare(file);
+      const ext = compressed.type === "image/webp" ? "webp" : "jpg";
+      const form = new FormData();
+      form.append("file", new File([compressed], `avatar.${ext}`, { type: compressed.type }));
+      const res = await fetch("/api/account/avatar", {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAvatarError(data.error || "Could not upload profile photo.");
+        return;
+      }
+      setAccount((prev) => (prev ? { ...prev, avatarUrl: data.avatarUrl } : prev));
+      setAvatarFeedback("Profile photo updated!");
+      await refreshUser();
+      router.refresh();
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarError(null);
+    setAvatarFeedback(null);
+    setUploadingAvatar(true);
+    try {
+      const res = await fetch("/api/account/avatar", { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setAvatarError(data.error || "Could not remove photo.");
+        return;
+      }
+      setAccount((prev) => (prev ? { ...prev, avatarUrl: null } : prev));
+      setAvatarFeedback("Profile photo removed.");
+      await refreshUser();
+      router.refresh();
+    } catch {
+      setAvatarError("Network error while removing photo.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const [watchlist, setWatchlist] = useState<PublicTitleDTO[]>([]);
 
@@ -470,12 +568,41 @@ export function AccountClient() {
         </div>
       </div>
 
-      {/* Profile Summary + Edit Name */}
+      {/* Profile Summary + Photo Upload + Edit Name */}
       <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-600 text-base font-black text-black uppercase">
-              {account.name.slice(0, 2)}
+          <div className="flex items-center gap-4">
+            <div className="relative group shrink-0">
+              <UserAvatar
+                name={account.name}
+                avatarUrl={account.avatarUrl}
+                sizeClass="h-16 w-16"
+                textClass="text-lg"
+                shapeClass="rounded-full"
+                ringClass="ring-2 ring-yellow-400/40 shadow-md"
+                gradientClass="bg-gradient-to-br from-yellow-400 to-amber-600"
+              />
+              <button
+                type="button"
+                disabled={uploadingAvatar}
+                onClick={() => avatarInputRef.current?.click()}
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-[#141827] text-yellow-300 shadow-lg hover:bg-yellow-400 hover:text-black transition cursor-pointer disabled:opacity-50"
+                title="Upload profile photo"
+                aria-label="Upload profile photo"
+              >
+                {uploadingAvatar ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleAvatarSelected}
+                className="hidden"
+              />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -514,6 +641,37 @@ export function AccountClient() {
                     year: "numeric",
                   })}
                 </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer disabled:opacity-50"
+                >
+                  <Camera className="h-3 w-3" />
+                  {account.avatarUrl ? "Change Photo" : "Upload Profile Photo"}
+                </button>
+                {account.avatarUrl && (
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={handleRemoveAvatar}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 transition cursor-pointer disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                )}
+                {avatarFeedback && (
+                  <span className="text-[11px] font-semibold text-emerald-300">
+                    {avatarFeedback}
+                  </span>
+                )}
+                {avatarError && (
+                  <span className="text-[11px] font-semibold text-rose-300">
+                    {avatarError}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -810,7 +968,14 @@ export function AccountClient() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-[11px] text-zinc-500">
-                Reviewed manually by The Sarvan Brothers. You&apos;ll receive an email notification once approved.
+                By applying, you agree to our{" "}
+                <Link
+                  href="/critics/code-of-conduct"
+                  className="text-purple-300 hover:text-purple-200 underline underline-offset-2 font-semibold"
+                >
+                  Critics Code of Conduct
+                </Link>
+                . Approved critics appear on our public Critics directory with their publication &amp; portfolio link.
               </p>
               <button
                 type="submit"

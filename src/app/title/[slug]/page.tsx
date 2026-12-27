@@ -80,6 +80,7 @@ export default async function TitleDetailPage({
           user: {
             select: {
               name: true,
+              avatarUrl: true,
               emailVerified: true,
               isCritic: true,
               criticPublication: true,

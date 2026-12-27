@@ -146,6 +146,13 @@ export default async function FounderPage() {
               review-bombing, credited with their publication, and unlocked
               early for press screenings.{" "}
               <Link
+                href="/critics"
+                className="font-bold text-yellow-300 hover:text-yellow-200 underline underline-offset-2"
+              >
+                Meet our critics →
+              </Link>{" "}
+              ·{" "}
+              <Link
                 href="/account#critic-apply"
                 className="font-bold text-purple-300 hover:text-purple-200 underline underline-offset-2"
               >

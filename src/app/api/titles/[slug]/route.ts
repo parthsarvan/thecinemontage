@@ -21,6 +21,7 @@ export async function GET(
             user: {
               select: {
                 name: true,
+                avatarUrl: true,
                 emailVerified: true,
                 isCritic: true,
                 criticPublication: true,

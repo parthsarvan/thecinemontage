@@ -35,6 +35,7 @@ export interface SessionPayload {
   userId: string;
   email: string;
   name: string;
+  avatarUrl?: string | null;
   role: "MEMBER" | "ADMIN";
   emailVerified?: boolean;
   isCritic?: boolean;
@@ -96,6 +97,7 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
       id: true,
       email: true,
       name: true,
+      avatarUrl: true,
       role: true,
       emailVerified: true,
       isCritic: true,
@@ -108,6 +110,7 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
     userId: dbUser.id,
     email: dbUser.email,
     name: dbUser.name,
+    avatarUrl: dbUser.avatarUrl ?? null,
     role: dbUser.role,
     emailVerified: dbUser.emailVerified,
     isCritic: dbUser.isCritic,

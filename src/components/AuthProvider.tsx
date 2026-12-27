@@ -15,6 +15,7 @@ export interface AuthUser {
   userId: string;
   email: string;
   name: string;
+  avatarUrl?: string | null;
   role: "MEMBER" | "ADMIN";
   emailVerified?: boolean;
   isCritic?: boolean;

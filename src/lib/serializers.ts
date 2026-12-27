@@ -100,6 +100,7 @@ export interface RoomReviewDTO {
   userId: string;
   seasonNumber: number;
   userName: string;
+  userAvatarUrl: string | null;
   userVerified: boolean;
   userIsCritic: boolean;
   userCriticPublication: string | null;
@@ -353,6 +354,7 @@ export function toRoomReviewDTO(
   review: RoomReview & {
     user: {
       name: string;
+      avatarUrl?: string | null;
       emailVerified?: boolean;
       isCritic?: boolean;
       criticPublication?: string | null;
@@ -365,6 +367,7 @@ export function toRoomReviewDTO(
     userId: review.userId,
     seasonNumber: review.seasonNumber ?? 0,
     userName: review.user.name,
+    userAvatarUrl: review.user.avatarUrl ?? null,
     userVerified: Boolean(review.user.emailVerified),
     userIsCritic: Boolean(review.user.isCritic),
     userCriticPublication: review.user.criticPublication ?? null,

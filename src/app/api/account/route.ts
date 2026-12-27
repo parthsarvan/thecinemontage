@@ -23,6 +23,7 @@ export async function GET() {
         id: true,
         email: true,
         name: true,
+        avatarUrl: true,
         role: true,
         emailVerified: true,
         emailVerifiedAt: true,
@@ -59,6 +60,7 @@ export async function GET() {
         userId: user.id,
         email: user.email,
         name: user.name,
+        avatarUrl: user.avatarUrl ?? null,
         role: user.role,
         emailVerified: user.emailVerified,
         emailVerifiedAt: user.emailVerifiedAt

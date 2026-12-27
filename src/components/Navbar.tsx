@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -14,11 +14,38 @@ import {
   Sparkles,
   Sun,
   Moon,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  Bell,
+  CheckCheck,
+  Star,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { useTheme } from "./ThemeProvider";
 import { AppStoreBadge } from "./AppStoreBadge";
-import { NotificationBell } from "./NotificationBell";
+import { UserAvatar } from "./UserAvatar";
+
+interface NotificationDTO {
+  id: string;
+  type: string;
+  heading: string;
+  message: string;
+  linkSlug: string | null;
+  posterUrl: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+function formatTimeAgo(iso: string): string {
+  const diffMs = Date.now() - Date.parse(iso);
+  const mins = Math.max(1, Math.floor(diffMs / 60000));
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
 
 export function Navbar() {
   const pathname = usePathname();
@@ -29,6 +56,42 @@ export function Navbar() {
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Unified User Menu + Notifications state
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [menuTab, setMenuTab] = useState<"menu" | "notifications">("menu");
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
+  const [loadingAlerts, setLoadingAlerts] = useState(false);
+  const desktopUserMenuRef = useRef<HTMLDivElement>(null);
+  const mobileUserMenuRef = useRef<HTMLDivElement>(null);
+
+  const loadNotifications = useCallback(async () => {
+    if (!user) return;
+    setLoadingAlerts(true);
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setUnreadCount(Number(data.unreadCount ?? 0));
+      setNotifications(data.notifications ?? []);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingAlerts(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      setNotifications([]);
+      setUserMenuOpen(false);
+      setMenuTab("menu");
+      return;
+    }
+    loadNotifications();
+  }, [user, loadNotifications]);
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
@@ -36,10 +99,70 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Close mobile drawer on route change
+  // Close menus on route change
   useEffect(() => {
     setMobileOpen(false);
+    setUserMenuOpen(false);
+    setMenuTab("menu");
   }, [pathname]);
+
+  // Close user menu on outside click or Escape
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inDesktop = desktopUserMenuRef.current?.contains(target);
+      const inMobile = mobileUserMenuRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
+        setUserMenuOpen(false);
+        setMenuTab("menu");
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setUserMenuOpen(false);
+        setMenuTab("menu");
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [userMenuOpen]);
+
+  const handleToggleUserMenu = () => {
+    const next = !userMenuOpen;
+    setUserMenuOpen(next);
+    if (next) {
+      setMenuTab("menu");
+      setMobileOpen(false);
+      loadNotifications();
+    }
+  };
+
+  const handleMarkRead = async (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+    setUnreadCount((c) => Math.max(0, c - 1));
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => {});
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadCount(0);
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ markAll: true }),
+    }).catch(() => {});
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +187,207 @@ export function Navbar() {
 
   const overHero = !scrolled && isHeroPage && !mobileOpen;
 
+  const renderUserDropdown = () => {
+    if (!user || !userMenuOpen) return null;
+    return (
+      <div className="absolute right-0 mt-2.5 w-72 sm:w-80 overflow-hidden rounded-2xl border border-white/15 bg-[#0e111b]/98 shadow-2xl shadow-black/80 backdrop-blur-xl z-50">
+        {menuTab === "menu" ? (
+          <>
+            {/* User Header */}
+            <div className="border-b border-white/10 px-4 py-3.5 bg-white/[0.02]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-extrabold text-white truncate">
+                  {user.name}
+                </p>
+                {user.role === "ADMIN" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-yellow-400/40 bg-yellow-400/15 px-2 py-0.5 text-[10px] font-extrabold text-yellow-300 shrink-0">
+                    <ShieldCheck className="h-2.5 w-2.5" />
+                    Admin
+                  </span>
+                ) : user.isCritic ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/40 bg-purple-500/20 px-2 py-0.5 text-[10px] font-extrabold text-purple-200 shrink-0">
+                    <Star className="h-2.5 w-2.5 fill-purple-300 text-purple-300" />
+                    Critic
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                {user.email}
+              </p>
+            </div>
+
+            {/* Menu Items */}
+            <div className="p-2 space-y-0.5">
+              <Link
+                href="/account"
+                onClick={() => setUserMenuOpen(false)}
+                className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/[0.06] hover:text-white transition"
+              >
+                <span className="flex items-center gap-2.5">
+                  <UserIcon className="h-4 w-4 text-yellow-400 shrink-0" />
+                  My Account
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuTab("notifications");
+                  loadNotifications();
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Bell className="h-4 w-4 text-sky-400 shrink-0" />
+                  Notifications
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {unreadCount > 0 && (
+                    <span className="flex h-4 min-w-[18px] items-center justify-center rounded-full bg-yellow-400 px-1.5 text-[10px] font-black text-black">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
+                  <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+                </span>
+              </button>
+
+              <Link
+                href="/wrapped"
+                onClick={() => setUserMenuOpen(false)}
+                className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/[0.06] hover:text-white transition"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Sparkles className="h-4 w-4 text-indigo-400 shrink-0" />
+                  CineMontage Wrapped
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+              </Link>
+
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/admin"
+                  onClick={() => setUserMenuOpen(false)}
+                  className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-yellow-300 hover:bg-yellow-400/10 transition"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ShieldCheck className="h-4 w-4 text-yellow-400 shrink-0" />
+                    Admin Studio
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-yellow-400/60" />
+                </Link>
+              )}
+            </div>
+
+            <div className="border-t border-white/10 p-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  setUserMenuOpen(false);
+                  await logout();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 transition cursor-pointer"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                Sign Out
+              </button>
+            </div>
+          </>
+        ) : (
+          /* Inline Notifications Panel */
+          <>
+            <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-3">
+              <button
+                type="button"
+                onClick={() => setMenuTab("menu")}
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-zinc-200 hover:text-white transition cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Review Alerts
+              </button>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-400 hover:text-white transition cursor-pointer"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  Mark all read
+                </button>
+              )}
+            </div>
+
+            <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
+              {loadingAlerts && notifications.length === 0 ? (
+                <div className="py-10 text-center text-xs text-zinc-400">
+                  Checking alerts...
+                </div>
+              ) : notifications.length === 0 ? (
+                <div className="px-5 py-10 text-center space-y-1.5">
+                  <Bell className="mx-auto h-6 w-6 text-zinc-600" />
+                  <p className="text-xs font-bold text-zinc-300">
+                    No alerts yet
+                  </p>
+                  <p className="text-[11px] text-zinc-500 leading-relaxed">
+                    Tap <strong className="text-yellow-300">Notify Me</strong>{" "}
+                    on any Coming Soon title and we&apos;ll alert you the moment
+                    the verdict drops.
+                  </p>
+                </div>
+              ) : (
+                notifications.map((n) => {
+                  const href = n.linkSlug ? `/title/${n.linkSlug}` : "/";
+                  return (
+                    <Link
+                      key={n.id}
+                      href={href}
+                      onClick={() => {
+                        if (!n.read) handleMarkRead(n.id);
+                        setUserMenuOpen(false);
+                        setMenuTab("menu");
+                      }}
+                      className={`flex items-start gap-3 px-4 py-3 hover:bg-white/[0.04] transition ${
+                        n.read ? "opacity-75" : "bg-yellow-400/[0.05]"
+                      }`}
+                    >
+                      {n.posterUrl ? (
+                        <img
+                          src={n.posterUrl}
+                          alt=""
+                          className="h-12 w-8 rounded-md object-cover border border-white/10 shrink-0 mt-0.5"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-yellow-400/15 text-yellow-300 shrink-0">
+                          <Bell className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-white truncate">
+                            {n.heading}
+                          </p>
+                          {!n.read && (
+                            <span className="h-2 w-2 rounded-full bg-yellow-400 shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-300 leading-snug line-clamp-2">
+                          {n.message}
+                        </p>
+                        <p className="text-[10px] text-zinc-500">
+                          {formatTimeAgo(n.createdAt)}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <header
       data-navbar-over-hero={overHero ? "true" : "false"}
@@ -78,7 +402,7 @@ export function Navbar() {
       }}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-4 2xl:gap-6 min-w-0 shrink-0">
+        <div className="flex items-center gap-5 2xl:gap-7 min-w-0 shrink-0">
           <Link href="/" className="flex items-center gap-2 group shrink-0">
             <img
               src="/logo.png"
@@ -90,8 +414,8 @@ export function Navbar() {
             </span>
           </Link>
 
-          {/* Full single-line nav only at xl (1280px+) so phone landscape & tablets never collide */}
-          <nav className="hidden xl:flex items-center gap-4 2xl:gap-5 shrink-0">
+          {/* Spacious single-line nav at xl (1280px+) */}
+          <nav className="hidden xl:flex items-center gap-5 2xl:gap-6 shrink-0">
             <Link href="/" className={navLinkClass(pathname === "/")}>
               Home
             </Link>
@@ -108,6 +432,12 @@ export function Navbar() {
               TV Series
             </Link>
             <Link
+              href="/critics"
+              className={navLinkClass(pathname === "/critics")}
+            >
+              Critics
+            </Link>
+            <Link
               href="/explore"
               className={navLinkClass(pathname === "/explore")}
             >
@@ -122,16 +452,16 @@ export function Navbar() {
           </nav>
         </div>
 
-        {/* Desktop Right Controls (xl: 1280px+) */}
-        <div className="hidden xl:flex items-center gap-2 shrink-0">
+        {/* Desktop Right Controls (Ultra-Clean: Search · Theme · Single User Menu Pill) */}
+        <div className="hidden xl:flex items-center gap-2.5 shrink-0">
           <form onSubmit={handleSearch} className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search..."
-              className="w-32 2xl:w-44 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs 2xl:text-sm text-white placeholder-zinc-400 focus:w-44 2xl:focus:w-56 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
+              placeholder="Search titles, cast..."
+              className="w-40 2xl:w-52 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs 2xl:text-sm text-white placeholder-zinc-400 focus:w-52 2xl:focus:w-64 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
             />
           </form>
 
@@ -139,57 +469,62 @@ export function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer shrink-0"
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer shrink-0"
+            title={
+              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
+            }
+            aria-label={
+              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
+            }
           >
             {theme === "dark" ? (
-              <Sun className="h-3.5 w-3.5 text-yellow-300" />
+              <Sun className="h-4 w-4 text-yellow-300" />
             ) : (
-              <Moon className="h-3.5 w-3.5 text-indigo-300" />
+              <Moon className="h-4 w-4 text-indigo-300" />
             )}
           </button>
 
           {!loading && user ? (
-            <div className="flex items-center gap-2">
-              {user.role === "ADMIN" && (
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/40 bg-yellow-400/15 px-3 py-1.5 text-xs font-semibold text-yellow-300 hover:bg-yellow-400/25 transition whitespace-nowrap"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Admin</span>
-                  <span className="hidden 2xl:inline">Studio</span>
-                </Link>
-              )}
-              <Link
-                href="/wrapped"
-                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition whitespace-nowrap"
-                title="Watch Diary & CineMontage Wrapped"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-yellow-300" />
-                Wrapped
-              </Link>
-              <NotificationBell />
-              <Link
-                href="/account"
-                className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-200 hover:border-yellow-400/40 hover:bg-white/10 transition"
-                title="Account Settings & Deletion"
-              >
-                <UserIcon className="h-3.5 w-3.5 text-yellow-400 shrink-0" />
-                <span className="max-w-[92px] 2xl:max-w-[115px] truncate font-medium">
-                  {user.name}
-                </span>
-              </Link>
+            <div ref={desktopUserMenuRef} className="relative">
               <button
-                onClick={logout}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:border-rose-400/45 hover:bg-rose-500/15 hover:text-rose-200 transition cursor-pointer whitespace-nowrap"
-                title="Sign out of your account"
-                aria-label="Sign out"
+                type="button"
+                onClick={handleToggleUserMenu}
+                className={`relative flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
+                  userMenuOpen
+                    ? "border-yellow-400/60 bg-white/12 text-white"
+                    : "border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/45 hover:bg-white/10 hover:text-white"
+                }`}
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign Out</span>
+                {user.avatarUrl ? (
+                  <UserAvatar
+                    name={user.name}
+                    avatarUrl={user.avatarUrl}
+                    sizeClass="h-5 w-5"
+                    textClass="text-[9px]"
+                    ringClass="ring-1 ring-yellow-400/50"
+                  />
+                ) : (
+                  <UserIcon className="h-3.5 w-3.5 text-yellow-400 shrink-0" />
+                )}
+                <span className="max-w-[125px] truncate">{user.name}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${
+                    userMenuOpen ? "rotate-180 text-yellow-300" : ""
+                  }`}
+                />
+                {unreadCount > 0 && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-yellow-400 px-1 text-[9px] font-black text-black shadow"
+                    title={`${unreadCount} unread alerts`}
+                  >
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
               </button>
+
+              {renderUserDropdown()}
             </div>
           ) : (
             <div className="flex items-center gap-2">
@@ -211,7 +546,6 @@ export function Navbar() {
 
         {/* Phone (Portrait & Landscape) & Tablet Right Controls (< xl) */}
         <div className="flex xl:hidden items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Quick search on phone landscape & tablets only */}
           <form onSubmit={handleSearch} className="hidden md:block relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <input
@@ -223,13 +557,16 @@ export function Navbar() {
             />
           </form>
 
-          {/* Mobile/Tablet Theme Toggle */}
           <button
             type="button"
             onClick={toggleTheme}
             className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/50 transition cursor-pointer shrink-0"
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            title={
+              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
+            }
+            aria-label={
+              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
+            }
           >
             {theme === "dark" ? (
               <Sun className="h-4 w-4 text-yellow-300" />
@@ -256,33 +593,51 @@ export function Navbar() {
               </button>
             </>
           )}
+
           {!loading && user && (
-            <>
-              <Link
-                href="/wrapped"
-                className="inline-flex h-9 sm:h-auto sm:px-3 sm:py-1.5 w-9 sm:w-auto items-center justify-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition whitespace-nowrap"
-                title="Watch Diary & CineMontage Wrapped"
-                aria-label="Watch Diary and Wrapped"
+            <div ref={mobileUserMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={handleToggleUserMenu}
+                className={`relative flex h-9 sm:w-auto sm:px-3 w-9 items-center justify-center gap-1.5 rounded-full border text-xs transition cursor-pointer ${
+                  userMenuOpen
+                    ? "border-yellow-400/60 bg-white/12 text-white"
+                    : "border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/40"
+                }`}
+                aria-label="Account menu"
               >
-                <Sparkles className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-yellow-300 shrink-0" />
-                <span className="hidden sm:inline">Wrapped</span>
-              </Link>
-              <NotificationBell />
-              <Link
-                href="/account"
-                className="flex h-9 w-9 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 text-xs text-zinc-200 hover:border-yellow-400/40 transition"
-                aria-label="Account Settings"
-              >
-                <UserIcon className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-yellow-300 shrink-0" />
-                <span className="hidden sm:inline max-w-[90px] truncate font-medium">
+                {user.avatarUrl ? (
+                  <UserAvatar
+                    name={user.name}
+                    avatarUrl={user.avatarUrl}
+                    sizeClass="h-6 w-6 sm:h-5 sm:w-5"
+                    textClass="text-[9px]"
+                    ringClass="ring-1 ring-yellow-400/50"
+                  />
+                ) : (
+                  <UserIcon className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-yellow-300 shrink-0" />
+                )}
+                <span className="hidden sm:inline max-w-[95px] truncate font-medium">
                   {user.name}
                 </span>
-              </Link>
-            </>
+                <ChevronDown className="hidden sm:inline h-3 w-3 text-zinc-400" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-yellow-400 px-1 text-[9px] font-black text-black shadow">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {renderUserDropdown()}
+            </div>
           )}
+
           <button
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
+            onClick={() => {
+              setUserMenuOpen(false);
+              setMobileOpen((prev) => !prev);
+            }}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white hover:bg-white/15 transition cursor-pointer shrink-0"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
           >
@@ -314,6 +669,7 @@ export function Navbar() {
               { href: "/", label: "Home" },
               { href: "/movies", label: "Movies" },
               { href: "/series", label: "TV Series" },
+              { href: "/critics", label: "Approved Critics" },
               { href: "/explore", label: "Explore All" },
               { href: "/why-cinemontage", label: "Why CineMontage" },
               { href: "/wrapped", label: "Diary & Wrapped" },
@@ -339,47 +695,7 @@ export function Navbar() {
           </nav>
 
           <div className="border-t border-white/10 pt-4 space-y-2.5">
-            {user ? (
-              <>
-                <div className="flex items-center justify-between text-xs text-zinc-400 px-1">
-                  <span>
-                    Signed in as{" "}
-                    <strong className="text-white">{user.name}</strong>
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {user.role === "ADMIN" && (
-                    <Link
-                      href="/admin"
-                      onClick={() => setMobileOpen(false)}
-                      className="flex items-center justify-center gap-2 rounded-xl border border-yellow-400/40 bg-yellow-400/15 py-2.5 px-3 text-sm font-bold text-yellow-300"
-                    >
-                      <ShieldCheck className="h-4 w-4" />
-                      Admin Studio
-                    </Link>
-                  )}
-                  <Link
-                    href="/account"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-2.5 px-3 text-sm font-semibold text-white"
-                  >
-                    <UserIcon className="h-4 w-4 text-yellow-400" />
-                    Account Settings
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await logout();
-                      setMobileOpen(false);
-                    }}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] py-2.5 px-3 text-sm font-semibold text-zinc-300 cursor-pointer"
-                  >
-                    <LogOut className="h-4 w-4" />
-                    Sign Out
-                  </button>
-                </div>
-              </>
-            ) : (
+            {!user && (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
