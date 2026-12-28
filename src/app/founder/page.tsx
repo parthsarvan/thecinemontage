@@ -35,40 +35,67 @@ export default async function FounderPage() {
     ]);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-12">
-      {/* Editorial Header */}
-      <header className="relative overflow-hidden rounded-3xl border border-yellow-400/20 bg-gradient-to-br from-[#141724] via-[#0e111b] to-[#08090d] p-7 sm:p-11 shadow-2xl">
-        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-yellow-400/10 blur-3xl" />
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-12">
+      {/* Editorial Hero with Large Sarvan Brothers Portrait */}
+      <header className="relative overflow-hidden rounded-3xl border border-yellow-400/20 bg-gradient-to-br from-[#141724] via-[#0e111b] to-[#08090d] p-7 sm:p-10 lg:p-12 shadow-2xl">
+        <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-yellow-400/12 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-amber-500/10 blur-3xl" />
 
-        <div className="relative space-y-5">
-          <span className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-yellow-300">
-            <Clapperboard className="h-3.5 w-3.5" />
-            Behind theCineMontage
-          </span>
+        <div className="relative grid grid-cols-1 md:grid-cols-12 items-center gap-8 lg:gap-10">
+          {/* Left: Editorial Copy */}
+          <div className="md:col-span-7 space-y-5 order-2 md:order-1">
+            <span className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-yellow-300">
+              <Clapperboard className="h-3.5 w-3.5" />
+              Behind theCineMontage
+            </span>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-400 via-amber-500 to-amber-600 text-xl font-black tracking-tight text-black shadow-lg shadow-yellow-500/20">
-              SB
-            </div>
             <div>
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.06]">
                 The Sarvan Brothers
               </h1>
-              <p className="mt-1 text-sm sm:text-base font-medium text-yellow-300/90">
-                Founders &amp; Creators of theCineMontage
+              <p className="mt-2 text-sm sm:text-base font-semibold text-yellow-300/95">
+                Parth &amp; Raj Sarvan — Founders &amp; Creators of theCineMontage
               </p>
+            </div>
+
+            <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
+              <strong className="text-white">theCineMontage</strong> was born from
+              a simple frustration: deciding what to watch shouldn&apos;t mean
+              dodging pop-ups, auto-playing video ads, or bouncing between
+              multiple review apps. We built it to feel like cinema itself — dark,
+              calm, fast, and brutally honest about{" "}
+              <em className="text-yellow-200 not-italic font-semibold">where</em>{" "}
+              a movie or series deserves to be watched.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs font-semibold text-zinc-300">
+              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
+                100% Ad-Free &amp; Independent
+              </span>
+              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
+                Web · iOS · Android · Apple Vision Pro
+              </span>
             </div>
           </div>
 
-          <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl pt-1">
-            <strong className="text-white">theCineMontage</strong> was born from
-            a simple frustration: deciding what to watch shouldn&apos;t mean
-            dodging pop-ups, auto-playing video ads, or bouncing between
-            multiple review apps. We built it to feel like cinema itself — dark,
-            calm, fast, and brutally honest about{" "}
-            <em className="text-yellow-200 not-italic font-semibold">where</em>{" "}
-            a movie or series deserves to be watched.
-          </p>
+          {/* Right: Large Cinema-Framed Founders Photo */}
+          <div className="md:col-span-5 order-1 md:order-2">
+            <figure className="group relative mx-auto max-w-sm md:max-w-none overflow-hidden rounded-2xl border border-yellow-400/30 bg-black shadow-2xl shadow-black/60">
+              <img
+                src="/images/founders-sarvan-brothers.jpg"
+                alt="Parth and Raj Sarvan — The Sarvan Brothers, Founders of theCineMontage"
+                className="w-full aspect-[3/4] object-cover object-center transition duration-500 group-hover:scale-[1.02]"
+              />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pt-12 pb-3.5">
+                <p className="text-xs font-extrabold tracking-wide text-white">
+                  Parth &amp; Raj Sarvan
+                </p>
+                <p className="text-[11px] font-medium text-yellow-300/90">
+                  The Sarvan Brothers · Founders
+                </p>
+              </div>
+            </figure>
+          </div>
         </div>
       </header>
 
