@@ -469,12 +469,12 @@ export function extractRatingFromPost(
     }
   }
 
-  // 2. Explicit "Score: X out of 5 stars" or "Rating: X/5"
+  // 2. Explicit "Score: X out of 5 stars" or "Rating: X/5" (require score label OR "stars" so random prose like "2 out of 5 movies" never false-matches!)
   const outOf5 = combinedText.match(
-    /(?:score|rating|verdict|grade)?\s*:?\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5(?:\s*stars?)?\b/i
+    /(?:(?:reviewer['’]?s?\s+)?(?:score|rating|verdict|grade)\s*:?\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5(?:\s*stars?)?|(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5\s*stars?)\b/i
   );
   if (outOf5) {
-    const val = parseFloat(outOf5[1]);
+    const val = parseFloat(outOf5[1] ?? outOf5[2]);
     if (Number.isFinite(val) && val >= 0 && val <= 5) {
       return {
         originalRating: `${val} / 5`,
@@ -497,9 +497,9 @@ export function extractRatingFromPost(
     }
   }
 
-  // 4. Classic newspaper 4-star scale (X/4 or "X out of 4 stars")
+  // 4. Classic newspaper 4-star scale (require explicit label + "stars" or "/4" after label)
   const outOf4 = combinedText.match(
-    /(?:score|rating|verdict)\s*:?\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*4(?:\s*stars?)?\b/i
+    /(?:score|rating|verdict)\s*:\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*4(?:\s*stars?)?\b/i
   );
   if (outOf4) {
     const val = parseFloat(outOf4[1]);
@@ -586,6 +586,7 @@ export function extractTitleMetadata(
   releaseYearHint: number | null;
   inferredType: MediaType | null;
   isSpoilerVariant: boolean;
+  directorHint: string | null;
 } {
   const rawTitle = decodeHtmlEntities(rawTitleHtml.replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
@@ -614,6 +615,14 @@ export function extractTitleMetadata(
     inferredType = "MOVIE";
   }
 
+  // Extract explicit Director / Creator metadata if present in post body (prevents same-name collisions like French Alpha vs Hindi Alpha!)
+  const dirMatch = contentHtml.match(
+    /(?:Director|Directors|Creator|Creators|Showrunner|Directed\s+by)\s*:\s*(?:<[^>]+>\s*)*([^<\n]{2,100})/i
+  );
+  const directorHint = dirMatch
+    ? decodeHtmlEntities(dirMatch[1]).replace(/\s+/g, " ").trim()
+    : null;
+
   // Priority 1: Structured metadata bullet inside post body (very common on Cosmic Circus & indie review sites!)
   // e.g. <li><strong>Film Title: <em>Avengers: Doomsday</em></strong></li>
   const structuredMatch = contentHtml.match(
@@ -638,6 +647,7 @@ export function extractTitleMetadata(
         releaseYearHint,
         inferredType,
         isSpoilerVariant,
+        directorHint,
       };
     }
   }
@@ -659,13 +669,14 @@ export function extractTitleMetadata(
         releaseYearHint,
         inferredType,
         isSpoilerVariant,
+        directorHint,
       };
     }
   }
 
-  // Priority 3: Strip "Review:" / "Movie Review:" / "Season 1 Review" prefixes/suffixes
+  // Priority 3: Strip "Retro Review:" / "Movie Review:" / "Season 1 Review" prefixes/suffixes
   let cleaned = rawTitle
-    .replace(/^(?:movie|film|tv|series|spoiler-free|spoiler|non-spoiler)?\s*review\s*[:–—-]\s*/i, "")
+    .replace(/^(?:retro|throwback|classic|movie|film|tv|series|spoiler-free|spoiler|non-spoiler)?\s*review\s*[:–—-]\s*/i, "")
     .replace(/\s*(?:\([^)]*spoiler[^)]*\))?\s*(?:movie|film|tv|series|season\s+\d+|part\s+\d+|episode\s+\d+)?\s*review\b[\s\S]*$/i, "")
     .replace(/\s+season\s+\d+.*$/i, "")
     .replace(/\s*[|–—]\s*.*$/, "")
@@ -684,6 +695,7 @@ export function extractTitleMetadata(
     releaseYearHint,
     inferredType,
     isSpoilerVariant,
+    directorHint,
   };
 }
 
@@ -1097,6 +1109,7 @@ export async function scanCriticWebsiteFeed(params: {
         title: true,
         type: true,
         releaseYear: true,
+        directorOrCreator: true,
         posterUrl: true,
         isUpcoming: true,
         seasons: true,
@@ -1161,25 +1174,45 @@ export async function scanCriticWebsiteFeed(params: {
     noArticleMap.set(normNoArticle, list2);
   }
 
+  function directorsConflict(
+    hint: string | null,
+    dbDirector: string | null
+  ): boolean {
+    if (!hint || !dbDirector) return false;
+    const hTokens = normalizeForMatching(hint)
+      .split(" ")
+      .filter((t) => t.length >= 4);
+    const dTokens = new Set(
+      normalizeForMatching(dbDirector)
+        .split(" ")
+        .filter((t) => t.length >= 4)
+    );
+    if (hTokens.length === 0 || dTokens.size === 0) return false;
+    return !hTokens.some((t) => dTokens.has(t));
+  }
+
   function pickBestCandidate(
     candidates: CatalogIndexItem[],
-    post: ScannedRawPost
+    post: ScannedRawPost,
+    directorHint: string | null
   ): CatalogIndexItem | null {
-    if (candidates.length === 0) return null;
-    if (candidates.length === 1) {
-      const only = candidates[0];
-      // Prevent matching a movie review to a TV show of the same name if year/type clearly conflict
-      if (post.inferredType && only.type !== post.inferredType && post.seasonNumber > 0) {
-        return null;
+    const filtered = candidates.filter((c) => {
+      if (post.inferredType && c.type !== post.inferredType && post.seasonNumber > 0) {
+        return false;
       }
-      return only;
-    }
+      if (directorsConflict(directorHint, c.directorOrCreator)) {
+        return false;
+      }
+      return true;
+    });
+    if (filtered.length === 0) return null;
+    if (filtered.length === 1) return filtered[0];
 
     const postYear =
       post.releaseYearHint ??
       (post.publishedAt ? new Date(post.publishedAt).getUTCFullYear() : null);
 
-    return [...candidates].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       let scoreA = 0;
       let scoreB = 0;
       if (post.inferredType) {
@@ -1241,10 +1274,10 @@ export async function scanCriticWebsiteFeed(params: {
     let matchConfidence: "EXACT" | "HIGH" = "EXACT";
 
     if (exactMap.has(norm)) {
-      matchedRow = pickBestCandidate(exactMap.get(norm)!, scannedPost);
+      matchedRow = pickBestCandidate(exactMap.get(norm)!, scannedPost, meta.directorHint);
       matchConfidence = "EXACT";
     } else if (normNoArticle.length >= 3 && noArticleMap.has(normNoArticle)) {
-      matchedRow = pickBestCandidate(noArticleMap.get(normNoArticle)!, scannedPost);
+      matchedRow = pickBestCandidate(noArticleMap.get(normNoArticle)!, scannedPost, meta.directorHint);
       matchConfidence = "HIGH";
     }
 
