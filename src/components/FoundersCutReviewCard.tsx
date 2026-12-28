@@ -234,8 +234,12 @@ export function FoundersCutReviewCard({
                 onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-3 group/author"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400 to-amber-500 text-sm font-black text-black shadow-md shadow-yellow-400/20">
-                  SB
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-yellow-400/50 bg-black shadow-md shadow-yellow-400/20">
+                  <img
+                    src="/images/founders-sarvan-brothers.jpg"
+                    alt="The Sarvan Brothers — Founders of theCineMontage"
+                    className="h-full w-full object-cover object-top"
+                  />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -352,9 +356,13 @@ export function FoundersCutReviewCard({
               <div className="flex items-center gap-3 min-w-0">
                 <Link
                   href="/founder"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400 to-amber-500 text-xs font-black text-black"
+                  className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-yellow-400/50 bg-black shadow-sm shadow-yellow-400/20"
                 >
-                  SB
+                  <img
+                    src="/images/founders-sarvan-brothers.jpg"
+                    alt="The Sarvan Brothers"
+                    className="h-full w-full object-cover object-top"
+                  />
                 </Link>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">

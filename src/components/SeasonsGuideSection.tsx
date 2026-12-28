@@ -351,9 +351,13 @@ export function SeasonsGuideSection({
               <div className="flex items-center gap-3 min-w-0">
                 <Link
                   href="/founder"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400 to-amber-500 text-xs font-black text-black"
+                  className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-yellow-400/50 bg-black shadow-sm shadow-yellow-400/20"
                 >
-                  SB
+                  <img
+                    src="/images/founders-sarvan-brothers.jpg"
+                    alt="The Sarvan Brothers"
+                    className="h-full w-full object-cover object-top"
+                  />
                 </Link>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
