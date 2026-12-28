@@ -1,0 +1,326 @@
+import SwiftUI
+
+struct PosterCardView: View {
+    let title: PublicTitleDTO
+    var fixedWidth: CGFloat? = nil
+
+    @Environment(AppState.self) private var appState
+
+    private var inWatchlist: Bool {
+        appState.watchlistIDs.contains(title.id)
+    }
+
+    private var isNotifying: Bool {
+        appState.notifyingIDs.contains(title.id)
+    }
+
+    private var primaryProvider: WatchProviderDTO? {
+        title.watchProvidersList.first
+    }
+
+    private var extraProviderCount: Int {
+        max(0, title.watchProvidersList.count - 1)
+    }
+
+    /// Parses returning-season Coming Soon titles ("S24 · Super Wings") so we display
+    /// a crisp gold S24 badge in the metadata bar alongside the clean series name.
+    private var parsedReturningSeason: (seasonNum: String, cleanTitle: String)? {
+        guard title.isUpcomingRelease else { return nil }
+        let raw = title.title
+        if raw.hasPrefix("S"), let sepRange = raw.range(of: " · ") {
+            let num = String(raw[raw.index(after: raw.startIndex)..<sepRange.lowerBound])
+            let rest = String(raw[sepRange.upperBound...])
+            if !num.isEmpty, num.allSatisfy(\.isNumber), !rest.isEmpty {
+                return (num, rest)
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Unobstructed 2:3 HD Poster Artwork
+            CachedAsyncImage(urlString: title.posterUrl) {
+                ZStack {
+                    CinemaTheme.elevated
+                    Image(systemName: title.type == .tvSeries ? "tv" : "film")
+                        .font(.title2)
+                        .foregroundStyle(CinemaTheme.textMuted.opacity(0.4))
+                }
+            }
+            .aspectRatio(2.0 / 3.0, contentMode: .fill)
+            .frame(maxWidth: .infinity)
+            .clipped()
+
+            // Structured Metadata Footer — Zero overlap with artwork
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    if let rs = parsedReturningSeason {
+                        HStack(spacing: 3) {
+                            Text("TV •")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(CinemaTheme.textMuted)
+                            Text("S\(rs.seasonNum)")
+                                .font(.system(size: 9.5, weight: .black))
+                                .foregroundStyle(CinemaTheme.goldText)
+                            Text("• \(title.formattedReleaseBadge.uppercased())")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(CinemaTheme.textMuted)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text("\(title.type == .tvSeries ? "TV" : "MOVIE") • \(title.formattedReleaseBadge.uppercased())")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 2)
+                    Text(title.language)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(CinemaTheme.textMuted.opacity(0.85))
+                        .lineLimit(1)
+                }
+
+                // Title + Direct Red Heart Watchlist Button
+                HStack(spacing: 6) {
+                    Text(parsedReturningSeason?.cleanTitle ?? title.title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Button {
+                        Haptics.light()
+                        Task { _ = await appState.toggleWatchlist(for: title) }
+                    } label: {
+                        Image(systemName: inWatchlist ? "heart.fill" : "heart")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(inWatchlist ? Color.red : CinemaTheme.textMuted)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(inWatchlist ? "Remove from Watchlist" : "Add to Watchlist")
+                }
+
+                // Compact Where to Watch Micro-Strip (Platform-Only)
+                if let provider = primaryProvider {
+                    HStack(spacing: 4) {
+                        HStack(spacing: 4) {
+                            if provider.isTheater {
+                                Image(systemName: "ticket.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(CinemaTheme.goldText)
+                            } else if let logo = provider.logoUrl {
+                                CachedAsyncImage(urlString: logo) {
+                                    RoundedRectangle(cornerRadius: 3).fill(CinemaTheme.elevated)
+                                }
+                                .frame(width: 13, height: 13)
+                                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                            } else {
+                                Image(systemName: "tv")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(CinemaTheme.textSecondary)
+                            }
+                            Text(provider.name)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(provider.isTheater ? CinemaTheme.goldText : CinemaTheme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            provider.isTheater ? CinemaTheme.gold.opacity(0.14) : CinemaTheme.subtleFill,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    provider.isTheater ? CinemaTheme.goldText.opacity(0.35) : CinemaTheme.subtleBorder,
+                                    lineWidth: 0.7
+                                )
+                        )
+
+                        if extraProviderCount > 0 {
+                            Text("+\(extraProviderCount)")
+                                .font(.system(size: 9, weight: .bold).monospacedDigit())
+                                .foregroundStyle(CinemaTheme.textMuted)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 3)
+                                .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.7)
+                                )
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                if title.isUpcomingRelease {
+                    // Coming Soon Countdown (+ Early Approved Critics badge if already reviewed)
+                    HStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "calendar.badge.clock")
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text(title.countdownBadge)
+                                .font(.system(size: 10, weight: .bold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(CinemaTheme.goldText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(CinemaTheme.goldText.opacity(0.32), lineWidth: 0.8)
+                        )
+
+                        if let earlyCritic = title.criticScore, title.criticCount > 0 {
+                            HStack(spacing: 2.5) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                Text(CineScoring.format(earlyCritic))
+                                    .font(.system(size: 10, weight: .black).monospacedDigit())
+                            }
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                            .background(CinemaTheme.purpleAccent.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(CinemaTheme.purpleAccent.opacity(0.4), lineWidth: 0.8)
+                            )
+                        }
+                    }
+
+                    Button {
+                        Haptics.light()
+                        Task { _ = await appState.toggleNotify(for: title) }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: isNotifying ? "bell.badge.fill" : "bell")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(isNotifying ? "Notification Set ✓" : "Notify Me")
+                                .font(.system(size: 10.5, weight: .heavy))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(isNotifying ? .black : CinemaTheme.goldText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .padding(.horizontal, 6)
+                        .background(
+                            isNotifying ? CinemaTheme.gold : CinemaTheme.gold.opacity(0.14),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(CinemaTheme.goldText.opacity(isNotifying ? 0.9 : 0.38), lineWidth: 0.8)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    // 3-Pillar Scores Row: Founder's Cut | Critics | The Room
+                    let fcTier = title.foundersCutVerdict.tier
+                    HStack(spacing: 4) {
+                        // Pillar 1: Founder's Cut
+                        HStack(spacing: 2.5) {
+                            Image(systemName: "rosette")
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text(CineScoring.format(title.foundersCutScore))
+                                .font(.system(size: 11, weight: .black).monospacedDigit())
+                        }
+                        .foregroundStyle(fcTier.scoreBadgeText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 4)
+                        .background(fcTier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(fcTier.badgeBorder.opacity(fcTier == .premium ? 0.9 : 0), lineWidth: 0.8)
+                        )
+
+                        // Pillar 2: Approved Critics
+                        HStack(spacing: 2.5) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(title.criticScore.map(CineScoring.format) ?? "—")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        }
+                        .foregroundStyle(title.criticVerdict?.tier.badgeForeground ?? CinemaTheme.purpleAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 4)
+                        .background(
+                            title.criticVerdict?.tier.badgeBackground ?? CinemaTheme.purpleAccent.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    title.criticVerdict?.tier.badgeBorder ?? CinemaTheme.purpleAccent.opacity(0.32),
+                                    lineWidth: 0.8
+                                )
+                        )
+
+                        // Pillar 3: The Room (Audience)
+                        HStack(spacing: 2.5) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 8.5))
+                            Text(title.roomScore.map(CineScoring.format) ?? "—")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        }
+                        .foregroundStyle(title.roomVerdict?.tier.badgeForeground ?? CinemaTheme.textMuted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 4)
+                        .background(
+                            title.roomVerdict?.tier.badgeBackground ?? CinemaTheme.subtleFill,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    title.roomVerdict?.tier.badgeBorder ?? CinemaTheme.subtleBorder,
+                                    lineWidth: 0.8
+                                )
+                        )
+                    }
+
+                    // Centered Verdict Tag
+                    Text(title.foundersCutVerdict.shortTag)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(fcTier.badgeForeground)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4.5)
+                        .padding(.horizontal, 6)
+                        .background(
+                            fcTier.badgeBackground,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(fcTier.badgeBorder, lineWidth: 0.9)
+                        )
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: fixedWidth)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                    title.isUpcomingRelease
+                        ? CinemaTheme.goldText.opacity(0.40)
+                        : (title.foundersCutVerdict.tier == .premium
+                            ? CinemaTheme.emeraldText.opacity(0.36)
+                            : CinemaTheme.subtleBorder),
+                    lineWidth: 0.9
+                )
+        )
+        .spatialPosterHover(cornerRadius: 16)
+    }
+}
