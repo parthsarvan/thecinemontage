@@ -102,6 +102,32 @@ object ApiClient {
         return send<TitlesResponse>(path).titles
     }
 
+    /** Smart server-filtered catalog fetch for instant "See All ->" navigation (pulls only matching rows). */
+    suspend fun fetchFilteredTitles(
+        type: MediaType? = null,
+        status: ExploreReleaseStatus = ExploreReleaseStatus.RELEASED,
+        tier: VerdictTier? = null,
+        windowDays: Int? = null,
+    ): TitlesResponse {
+        val params = mutableListOf<String>()
+        if (type != null) {
+            params.add("type=${type.apiValue}")
+        }
+        when (status) {
+            ExploreReleaseStatus.UPCOMING -> params.add("upcoming=true")
+            ExploreReleaseStatus.ALL -> params.add("includeUpcoming=true")
+            ExploreReleaseStatus.RELEASED -> Unit
+        }
+        if (status != ExploreReleaseStatus.UPCOMING && (windowDays == 30 || windowDays == 60)) {
+            params.add("window=${windowDays}d")
+        }
+        if (status != ExploreReleaseStatus.UPCOMING && tier != null) {
+            params.add("tier=${tier.apiValue}")
+        }
+        val suffix = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return send("/api/titles$suffix")
+    }
+
     suspend fun fetchTitleDetail(slug: String): TitleDetailResponse {
         return send("/api/titles/${enc(slug)}")
     }

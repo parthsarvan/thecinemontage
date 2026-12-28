@@ -266,6 +266,7 @@ data class RoomReviewDTO(
 data class HomeFeedDTO(
     val heroTitles: List<PublicTitleDTO> = emptyList(),
     val upcomingTitles: List<PublicTitleDTO>? = null,
+    val upcoming60DayCount: Int? = null,
     val latestTitles: List<PublicTitleDTO> = emptyList(),
     val latest30DayCount: Int = 0,
     val premiumRecentTitles: List<PublicTitleDTO> = emptyList(),
@@ -274,11 +275,14 @@ data class HomeFeedDTO(
     val bigScreenPicks: List<PublicTitleDTO> = emptyList(),
     val flexPicks: List<PublicTitleDTO> = emptyList(),
     val homeOnlyPicks: List<PublicTitleDTO> = emptyList(),
+    val skipPicks: List<PublicTitleDTO>? = null,
     val movies: List<PublicTitleDTO> = emptyList(),
     val tvSeries: List<PublicTitleDTO> = emptyList(),
     val couchAndWeekend: List<PublicTitleDTO> = emptyList(),
 ) {
     val upcomingList: List<PublicTitleDTO> get() = upcomingTitles.orEmpty()
+    val upcoming60Count: Int get() = upcoming60DayCount ?: upcomingList.size
+    val skipList: List<PublicTitleDTO> get() = skipPicks.orEmpty()
 
     fun replacing(updated: PublicTitleDTO): HomeFeedDTO {
         fun swap(list: List<PublicTitleDTO>) = list.map { if (it.id == updated.id) updated else it }
@@ -291,6 +295,7 @@ data class HomeFeedDTO(
             bigScreenPicks = swap(bigScreenPicks),
             flexPicks = swap(flexPicks),
             homeOnlyPicks = swap(homeOnlyPicks),
+            skipPicks = skipPicks?.let(::swap),
             movies = swap(movies),
             tvSeries = swap(tvSeries),
             couchAndWeekend = swap(couchAndWeekend),
@@ -650,7 +655,11 @@ data class WrappedDTO(
 
 // API Response Envelopes
 @Serializable data class FeedResponse(val feed: HomeFeedDTO)
-@Serializable data class TitlesResponse(val titles: List<PublicTitleDTO>)
+@Serializable data class TitlesResponse(
+    val titles: List<PublicTitleDTO>,
+    val totalCount: Int? = null,
+    val upcomingCount: Int? = null,
+)
 @Serializable data class TitleDetailResponse(
     val title: PublicTitleDTO,
     val reviews: List<RoomReviewDTO> = emptyList(),

@@ -18,10 +18,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.cinemaCard
 import com.thecinemontage.android.ui.theme.cinemaGlassPill
@@ -87,34 +89,54 @@ fun FounderScreen(onBack: () -> Unit) {
                         )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    // Large Cinema-Framed Founders Portrait (synced live from thecinemontage.com)
+                    val portraitShape = RoundedCornerShape(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 440.dp)
+                            .aspectRatio(3f / 4f)
+                            .clip(portraitShape)
+                            .background(CinemaTheme.HeroDarkBackground)
+                            .border(1.dp, CinemaTheme.Gold.copy(alpha = 0.35f), portraitShape)
                     ) {
+                        AsyncImage(
+                            model = "https://thecinemontage.com/images/founders-sarvan-brothers.jpg",
+                            contentDescription = "The Sarvan Brothers — Founders of theCineMontage",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
                         Box(
                             modifier = Modifier
-                                .size(58.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .fillMaxSize()
                                 .background(
-                                    Brush.linearGradient(listOf(CinemaTheme.Gold, Color(0xFFF97316)))
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("SB", color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                        }
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.52f to Color.Transparent,
+                                        0.78f to Color.Black.copy(alpha = 0.50f),
+                                        1.0f to Color.Black.copy(alpha = 0.88f)
+                                    )
+                                )
+                        )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = "The Sarvan Brothers",
-                                color = CinemaTheme.TextPrimary,
+                                color = Color.White,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
-                                text = "Founders & Creators of theCineMontage",
-                                color = CinemaTheme.GoldText,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium
+                                text = "Parth & Raj Sarvan · Founders & Creators",
+                                color = CinemaTheme.HeroGold,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }

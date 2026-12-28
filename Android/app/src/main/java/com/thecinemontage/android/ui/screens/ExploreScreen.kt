@@ -49,6 +49,12 @@ fun ExploreScreen(
     var allTitles by remember { mutableStateOf<List<PublicTitleDTO>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var hasFullCatalog by remember { mutableStateOf(false) }
+    var isLoadingFullCatalog by remember { mutableStateOf(false) }
+    var totalCatalogCount by remember { mutableIntStateOf(0) }
+    var serverUpcomingCount by remember { mutableIntStateOf(0) }
+    var loadedSliceSignature by remember { mutableStateOf<String?>(null) }
+    var didInit by remember { mutableStateOf(false) }
 
     var searchText by remember { mutableStateOf("") }
     var releaseStatus by remember { mutableStateOf(ExploreReleaseStatus.RELEASED) }
@@ -60,31 +66,100 @@ fun ExploreScreen(
     var selectedYear by remember { mutableStateOf("ALL") }
     var sortOption by remember { mutableStateOf(ExploreSortOption.NEWEST) }
 
-    // Apply incoming smart "See All →" filter preset from Home / Movies / TV Series
-    LaunchedEffect(appState.pendingExplorePreset) {
-        val preset = appState.pendingExplorePreset ?: return@LaunchedEffect
-        searchText = ""
-        releaseStatus = preset.status
-        windowDays = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.windowDays
-        selectedType = preset.type
-        selectedTier = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.tier
-        selectedGenre = "ALL"
-        selectedLanguage = "ALL"
-        selectedYear = "ALL"
-        sortOption = preset.sort
-        appState.pendingExplorePreset = null
-    }
+    fun sliceSignatureFor(
+        status: ExploreReleaseStatus,
+        winDays: Int?,
+        type: MediaType?,
+        tier: VerdictTier?,
+    ): String = "${status.name}|${winDays ?: 0}|${type?.apiValue ?: "ALL"}|${tier?.apiValue ?: "ALL"}"
 
-    suspend fun loadTitles(fromRefresh: Boolean = false) {
+    val currentServerSliceSignature = sliceSignatureFor(releaseStatus, windowDays, selectedType, selectedTier)
+
+    suspend fun loadSmartFilteredSlice(
+        type: MediaType?,
+        status: ExploreReleaseStatus,
+        tier: VerdictTier?,
+        winDays: Int?,
+        fromRefresh: Boolean = false,
+    ) {
+        val targetSig = sliceSignatureFor(status, winDays, type, tier)
         if (fromRefresh) isRefreshing = true else isLoading = true
-        runCatching { ApiClient.fetchAllTitles(includeUpcoming = true) }
-            .onSuccess { allTitles = it }
+        runCatching {
+            ApiClient.fetchFilteredTitles(
+                type = type,
+                status = status,
+                tier = tier,
+                windowDays = winDays,
+            )
+        }.onSuccess { res ->
+            allTitles = res.titles
+            loadedSliceSignature = targetSig
+            res.totalCount?.let { totalCatalogCount = maxOf(it, res.titles.size) }
+            res.upcomingCount?.let { serverUpcomingCount = it }
+        }
         isLoading = false
         isRefreshing = false
     }
 
-    LaunchedEffect(Unit) {
-        if (allTitles.isEmpty()) loadTitles()
+    suspend fun loadFullCatalog(fromRefresh: Boolean = false) {
+        when {
+            fromRefresh -> isRefreshing = true
+            allTitles.isEmpty() -> isLoading = true
+            else -> isLoadingFullCatalog = true
+        }
+        runCatching { ApiClient.fetchAllTitles(includeUpcoming = true) }
+            .onSuccess { titles ->
+                allTitles = titles
+                hasFullCatalog = true
+                loadedSliceSignature = null
+                totalCatalogCount = titles.size
+                serverUpcomingCount = titles.count { it.isUpcomingRelease }
+            }
+        isLoading = false
+        isRefreshing = false
+        isLoadingFullCatalog = false
+    }
+
+    // Apply incoming smart "See All →" filter preset or initial full load without double-fetching
+    LaunchedEffect(appState.pendingExplorePreset) {
+        val preset = appState.pendingExplorePreset
+        if (preset != null) {
+            didInit = true
+            val effectiveWindow = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.windowDays
+            val effectiveTier = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.tier
+            searchText = ""
+            releaseStatus = preset.status
+            windowDays = effectiveWindow
+            selectedType = preset.type
+            selectedTier = effectiveTier
+            selectedGenre = "ALL"
+            selectedLanguage = "ALL"
+            selectedYear = "ALL"
+            sortOption = preset.sort
+            appState.pendingExplorePreset = null
+            if (!hasFullCatalog) {
+                loadedSliceSignature = null
+                loadSmartFilteredSlice(
+                    type = preset.type,
+                    status = preset.status,
+                    tier = effectiveTier,
+                    winDays = effectiveWindow,
+                )
+            }
+        } else if (!didInit) {
+            didInit = true
+            if (allTitles.isEmpty()) {
+                loadFullCatalog()
+            }
+        }
+    }
+
+    // Lazily hydrate full catalog if user widens or changes any server-side filter after entering via "See All ->"
+    LaunchedEffect(currentServerSliceSignature) {
+        val loaded = loadedSliceSignature
+        if (!hasFullCatalog && loaded != null && loaded != currentServerSliceSignature) {
+            loadFullCatalog()
+        }
     }
 
     // 0ms instant Room/Critic score sync
@@ -98,7 +173,9 @@ fun ExploreScreen(
     val availableGenres = remember(allTitles) { allTitles.flatMap { it.genres }.distinct().sorted() }
     val availableLanguages = remember(allTitles) { allTitles.map { it.language }.distinct().sorted() }
     val availableYears = remember(allTitles) { allTitles.map { it.releaseYear }.distinct().sortedDescending() }
-    val upcomingCount = remember(allTitles) { allTitles.count { it.isUpcomingRelease } }
+    val upcomingCount = remember(allTitles, hasFullCatalog, serverUpcomingCount) {
+        if (hasFullCatalog) allTitles.count { it.isUpcomingRelease } else serverUpcomingCount
+    }
 
     val hasActiveFilters = releaseStatus != ExploreReleaseStatus.RELEASED ||
         windowDays != null ||
@@ -118,6 +195,9 @@ fun ExploreScreen(
         selectedGenre = "ALL"
         selectedLanguage = "ALL"
         selectedYear = "ALL"
+        if (!hasFullCatalog) {
+            scope.launch { loadFullCatalog() }
+        }
     }
 
     val filteredTitles = remember(
@@ -163,6 +243,8 @@ fun ExploreScreen(
 
         val sorted = if (releaseStatus == ExploreReleaseStatus.UPCOMING) {
             keyed.sortedWith(compareBy<Pair<PublicTitleDTO, Long>> { it.second }.thenByDescending { it.first.waitingCount })
+        } else if (selectedTier == VerdictTier.SKIP && sortOption == ExploreSortOption.NEWEST) {
+            keyed.sortedWith(compareByDescending<Pair<PublicTitleDTO, Long>> { it.second }.thenBy { it.first.foundersCutScore })
         } else {
             when (sortOption) {
                 ExploreSortOption.NEWEST -> keyed.sortedWith(
@@ -262,7 +344,21 @@ fun ExploreScreen(
         } else {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
-                onRefresh = { scope.launch { loadTitles(fromRefresh = true) } },
+                onRefresh = {
+                    scope.launch {
+                        if (hasFullCatalog) {
+                            loadFullCatalog(fromRefresh = true)
+                        } else {
+                            loadSmartFilteredSlice(
+                                type = selectedType,
+                                status = releaseStatus,
+                                tier = selectedTier,
+                                winDays = windowDays,
+                                fromRefresh = true,
+                            )
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyVerticalGrid(
@@ -400,12 +496,31 @@ fun ExploreScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "Showing ${filteredTitles.size} of ${allTitles.size} titles",
-                                    color = CinemaTheme.TextMuted,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                if (isLoadingFullCatalog) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = CinemaTheme.GoldText,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Loading full catalog…",
+                                            color = CinemaTheme.TextMuted,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Showing ${filteredTitles.size} of ${maxOf(totalCatalogCount, allTitles.size)} titles",
+                                        color = CinemaTheme.TextMuted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                                 if (hasActiveFilters) {
                                     Row(
                                         modifier = Modifier

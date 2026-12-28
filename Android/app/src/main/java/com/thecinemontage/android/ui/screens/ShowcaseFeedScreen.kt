@@ -193,6 +193,7 @@ fun ShowcaseFeedScreen(
                             )
                         }
 
+                        // Row 2: Coming Soon (Next 60 Days, up to 30 tiles)
                         if (currentFeed.upcomingList.isNotEmpty()) {
                             item(key = "upcoming") {
                                 PosterCarousel(
@@ -201,7 +202,11 @@ fun ShowcaseFeedScreen(
                                         ShowcaseMode.SERIES -> "Coming Soon — Upcoming TV Series"
                                         ShowcaseMode.ALL -> "Coming Soon on theCineMontage"
                                     },
-                                    subtitle = "Tap Notify Me — we'll alert you the moment The Founder's Cut drops",
+                                    subtitle = if (currentFeed.upcoming60Count > currentFeed.upcomingList.size) {
+                                        "Showing ${currentFeed.upcomingList.size} of ${currentFeed.upcoming60Count} releasing in the next 60 days · tap Notify Me"
+                                    } else {
+                                        "Releasing in the next 60 days — tap Notify Me to get alerted when The Founder's Cut drops"
+                                    },
                                     titles = currentFeed.upcomingList,
                                     appState = appState,
                                     onSelect = onSelectTitle,
@@ -217,14 +222,7 @@ fun ShowcaseFeedScreen(
                             }
                         }
 
-                        // Tonight's Pick — exact same placement as iOS (after Coming Soon on all 3 tabs!)
-                        item(key = "tonights_pick") {
-                            TonightsPickBanner(
-                                onOpen = { showTonightsPick = true },
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
-
+                        // Member Watchlist (only shown if signed in with saved titles)
                         val saved = appState.watchlistFor(mode.mediaType)
                         if (saved.isNotEmpty()) {
                             item(key = "watchlist") {
@@ -242,43 +240,19 @@ fun ShowcaseFeedScreen(
                             }
                         }
 
-                        item(key = "premium_recent") {
+                        // Row 3: Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles)
+                        item(key = "tier_premium") {
                             PosterCarousel(
                                 heading = when (mode) {
-                                    ShowcaseMode.MOVIES -> "IMAX, Dolby, 3D & 4DX Must-Watches"
-                                    ShowcaseMode.SERIES -> "4K Big-TV Must-Binges"
-                                    ShowcaseMode.ALL -> "IMAX, Dolby & 4K Must-Watches"
+                                    ShowcaseMode.MOVIES -> "IMAX & Dolby Must-Watches (4.0 – 5.0)"
+                                    ShowcaseMode.SERIES -> "4K Big-TV Must-Binges (4.0 – 5.0)"
+                                    ShowcaseMode.ALL -> "IMAX, Dolby & 4K Must-Watches (4.0 – 5.0)"
                                 },
-                                subtitle = if (currentFeed.premium60DayCount > 0) {
-                                    "4.0 – 5.0 standouts from the last 60 days — newest to oldest"
-                                } else {
-                                    "Newest 4.0 – 5.0 standouts — newest to oldest"
+                                subtitle = when (mode) {
+                                    ShowcaseMode.SERIES -> "Highest-scored TV series across the catalog — ranked by stars"
+                                    ShowcaseMode.MOVIES -> "Highest-scored movies across the catalog — ranked by stars"
+                                    ShowcaseMode.ALL -> "Highest-scored movies & TV series across the catalog — ranked by stars"
                                 },
-                                titles = currentFeed.premiumRecentTitles,
-                                appState = appState,
-                                onSelect = onSelectTitle,
-                                onSeeAll = {
-                                    appState.openExplore(
-                                        ExploreFilterPreset(
-                                            type = mode.mediaType,
-                                            status = ExploreReleaseStatus.RELEASED,
-                                            tier = VerdictTier.PREMIUM,
-                                            windowDays = if (currentFeed.premium60DayCount > 0) 60 else null,
-                                            sort = ExploreSortOption.NEWEST,
-                                        )
-                                    )
-                                }
-                            )
-                        }
-
-                        item(key = "top_rated") {
-                            PosterCarousel(
-                                heading = when (mode) {
-                                    ShowcaseMode.MOVIES -> "Top Rated Movies by Stars (4.0 – 5.0)"
-                                    ShowcaseMode.SERIES -> "Top Rated TV Series by Stars (4.0 – 5.0)"
-                                    ShowcaseMode.ALL -> "Top Rated by Stars (4.0 – 5.0)"
-                                },
-                                subtitle = "Highest-scored releases across the catalog",
                                 titles = currentFeed.topRatedTitles,
                                 appState = appState,
                                 onSelect = onSelectTitle,
@@ -295,14 +269,19 @@ fun ShowcaseFeedScreen(
                             )
                         }
 
-                        item(key = "big_screen") {
+                        // Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles)
+                        item(key = "tier_theater") {
                             PosterCarousel(
                                 heading = when (mode) {
-                                    ShowcaseMode.MOVIES -> "Big Screen Recommended (3.5 – 3.7)"
+                                    ShowcaseMode.MOVIES -> "Big Screen Picks (3.5 – 3.7)"
                                     ShowcaseMode.SERIES -> "Big-Screen Binge Worthy (3.5 – 3.7)"
                                     ShowcaseMode.ALL -> "Big Screen & Big TV Picks (3.5 – 3.7)"
                                 },
-                                subtitle = "Ranked by Founder's Cut stars",
+                                subtitle = when (mode) {
+                                    ShowcaseMode.SERIES -> "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by stars"
+                                    ShowcaseMode.MOVIES -> "Grab your popcorn — 3.5 – 3.7 theater films ranked by stars"
+                                    ShowcaseMode.ALL -> "Strong theater-worthy films & big-screen binges ranked by stars"
+                                },
                                 titles = currentFeed.bigScreenPicks,
                                 appState = appState,
                                 onSelect = onSelectTitle,
@@ -319,107 +298,101 @@ fun ShowcaseFeedScreen(
                             )
                         }
 
+                        // Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles)
+                        item(key = "tier_flex") {
+                            PosterCarousel(
+                                heading = if (mode == ShowcaseMode.SERIES) {
+                                    "Easy Weekend Watches (3.0 – 3.3)"
+                                } else {
+                                    "Theater or Couch Picks (3.0 – 3.3)"
+                                },
+                                subtitle = when (mode) {
+                                    ShowcaseMode.SERIES -> "TV or tablet ready — ranked by stars"
+                                    ShowcaseMode.MOVIES -> "Works great in theater or at home — ranked by stars"
+                                    ShowcaseMode.ALL -> "Works great in theater, TV, or couch — ranked by stars"
+                                },
+                                titles = currentFeed.flexPicks,
+                                appState = appState,
+                                onSelect = onSelectTitle,
+                                onSeeAll = {
+                                    appState.openExplore(
+                                        ExploreFilterPreset(
+                                            type = mode.mediaType,
+                                            status = ExploreReleaseStatus.RELEASED,
+                                            tier = VerdictTier.FLEX,
+                                            sort = ExploreSortOption.FOUNDERS_CUT,
+                                        )
+                                    )
+                                }
+                            )
+                        }
+
+                        // Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles)
+                        item(key = "tier_home") {
+                            PosterCarousel(
+                                heading = when (mode) {
+                                    ShowcaseMode.MOVIES -> "Couch Night Watches (2.0 – 2.7)"
+                                    ShowcaseMode.SERIES -> "Optional Watches (2.0 – 2.7)"
+                                    ShowcaseMode.ALL -> "Couch Night & Optional Watches (2.0 – 2.7)"
+                                },
+                                subtitle = when (mode) {
+                                    ShowcaseMode.SERIES -> "Watch only if you're out of shows — ranked by stars"
+                                    ShowcaseMode.MOVIES -> "Skip the ticket and save it for couch night — ranked by stars"
+                                    ShowcaseMode.ALL -> "Skip the ticket — save these for a casual couch night"
+                                },
+                                titles = currentFeed.homeOnlyPicks,
+                                appState = appState,
+                                onSelect = onSelectTitle,
+                                onSeeAll = {
+                                    appState.openExplore(
+                                        ExploreFilterPreset(
+                                            type = mode.mediaType,
+                                            status = ExploreReleaseStatus.RELEASED,
+                                            tier = VerdictTier.HOME,
+                                            sort = ExploreSortOption.FOUNDERS_CUT,
+                                        )
+                                    )
+                                }
+                            )
+                        }
+
+                        // Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles)
+                        if (currentFeed.skipList.isNotEmpty()) {
+                            item(key = "tier_skip") {
+                                PosterCarousel(
+                                    heading = when (mode) {
+                                        ShowcaseMode.MOVIES -> "Hard Passes (0 – 1.7)"
+                                        ShowcaseMode.SERIES -> "Leave It on the Shelf (0 – 1.7)"
+                                        ShowcaseMode.ALL -> "Hard Passes — Skip These (0 – 1.7)"
+                                    },
+                                    subtitle = when (mode) {
+                                        ShowcaseMode.SERIES -> "Leave it on the shelf — newest total skips to avoid"
+                                        ShowcaseMode.MOVIES -> "Protect your two hours — newest hard passes to avoid"
+                                        ShowcaseMode.ALL -> "Protect your time — newest hard passes & total skips to avoid"
+                                    },
+                                    titles = currentFeed.skipList,
+                                    appState = appState,
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                tier = VerdictTier.SKIP,
+                                                sort = ExploreSortOption.NEWEST,
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        // Row 8 (Home Only): Tonight's Pick — 10-Second Finder
                         if (mode == ShowcaseMode.ALL) {
-                            item(key = "movies_row") {
-                                PosterCarousel(
-                                    heading = "Movies",
-                                    subtitle = "Newest theatrical & streaming films",
-                                    titles = currentFeed.movies,
-                                    appState = appState,
-                                    onSelect = onSelectTitle,
-                                    onSeeAll = {
-                                        appState.openExplore(
-                                            ExploreFilterPreset(
-                                                type = MediaType.MOVIE,
-                                                status = ExploreReleaseStatus.RELEASED,
-                                                sort = ExploreSortOption.NEWEST,
-                                            )
-                                        )
-                                    }
-                                )
-                            }
-                            item(key = "series_row") {
-                                PosterCarousel(
-                                    heading = "TV Series",
-                                    subtitle = "Newest series & binge verdicts",
-                                    titles = currentFeed.tvSeries,
-                                    appState = appState,
-                                    onSelect = onSelectTitle,
-                                    onSeeAll = {
-                                        appState.openExplore(
-                                            ExploreFilterPreset(
-                                                type = MediaType.TV_SERIES,
-                                                status = ExploreReleaseStatus.RELEASED,
-                                                sort = ExploreSortOption.NEWEST,
-                                            )
-                                        )
-                                    }
-                                )
-                            }
-                            item(key = "couch_weekend") {
-                                PosterCarousel(
-                                    heading = "Couch Night & Weekend Watches (2.0 – 3.3)",
-                                    subtitle = "Easy home & weekend watches ranked by stars",
-                                    titles = currentFeed.couchAndWeekend,
-                                    appState = appState,
-                                    onSelect = onSelectTitle,
-                                    onSeeAll = {
-                                        appState.openExplore(
-                                            ExploreFilterPreset(
-                                                type = null,
-                                                status = ExploreReleaseStatus.RELEASED,
-                                                tier = VerdictTier.FLEX,
-                                                sort = ExploreSortOption.FOUNDERS_CUT,
-                                            )
-                                        )
-                                    }
-                                )
-                            }
-                        } else {
-                            item(key = "flex_row") {
-                                PosterCarousel(
-                                    heading = if (mode == ShowcaseMode.SERIES) {
-                                        "Easy Weekend Watches (3.0 – 3.3)"
-                                    } else {
-                                        "Theater or Couch Picks (3.0 – 3.3)"
-                                    },
-                                    subtitle = "Ranked by stars",
-                                    titles = currentFeed.flexPicks,
-                                    appState = appState,
-                                    onSelect = onSelectTitle,
-                                    onSeeAll = {
-                                        appState.openExplore(
-                                            ExploreFilterPreset(
-                                                type = mode.mediaType,
-                                                status = ExploreReleaseStatus.RELEASED,
-                                                tier = VerdictTier.FLEX,
-                                                sort = ExploreSortOption.FOUNDERS_CUT,
-                                            )
-                                        )
-                                    }
-                                )
-                            }
-                            item(key = "home_row") {
-                                PosterCarousel(
-                                    heading = if (mode == ShowcaseMode.SERIES) {
-                                        "Optional Watches (2.0 – 2.7)"
-                                    } else {
-                                        "Couch Night Watches (2.0 – 2.7)"
-                                    },
-                                    subtitle = "Ranked by stars",
-                                    titles = currentFeed.homeOnlyPicks,
-                                    appState = appState,
-                                    onSelect = onSelectTitle,
-                                    onSeeAll = {
-                                        appState.openExplore(
-                                            ExploreFilterPreset(
-                                                type = mode.mediaType,
-                                                status = ExploreReleaseStatus.RELEASED,
-                                                tier = VerdictTier.HOME,
-                                                sort = ExploreSortOption.FOUNDERS_CUT,
-                                            )
-                                        )
-                                    }
+                            item(key = "tonights_pick") {
+                                TonightsPickBanner(
+                                    onOpen = { showTonightsPick = true },
+                                    modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
                         }

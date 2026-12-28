@@ -47,6 +47,15 @@ enum class VerdictTier {
     @SerialName("skip")
     SKIP;
 
+    val apiValue: String
+        get() = when (this) {
+            PREMIUM -> "premium"
+            THEATER -> "theater"
+            FLEX -> "flex"
+            HOME -> "home"
+            SKIP -> "skip"
+        }
+
     val filterLabel: String
         get() = when (this) {
             PREMIUM -> "4 – 5 • IMAX / 4K"
