@@ -242,16 +242,18 @@ struct PosterCardView: View {
                     let fcTier = title.foundersCutVerdict.tier
                     HStack(spacing: 4) {
                         // Pillar 1: Founder's Cut
-                        HStack(spacing: 2.5) {
+                        HStack(spacing: 2) {
                             Image(systemName: "rosette")
-                                .font(.system(size: 9.5, weight: .bold))
+                                .font(.system(size: 9, weight: .bold))
                             Text(CineScoring.format(title.foundersCutScore))
                                 .font(.system(size: 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                         .foregroundStyle(isCriticHighlight ? fcTier.badgeForeground : fcTier.scoreBadgeText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 3.5)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 3)
                         .background(
                             isCriticHighlight ? fcTier.badgeBackground : fcTier.scoreBadgeFill,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -265,11 +267,13 @@ struct PosterCardView: View {
                         )
 
                         // Pillar 2: Approved Critics
-                        HStack(spacing: 2.5) {
+                        HStack(spacing: 2) {
                             Image(systemName: "star.fill")
                                 .font(.system(size: 8.5, weight: .bold))
                             Text(title.criticScore.map(CineScoring.format) ?? "—")
                                 .font(.system(size: 11, weight: isCriticHighlight ? .black : .bold).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                         .foregroundStyle(
                             isCriticHighlight
@@ -278,7 +282,7 @@ struct PosterCardView: View {
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 3.5)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 3)
                         .background(
                             isCriticHighlight
                                 ? CinemaTheme.purpleAccent
@@ -296,16 +300,18 @@ struct PosterCardView: View {
                         )
 
                         // Pillar 3: The Room (Audience)
-                        HStack(spacing: 2.5) {
+                        HStack(spacing: 2) {
                             Image(systemName: "person.2.fill")
                                 .font(.system(size: 8.5))
                             Text(title.roomScore.map(CineScoring.format) ?? "—")
                                 .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                         .foregroundStyle(title.roomVerdict?.tier.badgeForeground ?? CinemaTheme.textMuted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 3.5)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 3)
                         .background(
                             title.roomVerdict?.tier.badgeBackground ?? CinemaTheme.subtleFill,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)

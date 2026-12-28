@@ -129,7 +129,18 @@ final class AppState {
 
     func presentAuth(_ mode: AuthSheetMode = .login) {
         authSheetInitialMode = mode
-        showAuthSheet = true
+        let hadModalOpen = showAccountSheet || showNotificationsSheet || showWrappedSheet
+        if hadModalOpen {
+            showAccountSheet = false
+            showNotificationsSheet = false
+            showWrappedSheet = false
+            Task {
+                try? await Task.sleep(for: .milliseconds(320))
+                self.showAuthSheet = true
+            }
+        } else {
+            showAuthSheet = true
+        }
     }
 
     func signIn(email: String, password: String) async throws {

@@ -179,7 +179,7 @@ struct TonightsPickView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
                         ForEach(displayedPicks) { item in
-                            PosterCardView(title: item, fixedWidth: 152, onTap: { onSelect(item) })
+                            PosterCardView(title: item, fixedWidth: 170, onTap: { onSelect(item) })
                         }
                     }
                 }

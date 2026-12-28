@@ -368,6 +368,8 @@ struct CriticsDirectoryView: View {
                 }
             }
 
+            Spacer(minLength: 4)
+
             Divider().overlay(CinemaTheme.subtleBorder)
 
             HStack {
@@ -396,7 +398,7 @@ struct CriticsDirectoryView: View {
             }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 176, maxHeight: .infinity, alignment: .topLeading)
         .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)

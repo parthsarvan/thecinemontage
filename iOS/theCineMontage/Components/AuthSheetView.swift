@@ -182,6 +182,11 @@ struct AuthSheetView: View {
             .onAppear {
                 mode = appState.authSheetInitialMode
             }
+            .onChange(of: appState.user?.userId) { _, newId in
+                if newId != nil {
+                    dismiss()
+                }
+            }
         }
         .preferredColorScheme(appState.theme.colorScheme)
     }

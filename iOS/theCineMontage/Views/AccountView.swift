@@ -48,6 +48,7 @@ struct AccountView: View {
     @State private var criticFeedback: String?
     @State private var criticError: String?
     @State private var showCodeOfConduct = false
+    @State private var showLocalAuthSheet = false
 
     // Profile Photo Upload (v1.6)
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -100,6 +101,9 @@ struct AccountView: View {
             .sheet(isPresented: $showCodeOfConduct) {
                 CriticsCodeOfConductSheet()
             }
+            .sheet(isPresented: $showLocalAuthSheet) {
+                AuthSheetView()
+            }
             .onChange(of: selectedPhotoItem) { _, newItem in
                 guard let newItem else { return }
                 Task { await handlePhotoSelection(newItem) }
@@ -148,7 +152,9 @@ struct AccountView: View {
 
                     HStack(spacing: 12) {
                         Button("Create Account") {
-                            appState.presentAuth(.register)
+                            Haptics.light()
+                            appState.authSheetInitialMode = .register
+                            showLocalAuthSheet = true
                         }
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.black)
@@ -157,7 +163,9 @@ struct AccountView: View {
                         .background(CinemaTheme.gold, in: Capsule())
 
                         Button("Sign In") {
-                            appState.presentAuth(.login)
+                            Haptics.light()
+                            appState.authSheetInitialMode = .login
+                            showLocalAuthSheet = true
                         }
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(CinemaTheme.textPrimary)

@@ -14,6 +14,7 @@ struct MemberProfileView: View {
     @State private var selectedTitle: PublicTitleDTO?
     @State private var isOpeningTitle = false
     @State private var showBlockConfirm = false
+    @State private var visibleReviewLimit = 30
 
     enum ConnectionsTab: String, Identifiable {
         case followers
@@ -52,7 +53,7 @@ struct MemberProfileView: View {
                 }
             } else if let profile {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         headerCard(profile)
 
                         if profile.isBlockedByViewer {
@@ -73,24 +74,50 @@ struct MemberProfileView: View {
                             .padding(28)
                             .cinemaCard(cornerRadius: 20)
                         } else {
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack(spacing: 6) {
-                                    if profile.isApprovedCritic {
-                                        Image(systemName: "star.fill")
-                                            .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(CinemaTheme.purpleAccent)
-                                    }
-                                    Text(
-                                        profile.isApprovedCritic
-                                            ? "Approved Critic Reviews (\(profile.reviewCount))"
-                                            : "Reviews in The Room (\(profile.reviewCount))"
-                                    )
-                                        .font(.title3.weight(.black))
-                                        .foregroundStyle(CinemaTheme.textPrimary)
+                            let displayedReviews = Array(profile.reviews.prefix(visibleReviewLimit))
+                            let remaining = max(0, profile.reviews.count - displayedReviews.count)
+
+                            HStack(spacing: 6) {
+                                if profile.isApprovedCritic {
+                                    Image(systemName: "star.fill")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.purpleAccent)
+                                }
+                                Text(
+                                    profile.isApprovedCritic
+                                        ? "Approved Critic Reviews (\(profile.reviewCount))"
+                                        : "Reviews in The Room (\(profile.reviewCount))"
+                                )
+                                    .font(.title3.weight(.black))
+                                    .foregroundStyle(CinemaTheme.textPrimary)
+                            }
+
+                            LazyVStack(alignment: .leading, spacing: 12) {
+                                ForEach(displayedReviews) { review in
+                                    reviewRow(review, profile: profile)
+                                        .onAppear {
+                                            if review.id == displayedReviews.last?.id && remaining > 0 {
+                                                visibleReviewLimit += 30
+                                            }
+                                        }
                                 }
 
-                                ForEach(profile.reviews) { review in
-                                    reviewRow(review, profile: profile)
+                                if remaining > 0 {
+                                    Button {
+                                        visibleReviewLimit += 40
+                                    } label: {
+                                        Text("Load More Reviews (\(remaining) remaining)")
+                                            .font(.caption.weight(.black))
+                                            .foregroundStyle(CinemaTheme.goldText)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 12)
+                                            .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
