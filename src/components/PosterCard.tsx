@@ -20,6 +20,7 @@ import { useAuth } from "./AuthProvider";
 interface PosterCardProps {
   title: PublicTitleDTO;
   fluid?: boolean;
+  highlightSource?: "founders" | "critics";
 }
 
 function formatShortRelease(
@@ -53,7 +54,15 @@ function formatCountdown(releaseDate: string | null): string {
   });
 }
 
-export function PosterCard({ title, fluid = false }: PosterCardProps) {
+export function PosterCard({
+  title,
+  fluid = false,
+  highlightSource = "founders",
+}: PosterCardProps) {
+  const isCriticHighlight =
+    highlightSource === "critics" &&
+    title.criticScore !== null &&
+    title.criticVerdict !== null;
   const { watchlistIds, notifyingIds, toggleWatchlist, toggleNotify } =
     useAuth();
   const [busyWatchlist, setBusyWatchlist] = useState(false);
@@ -112,7 +121,9 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
       className={`group flex flex-col overflow-hidden rounded-2xl border bg-[#10131d] shadow-lg shadow-black/50 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-black/80 focus:outline-none ${
         title.isUpcoming
           ? "border-amber-400/25 hover:border-amber-400/60"
-          : "border-white/10 hover:border-yellow-400/50"
+          : isCriticHighlight
+            ? "border-purple-400/30 hover:border-purple-400/70"
+            : "border-white/10 hover:border-yellow-400/50"
       } ${fluid ? "w-full" : "w-[156px] sm:w-[198px] shrink-0 snap-start"}`}
     >
       {/* Clean, unobstructed 2:3 Poster Artwork */}
@@ -261,7 +272,11 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
             <div className="grid grid-cols-3 gap-1">
               <span
                 title="The Founder's Cut"
-                className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${title.foundersCutVerdict.scoreBgClass}`}
+                className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                  isCriticHighlight
+                    ? `border font-bold ${title.foundersCutVerdict.badgeClass}`
+                    : `font-black ${title.foundersCutVerdict.scoreBgClass}`
+                }`}
               >
                 <Award className="h-3 w-3 shrink-0" />
                 {formatScore(title.foundersCutScore)}
@@ -273,10 +288,12 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
                     ? `Approved Critics (${title.criticReviewCount})`
                     : "Approved Critics — No reviews yet"
                 }
-                className={`inline-flex items-center justify-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                  title.criticScore !== null && title.criticVerdict
-                    ? title.criticVerdict.badgeClass
-                    : "border-purple-400/25 bg-purple-500/10 text-purple-300/80"
+                className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                  isCriticHighlight
+                    ? "bg-purple-500 text-white font-black shadow-sm shadow-purple-500/40"
+                    : title.criticScore !== null && title.criticVerdict
+                      ? `border font-bold ${title.criticVerdict.badgeClass}`
+                      : "border border-purple-400/25 bg-purple-500/10 font-bold text-purple-300/80"
                 }`}
               >
                 <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
@@ -301,11 +318,17 @@ export function PosterCard({ title, fluid = false }: PosterCardProps) {
             </div>
 
             {/* Dedicated Full-Width Verdict Tag */}
-            <div
-              className={`w-full truncate rounded-lg border px-2 py-1 text-center text-[11px] font-bold tracking-wide ${title.foundersCutVerdict.badgeClass}`}
-            >
-              {title.foundersCutVerdict.shortTag}
-            </div>
+            {isCriticHighlight && title.criticVerdict ? (
+              <div className="w-full truncate rounded-lg border border-purple-400/35 bg-purple-500/15 px-2 py-1 text-center text-[11px] font-bold tracking-wide text-purple-200">
+                ★ {title.criticVerdict.shortTag}
+              </div>
+            ) : (
+              <div
+                className={`w-full truncate rounded-lg border px-2 py-1 text-center text-[11px] font-bold tracking-wide ${title.foundersCutVerdict.badgeClass}`}
+              >
+                {title.foundersCutVerdict.shortTag}
+              </div>
+            )}
           </div>
         )}
       </div>

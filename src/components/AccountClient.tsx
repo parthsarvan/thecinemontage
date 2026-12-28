@@ -28,6 +28,7 @@ import { useAuth } from "./AuthProvider";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import { UserAvatar } from "./UserAvatar";
 import { CriticReviewImporter } from "./CriticReviewImporter";
+import { UserReviewImporter } from "./UserReviewImporter";
 import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
 import type { PublicTitleDTO } from "@/lib/serializers";
 
@@ -965,10 +966,10 @@ export function AccountClient() {
                   • <strong className="text-white">Own a website, blog, or Substack?</strong> Include your main site URL (e.g. <code>https://yoursite.com</code> or <code>https://name.substack.com</code>).
                 </p>
                 <p>
-                  • <strong className="text-white">Freelance critic at a publication?</strong> Include your personal author page URL (e.g. <code>https://outlet.com/author/your-name/</code>) to import <em>only</em> your own bylined reviews.
+                  • <strong className="text-white">Freelance critic at a publication?</strong> Include your personal author page URL (e.g. <code>https://outlet.com/author/your-name/</code>) or personal Letterboxd profile (<code>https://letterboxd.com/your-handle/</code>) to import <em>only</em> your own reviews.
                 </p>
                 <p className="text-zinc-400">
-                  • Aggregator &amp; social links (Rotten Tomatoes, IMDb, Letterboxd, YouTube) are great for verifying your credentials — and once approved, you can also attach a direct link to any article or video when posting reviews on individual title pages.
+                  • Aggregator &amp; social links (Rotten Tomatoes, IMDb, YouTube) are great for verifying your credentials — and once approved, you can also import your full rating history via CSV/Excel/Letterboxd export or attach a direct article link on any title page.
                 </p>
               </div>
             </div>
@@ -1030,6 +1031,9 @@ export function AccountClient() {
           onImported={loadAccount}
         />
       )}
+
+      {/* Universal User & Critic Bulk File Importer (Letterboxd .zip / IMDb CSV / Excel / CSV) */}
+      <UserReviewImporter isCritic={account.isCritic} onImported={loadAccount} />
 
       {/* My Watchlist */}
       <section

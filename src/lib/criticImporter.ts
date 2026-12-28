@@ -78,10 +78,9 @@ const NON_SCREEN_CATEGORY_SLUGS =
   /(book|comic|game|gaming|concert|music|album|product|travel|podcast|merch|toy|collectible|news|rumor|exclusive|editorial|interview|list|trailer|box-office)/i;
 
 const ALWAYS_BLOCKED_DOMAINS = new Set([
-  // Aggregators & databases (never valid for bulk review scraping)
+  // Aggregators & databases (never valid for whole-site scraping; personal Letterboxd profiles are handled separately via strict username RSS scope)
   "rottentomatoes.com",
   "imdb.com",
-  "letterboxd.com",
   "metacritic.com",
   "themoviedb.org",
   "wikipedia.org",
@@ -101,6 +100,52 @@ const ALWAYS_BLOCKED_DOMAINS = new Set([
   "linkedin.com",
   "linktr.ee",
 ]);
+
+const LETTERBOXD_RESERVED_PATHS = new Set([
+  "films",
+  "film",
+  "lists",
+  "list",
+  "members",
+  "journal",
+  "pro",
+  "patron",
+  "about",
+  "settings",
+  "sign-in",
+  "create-account",
+  "search",
+  "activity",
+  "actor",
+  "director",
+  "studio",
+  "review",
+  "reviews",
+  "tag",
+  "tags",
+  "year",
+  "decade",
+  "genre",
+  "country",
+  "language",
+  "feed",
+  "rss",
+  "contact",
+  "legal",
+  "apps",
+]);
+
+function extractLetterboxdUsername(url: URL): string | null {
+  const host = normalizeHost(url.hostname);
+  if (host !== "letterboxd.com") return null;
+  const firstSeg = url.pathname
+    .split("/")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)[0];
+  if (!firstSeg || !/^[a-z0-9_-]{2,40}$/.test(firstSeg)) return null;
+  if (LETTERBOXD_RESERVED_PATHS.has(firstSeg)) return null;
+  return firstSeg;
+}
 
 // Major corporate press / trade outlets: whole-domain scanning is blocked,
 // but an Approved Freelance Critic's exact personal author page
@@ -174,6 +219,26 @@ export function extractVerifiedImportScopes(portfolioLinks: string): ApprovedImp
       const host = normalizeHost(parsed.hostname);
       if (!host || !host.includes(".")) continue;
       if (matchesDomainSet(host, ALWAYS_BLOCKED_DOMAINS)) continue;
+
+      // Personal Letterboxd profile URL (e.g. https://letterboxd.com/username/) -> strict per-user RSS scope!
+      // Bare letterboxd.com or generic paths like /films/ are rejected.
+      if (host === "letterboxd.com" || host.endsWith(".letterboxd.com")) {
+        const lbUser = extractLetterboxdUsername(parsed);
+        if (!lbUser) continue;
+        const pathPrefix = `/${lbUser}`;
+        const label = `letterboxd.com/${lbUser}`;
+        const key = `AUTHOR:${label}`;
+        if (!scopesByKey.has(key)) {
+          scopesByKey.set(key, {
+            kind: "AUTHOR_PATH",
+            host: "letterboxd.com",
+            pathPrefix,
+            label,
+            suggestedUrl: `https://letterboxd.com/${lbUser}/rss/`,
+          });
+        }
+        continue;
+      }
 
       const authorMatch = parsed.pathname.match(AUTHOR_PATH_REGEX);
       if (authorMatch) {
@@ -263,10 +328,13 @@ export function isUrlAllowedForScopes(
     if (scope.kind === "DOMAIN") return true;
 
     // AUTHOR_PATH scope:
-    // - When scanning a feed, URL MUST stay strictly inside /author/<slug> (or /author/<slug>/feed)!
-    // - When publishing an individual article pulled from that author's feed, the article lives on scope.host.
-    if (forArticleLink) return true;
+    // - For Letterboxd personal profiles, BOTH feed URLs and individual review links must stay under /<username>/!
+    // - For freelance outlets, feed URLs stay strictly inside /author/<slug>, while individual articles live on scope.host.
     const prefix = (scope.pathPrefix ?? "").toLowerCase().replace(/\/+$/, "");
+    if (scope.host === "letterboxd.com") {
+      return Boolean(prefix) && (pathLower === prefix || pathLower.startsWith(`${prefix}/`));
+    }
+    if (forArticleLink) return true;
     return Boolean(prefix) && (pathLower === prefix || pathLower.startsWith(`${prefix}/`));
   });
 }
@@ -990,10 +1058,14 @@ async function tryFetchRssFeedPosts(
   feedSource: string;
   totalAvailable: number | null;
 } | null> {
+  const lbUser = extractLetterboxdUsername(siteUrl);
   const isAuthorFeed = AUTHOR_PATH_REGEX.test(siteUrl.pathname);
   const candidates: string[] = [];
 
-  if (isAuthorFeed) {
+  if (lbUser) {
+    // STRICT Letterboxd isolation: ONLY fetch this exact verified user's public RSS feed!
+    candidates.push(`https://letterboxd.com/${lbUser}/rss/`);
+  } else if (isAuthorFeed) {
     // STRICT author isolation: ONLY try this exact author's RSS feed (NEVER fall back to the publication's root /feed/!)
     const cleanPath = siteUrl.pathname.replace(/\/+$/, "");
     if (/\/(feed|rss)(\/|\.xml)?$/i.test(cleanPath)) {
@@ -1034,7 +1106,7 @@ async function tryFetchRssFeedPosts(
       if (blocks.length === 0) continue;
 
       const posts = blocks.slice(0, maxPosts).map((block) => {
-        const titleHtml = extractXmlTag(block, "title");
+        const rawTitleTag = extractXmlTag(block, "title");
         const linkTag =
           extractXmlTag(block, "link") ||
           (block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] ?? "");
@@ -1052,10 +1124,42 @@ async function tryFetchRssFeedPosts(
           extractXmlTag(block, "summary") ||
           "";
 
+        // Letterboxd official RSS includes structured <letterboxd:filmTitle>, <letterboxd:filmYear>, <letterboxd:memberRating>
+        if (lbUser) {
+          const lbFilmTitle = extractXmlTag(block, "letterboxd:filmTitle");
+          const lbFilmYear = extractXmlTag(block, "letterboxd:filmYear");
+          const lbRating = extractXmlTag(block, "letterboxd:memberRating");
+          if (!lbFilmTitle) {
+            return {
+              link: "",
+              date: pubDate,
+              titleHtml: "",
+              excerptHtml: "",
+              contentHtml: "",
+              hintType: "MOVIE" as MediaType,
+            };
+          }
+          // Strip Letterboxd's leading poster <p><img .../></p> so excerpt contains only the critic's review text
+          const cleanDesc = description
+            .replace(/^\s*<p>\s*<img[^>]*>\s*<\/p>\s*/i, "")
+            .trim();
+          const ratingInject = lbRating
+            ? `\n<p>Rating: ${lbRating} out of 5 stars</p>`
+            : "";
+          return {
+            link: linkTag.trim(),
+            date: pubDate,
+            titleHtml: lbFilmYear ? `${lbFilmTitle} (${lbFilmYear})` : lbFilmTitle,
+            excerptHtml: cleanDesc,
+            contentHtml: `${cleanDesc}${ratingInject}`,
+            hintType: "MOVIE" as MediaType,
+          };
+        }
+
         return {
           link: linkTag.trim(),
           date: pubDate,
-          titleHtml,
+          titleHtml: rawTitleTag,
           excerptHtml: description,
           contentHtml: contentEncoded || description,
           hintType: null as MediaType | null,
@@ -1063,8 +1167,10 @@ async function tryFetchRssFeedPosts(
       });
 
       return {
-        feedSource: `RSS Feed (${url})`,
-        categoriesUsed: ["RSS Feed"],
+        feedSource: lbUser
+          ? `Letterboxd RSS (letterboxd.com/${lbUser})`
+          : `RSS Feed (${url})`,
+        categoriesUsed: lbUser ? [`Letterboxd (@${lbUser})`] : ["RSS Feed"],
         totalAvailable: null,
         posts: posts.filter((p) => Boolean(p.link && p.titleHtml)),
       };
@@ -1086,9 +1192,12 @@ export async function scanCriticWebsiteFeed(params: {
   const limit = Math.min(300, Math.max(10, Math.floor(params.maxPosts ?? 100)));
   const offset = Math.min(3000, Math.max(0, Math.floor(params.offset ?? 0)));
 
-  // Try WordPress REST API first (supports exact leaf category filtering + parallel pagination), then RSS/Atom fallback
+  // Try WordPress REST API first (skip WP probe on letterboxd.com so personal Letterboxd RSS runs immediately!)
+  const isLetterboxdProfile = extractLetterboxdUsername(safeUrl) !== null;
   const fetched =
-    (await tryFetchWordPressPosts(safeUrl, limit, offset)) ??
+    (!isLetterboxdProfile
+      ? await tryFetchWordPressPosts(safeUrl, limit, offset)
+      : null) ??
     (offset === 0 ? await tryFetchRssFeedPosts(safeUrl, limit) : null);
 
   if (!fetched || fetched.posts.length === 0) {

@@ -45,6 +45,20 @@ function sortByStarsThenNewest(a: PublicTitleDTO, b: PublicTitleDTO): number {
   return (b.roomScore ?? -1) - (a.roomScore ?? -1);
 }
 
+function sortByCriticStarsThenNewest(a: PublicTitleDTO, b: PublicTitleDTO): number {
+  // 1. Highest Approved Critics score first
+  const criticDiff = (b.criticScore ?? -1) - (a.criticScore ?? -1);
+  if (Math.abs(criticDiff) > 1e-6) return criticDiff;
+  // 2. Same score -> more critic reviews first
+  const countDiff = (b.criticReviewCount ?? 0) - (a.criticReviewCount ?? 0);
+  if (countDiff !== 0) return countDiff;
+  // 3. Same count -> newest release date first
+  const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
+  if (dateDiff !== 0) return dateDiff;
+  // 4. Tie-breaker -> highest Founder's Cut score
+  return b.foundersCutScore - a.foundersCutScore;
+}
+
 function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -60,6 +74,9 @@ export interface HomeFeed {
   upcoming60DayCount: number;
   latestTitles: PublicTitleDTO[];
   latest30DayCount: number;
+  criticMustWatchPicks: PublicTitleDTO[];
+  criticBigScreenPicks: PublicTitleDTO[];
+  criticWeekendPicks: PublicTitleDTO[];
   premiumRecentTitles: PublicTitleDTO[];
   premium60DayCount: number;
   topRatedTitles: PublicTitleDTO[];
@@ -229,6 +246,24 @@ export function buildHomeFeed(
   const heroPool = withBackdrop.length >= 5 ? withBackdrop : allCandidates;
   const heroTitles = shuffleArray(heroPool).slice(0, 5);
 
+  // 3b. Three Approved Critics' Choice Tiers (4.0-5.0, 3.5-3.7, 3.0-3.3 — 20 tiles each)
+  const criticRatedPool = pool.filter((t) => t.criticScore !== null);
+
+  const criticMustWatchPicks = criticRatedPool
+    .filter((t) => (t.criticScore ?? 0) >= 4)
+    .sort(sortByCriticStarsThenNewest)
+    .slice(0, 20);
+
+  const criticBigScreenPicks = criticRatedPool
+    .filter((t) => (t.criticScore ?? 0) >= 3.5 && (t.criticScore ?? 0) <= 3.7)
+    .sort(sortByCriticStarsThenNewest)
+    .slice(0, 20);
+
+  const criticWeekendPicks = criticRatedPool
+    .filter((t) => (t.criticScore ?? 0) >= 3 && (t.criticScore ?? 0) <= 3.3)
+    .sort(sortByCriticStarsThenNewest)
+    .slice(0, 20);
+
   // 4. Five Non-Overlapping All-Time Verdict Tiers (20 tiles each)
   const topRatedTitles = [...allPremium].sort(sortByStarsThenNewest).slice(0, 20);
 
@@ -279,6 +314,9 @@ export function buildHomeFeed(
     upcoming60DayCount,
     latestTitles,
     latest30DayCount: last30Days.length,
+    criticMustWatchPicks,
+    criticBigScreenPicks,
+    criticWeekendPicks,
     premiumRecentTitles,
     premium60DayCount: premiumLast60.length,
     topRatedTitles,

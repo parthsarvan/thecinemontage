@@ -379,9 +379,12 @@ export function CriticReviewImporter({
             Import Reviews from Your Website
           </h2>
           <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
-            Automatically pull your published Movie &amp; TV Series reviews from your WordPress site or RSS feed.
+            Automatically pull your published Movie &amp; TV Series reviews from your WordPress site, personal author feed, or verified Letterboxd RSS.
             Your ratings convert cleanly onto theCineMontage&apos;s <strong className="text-zinc-200">0–5 stepped watch scale</strong>,
             we show a <strong className="text-zinc-200">2–3 line excerpt</strong>, and every review includes a direct clickable link sending readers to <strong className="text-purple-200">{outletLabel}</strong>.
+            <span className="block mt-1 text-zinc-500">
+              Have a full archive on Letterboxd, IMDb, or Rotten Tomatoes? Use the <a href="#import-ratings" className="text-yellow-300 hover:underline font-semibold">CSV / Excel / Letterboxd .zip Importer</a> right below.
+            </span>
           </p>
         </div>
       </div>

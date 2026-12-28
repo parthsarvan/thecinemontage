@@ -22,6 +22,7 @@ export default async function ExplorePage({
   searchParams: Promise<{
     type?: string;
     tier?: string;
+    source?: string;
     status?: string;
     window?: string;
     q?: string;
@@ -36,6 +37,8 @@ export default async function ExplorePage({
 
   const normalizedType =
     params.type === "MOVIE" || params.type === "TV_SERIES" ? params.type : undefined;
+  const normalizedSource =
+    params.source?.toLowerCase() === "critics" ? "CRITICS" : "FOUNDERS";
   const normalizedStatus =
     params.status?.toLowerCase() === "upcoming"
       ? "UPCOMING"
@@ -77,37 +80,43 @@ export default async function ExplorePage({
     isServerFiltered = true;
   }
 
+  if (normalizedSource === "CRITICS") {
+    where.criticScore = { not: null };
+    isServerFiltered = true;
+  }
+
   if (normalizedStatus !== "UPCOMING" && normalizedTier) {
-    switch (normalizedTier) {
-      case "premium":
-        where.foundersCutScore = { gte: 4.0 };
-        isServerFiltered = true;
-        break;
-      case "theater":
-        where.foundersCutScore = { gte: 3.5, lte: 3.7 };
-        isServerFiltered = true;
-        break;
-      case "flex":
-        where.foundersCutScore = { gte: 3.0, lte: 3.3 };
-        isServerFiltered = true;
-        break;
-      case "home":
-        where.foundersCutScore = { gte: 2.0, lte: 2.7 };
-        isServerFiltered = true;
-        break;
-      case "skip":
-        where.foundersCutScore = { lte: 1.7 };
-        isServerFiltered = true;
-        break;
+    const scoreRange =
+      normalizedTier === "premium"
+        ? { gte: 4.0 }
+        : normalizedTier === "theater"
+          ? { gte: 3.5, lte: 3.7 }
+          : normalizedTier === "flex"
+            ? { gte: 3.0, lte: 3.3 }
+            : normalizedTier === "home"
+              ? { gte: 2.0, lte: 2.7 }
+              : normalizedTier === "skip"
+                ? { lte: 1.7 }
+                : null;
+
+    if (scoreRange) {
+      if (normalizedSource === "CRITICS") {
+        where.criticScore = scoreRange;
+      } else {
+        where.foundersCutScore = scoreRange;
+      }
+      isServerFiltered = true;
     }
   }
 
   const orderBy: Prisma.TitleOrderByWithRelationInput[] =
     normalizedStatus === "UPCOMING"
       ? [{ releaseDate: "asc" }, { notifyCount: "desc" }]
-      : normalizedTier && normalizedTier !== "skip"
-        ? [{ foundersCutScore: "desc" }, { releaseDate: "desc" }]
-        : [{ releaseDate: "desc" }, { createdAt: "desc" }];
+      : normalizedSource === "CRITICS"
+        ? [{ criticScore: "desc" }, { criticReviewCount: "desc" }, { releaseDate: "desc" }]
+        : normalizedTier && normalizedTier !== "skip"
+          ? [{ foundersCutScore: "desc" }, { releaseDate: "desc" }]
+          : [{ releaseDate: "desc" }, { createdAt: "desc" }];
 
   const [dbTitles, totalCatalogCount, totalUpcomingCount] = await Promise.all([
     prisma.title.findMany({
@@ -122,6 +131,7 @@ export default async function ExplorePage({
   const clientKey = [
     params.type ?? "",
     params.tier ?? "",
+    params.source ?? "",
     params.status ?? "",
     params.window ?? "",
     params.q ?? "",
@@ -139,6 +149,7 @@ export default async function ExplorePage({
       isServerFiltered={isServerFiltered}
       initialType={params.type}
       initialTier={params.tier}
+      initialSource={params.source}
       initialStatus={params.status}
       initialWindow={params.window}
       initialQuery={params.q}

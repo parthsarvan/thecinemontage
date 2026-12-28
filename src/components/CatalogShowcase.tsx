@@ -38,6 +38,24 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
       ? "Latest TV Series on theCineMontage"
       : "Latest on theCineMontage";
 
+  const criticMustWatchHeading = isMovieOnly
+    ? "Critics' Must-Watch Movies (4.0 – 5.0)"
+    : isSeriesOnly
+      ? "Critics' Must-Binge TV Series (4.0 – 5.0)"
+      : "Critics' Must-Watches (4.0 – 5.0)";
+
+  const criticBigScreenHeading = isMovieOnly
+    ? "Critics' Big Screen Picks (3.5 – 3.7)"
+    : isSeriesOnly
+      ? "Critics' Big-Screen Binge Picks (3.5 – 3.7)"
+      : "Critics' Big Screen & Big TV Picks (3.5 – 3.7)";
+
+  const criticWeekendHeading = isSeriesOnly
+    ? "Critics' Easy Weekend Picks (3.0 – 3.3)"
+    : isMovieOnly
+      ? "Critics' Theater or Couch Picks (3.0 – 3.3)"
+      : "Critics' Theater & Weekend Picks (3.0 – 3.3)";
+
   const premiumHeading = isMovieOnly
     ? "IMAX & Dolby Must-Watches (4.0 – 5.0)"
     : isSeriesOnly
@@ -133,8 +151,54 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         {/* Member Watchlist (only shown if signed in with saved titles) */}
         <HomeWatchlistRow mediaType={mode === "ALL" ? undefined : mode} />
 
-        {/* Row 3: Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles) */}
+        {/* Row 4: Critics' Choice Tier 1 — 4.0 to 5.0 (20 tiles, purple-badged) */}
+        {feed.criticMustWatchPicks.length > 0 && (
+          <PosterRow
+            accent="critic"
+            heading={criticMustWatchHeading}
+            subtitle={`Top-rated ${isSeriesOnly ? "TV series" : isMovieOnly ? "movies" : "movies & TV series"} from our Approved Critics panel — ranked by critics' score`}
+            titles={feed.criticMustWatchPicks}
+            seeAllHref={`/explore?${exploreTypeQuery}source=critics&tier=premium`}
+          />
+        )}
+
+        {/* Row 5: Critics' Choice Tier 2 — 3.5 to 3.7 (20 tiles, purple-badged) */}
+        {feed.criticBigScreenPicks.length > 0 && (
+          <PosterRow
+            accent="critic"
+            heading={criticBigScreenHeading}
+            subtitle={
+              isSeriesOnly
+                ? "Critics' 3.5 – 3.7 big-TV binges ranked by Approved Critics score"
+                : isMovieOnly
+                  ? "Critics' 3.5 – 3.7 theater-worthy films ranked by Approved Critics score"
+                  : "Strong big-screen films & binges championed by Approved Critics"
+            }
+            titles={feed.criticBigScreenPicks}
+            seeAllHref={`/explore?${exploreTypeQuery}source=critics&tier=theater`}
+          />
+        )}
+
+        {/* Row 6: Critics' Choice Tier 3 — 3.0 to 3.3 (20 tiles, purple-badged) */}
+        {feed.criticWeekendPicks.length > 0 && (
+          <PosterRow
+            accent="critic"
+            heading={criticWeekendHeading}
+            subtitle={
+              isSeriesOnly
+                ? "Critics' 3.0 – 3.3 easy weekend shows ranked by Approved Critics score"
+                : isMovieOnly
+                  ? "Critics' 3.0 – 3.3 solid theater or couch watches ranked by Approved Critics score"
+                  : "Solid theater & weekend watches rated 3.0 – 3.3 by Approved Critics"
+            }
+            titles={feed.criticWeekendPicks}
+            seeAllHref={`/explore?${exploreTypeQuery}source=critics&tier=flex`}
+          />
+        )}
+
+        {/* Row 7: Founder's Cut Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles) */}
         <PosterRow
+          accent="founder"
           heading={premiumHeading}
           subtitle={`Highest-scored ${isSeriesOnly ? "TV series" : isMovieOnly ? "movies" : "movies & TV series"} across the catalog — ranked by stars`}
           titles={feed.topRatedTitles}
@@ -143,6 +207,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
         {/* Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles) */}
         <PosterRow
+          accent="founder"
           heading={bigScreenHeading}
           subtitle={
             isSeriesOnly
@@ -157,6 +222,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
         {/* Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles) */}
         <PosterRow
+          accent="founder"
           heading={flexHeading}
           subtitle={
             isSeriesOnly
@@ -171,6 +237,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
         {/* Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles) */}
         <PosterRow
+          accent="founder"
           heading={homeHeading}
           subtitle={
             isSeriesOnly
@@ -186,6 +253,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         {/* Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles, Newest -> Lowest) */}
         {feed.skipPicks.length > 0 && (
           <PosterRow
+            accent="founder"
             heading={skipHeading}
             subtitle={
               isSeriesOnly

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, SlidersHorizontal, X, RotateCcw, Loader2 } from "lucide-react";
+import { Search, SlidersHorizontal, X, RotateCcw, Loader2, Star } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import type { VerdictTier } from "@/lib/scoring";
 import { getReleaseTimestamp } from "@/lib/feed";
@@ -14,6 +14,7 @@ interface ExploreClientProps {
   isServerFiltered?: boolean;
   initialType?: string;
   initialTier?: string;
+  initialSource?: string;
   initialStatus?: string;
   initialWindow?: string;
   initialQuery?: string;
@@ -41,6 +42,7 @@ export function ExploreClient({
   isServerFiltered = false,
   initialType = "ALL",
   initialTier = "ALL",
+  initialSource = "founders",
   initialStatus = "released",
   initialWindow = "ALL",
   initialQuery = "",
@@ -48,6 +50,8 @@ export function ExploreClient({
   initialLanguage = "ALL",
   initialYear = "ALL",
 }: ExploreClientProps) {
+  const normalizedInitSource =
+    initialSource?.toLowerCase() === "critics" ? "CRITICS" : "FOUNDERS";
   const normalizedInitStatus =
     initialStatus?.toLowerCase() === "upcoming"
       ? "UPCOMING"
@@ -68,6 +72,9 @@ export function ExploreClient({
   const [isLoadingFullCatalog, setIsLoadingFullCatalog] = useState<boolean>(false);
   const fullCatalogFetchStarted = useRef<boolean>(false);
 
+  const [sourceFilter, setSourceFilter] = useState<"FOUNDERS" | "CRITICS">(
+    normalizedInitSource
+  );
   const [statusFilter, setStatusFilter] = useState<"RELEASED" | "UPCOMING" | "ALL">(
     normalizedInitStatus
   );
@@ -83,10 +90,14 @@ export function ExploreClient({
   );
   const [yearFilter, setYearFilter] = useState<string>(initialYear || "ALL");
   const [query, setQuery] = useState<string>(initialQuery || "");
-  const [sortBy, setSortBy] = useState<"release" | "founders" | "room" | "added">(
-    normalizedInitTier !== "ALL" && normalizedInitTier !== "skip"
-      ? "founders"
-      : "release"
+  const [sortBy, setSortBy] = useState<
+    "release" | "founders" | "critics" | "room" | "added"
+  >(
+    normalizedInitSource === "CRITICS"
+      ? "critics"
+      : normalizedInitTier !== "ALL" && normalizedInitTier !== "skip"
+        ? "founders"
+        : "release"
   );
 
   // Lazy-load the full catalog ONLY if the user widens/changes filters beyond the fast initial See All slice
@@ -115,6 +126,7 @@ export function ExploreClient({
   useEffect(() => {
     if (hasFullCatalog) return;
     const widenedBeyondServerSlice =
+      sourceFilter !== normalizedInitSource ||
       statusFilter !== normalizedInitStatus ||
       windowFilter !== normalizedInitWindow ||
       typeFilter !== normalizedInitType ||
@@ -124,10 +136,12 @@ export function ExploreClient({
     }
   }, [
     hasFullCatalog,
+    sourceFilter,
     statusFilter,
     windowFilter,
     typeFilter,
     tierFilter,
+    normalizedInitSource,
     normalizedInitStatus,
     normalizedInitWindow,
     normalizedInitType,
@@ -155,6 +169,7 @@ export function ExploreClient({
   }, [titles]);
 
   const hasActiveFilters =
+    sourceFilter !== "FOUNDERS" ||
     statusFilter !== "RELEASED" ||
     windowFilter !== "ALL" ||
     typeFilter !== "ALL" ||
@@ -165,6 +180,7 @@ export function ExploreClient({
     query.trim().length > 0;
 
   const resetAll = () => {
+    setSourceFilter("FOUNDERS");
     setStatusFilter("RELEASED");
     setWindowFilter("ALL");
     setTypeFilter("ALL");
@@ -173,6 +189,7 @@ export function ExploreClient({
     setLanguageFilter("ALL");
     setYearFilter("ALL");
     setQuery("");
+    setSortBy("release");
     setVisibleCount(INITIAL_VISIBLE_COUNT);
     if (!hasFullCatalog) {
       void ensureFullCatalog();
@@ -205,12 +222,15 @@ export function ExploreClient({
         if (t.isUpcoming || ts < minWindowMs || ts > maxFutureMs) return false;
       }
       if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
-      if (
-        statusFilter !== "UPCOMING" &&
-        tierFilter !== "ALL" &&
-        (t.isUpcoming || t.foundersCutVerdict.tier !== tierFilter)
-      ) {
-        return false;
+      if (sourceFilter === "CRITICS" && t.criticScore === null) return false;
+      if (statusFilter !== "UPCOMING" && tierFilter !== "ALL") {
+        if (sourceFilter === "CRITICS") {
+          if (t.isUpcoming || !t.criticVerdict || t.criticVerdict.tier !== tierFilter) {
+            return false;
+          }
+        } else if (t.isUpcoming || t.foundersCutVerdict.tier !== tierFilter) {
+          return false;
+        }
       }
       if (
         genreFilter !== "ALL" &&
@@ -261,6 +281,13 @@ export function ExploreClient({
           b.foundersCutScore - a.foundersCutScore ||
           getReleaseTimestamp(b) - getReleaseTimestamp(a)
       );
+    } else if (sortBy === "critics") {
+      list = [...list].sort(
+        (a, b) =>
+          (b.criticScore ?? -1) - (a.criticScore ?? -1) ||
+          (b.criticReviewCount ?? 0) - (a.criticReviewCount ?? 0) ||
+          getReleaseTimestamp(b) - getReleaseTimestamp(a)
+      );
     } else if (sortBy === "room") {
       list = [...list].sort(
         (a, b) =>
@@ -272,6 +299,7 @@ export function ExploreClient({
     return list;
   }, [
     titles,
+    sourceFilter,
     statusFilter,
     windowFilter,
     typeFilter,
@@ -364,6 +392,23 @@ export function ExploreClient({
             <>
               <button
                 type="button"
+                onClick={() => {
+                  const next = sourceFilter === "CRITICS" ? "FOUNDERS" : "CRITICS";
+                  setSourceFilter(next);
+                  setSortBy(next === "CRITICS" ? "critics" : "release");
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  sourceFilter === "CRITICS"
+                    ? "bg-purple-500 text-white shadow-sm shadow-purple-500/40"
+                    : "border border-purple-400/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20"
+                }`}
+              >
+                <Star className="h-3 w-3 fill-current" />
+                Critics&apos; Choice{sourceFilter === "CRITICS" ? " ×" : ""}
+              </button>
+
+              <button
+                type="button"
                 onClick={() =>
                   setWindowFilter((prev) => (prev === "30d" ? "ALL" : "30d"))
                 }
@@ -419,7 +464,9 @@ export function ExploreClient({
                   onClick={() => setTierFilter(tier.id)}
                   className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     tierFilter === tier.id
-                      ? "bg-white text-black"
+                      ? sourceFilter === "CRITICS"
+                        ? "bg-purple-500 text-white"
+                        : "bg-white text-black"
                       : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
                   }`}
                 >
@@ -495,12 +542,18 @@ export function ExploreClient({
               value={sortBy}
               onChange={(e) =>
                 setSortBy(
-                  e.target.value as "release" | "founders" | "room" | "added"
+                  e.target.value as
+                    | "release"
+                    | "founders"
+                    | "critics"
+                    | "room"
+                    | "added"
                 )
               }
               className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3 py-2 text-xs font-semibold text-zinc-200 focus:border-yellow-400 focus:outline-none"
             >
               <option value="release">Newest Release</option>
+              <option value="critics">Highest Approved Critics</option>
               <option value="founders">Highest Founder&apos;s Cut</option>
               <option value="room">Highest The Room</option>
               <option value="added">Recently Added</option>
@@ -565,7 +618,12 @@ export function ExploreClient({
         <div className="space-y-8">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5 items-stretch">
             {visibleTitles.map((title) => (
-              <PosterCard key={title.id} title={title} fluid />
+              <PosterCard
+                key={title.id}
+                title={title}
+                fluid
+                highlightSource={sourceFilter === "CRITICS" ? "critics" : "founders"}
+              />
             ))}
           </div>
 
