@@ -35,11 +35,14 @@ function sortByNewestThenStars(a: PublicTitleDTO, b: PublicTitleDTO): number {
 }
 
 function sortByStarsThenNewest(a: PublicTitleDTO, b: PublicTitleDTO): number {
+  // 1. Highest Founder's Cut score first
   const scoreDiff = b.foundersCutScore - a.foundersCutScore;
   if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
-  const roomDiff = (b.roomScore ?? -1) - (a.roomScore ?? -1);
-  if (Math.abs(roomDiff) > 1e-6) return roomDiff;
-  return getReleaseTimestamp(b) - getReleaseTimestamp(a);
+  // 2. Same score -> newest release date first
+  const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
+  if (dateDiff !== 0) return dateDiff;
+  // 3. Same score & release date -> highest Room score
+  return (b.roomScore ?? -1) - (a.roomScore ?? -1);
 }
 
 function shuffleArray<T>(items: T[]): T[] {
