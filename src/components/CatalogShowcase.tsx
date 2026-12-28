@@ -39,22 +39,32 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
       : "Latest on theCineMontage";
 
   const premiumHeading = isMovieOnly
-    ? "IMAX, Dolby, 3D & 4DX Must-Watches"
+    ? "IMAX & Dolby Must-Watches (4.0 – 5.0)"
     : isSeriesOnly
-      ? "4K Big-TV Must-Binges"
-      : "IMAX, Dolby & 4K Must-Watches";
-
-  const topRatedHeading = isMovieOnly
-    ? "Top Rated Movies by Stars (4.0 – 5.0)"
-    : isSeriesOnly
-      ? "Top Rated TV Series by Stars (4.0 – 5.0)"
-      : "Top Rated by Stars (4.0 – 5.0)";
+      ? "4K Big-TV Must-Binges (4.0 – 5.0)"
+      : "IMAX, Dolby & 4K Must-Watches (4.0 – 5.0)";
 
   const bigScreenHeading = isMovieOnly
-    ? "Big Screen Recommended (3.5 – 3.7)"
+    ? "Big Screen Picks (3.5 – 3.7)"
     : isSeriesOnly
       ? "Big-Screen Binge Worthy (3.5 – 3.7)"
       : "Big Screen & Big TV Picks (3.5 – 3.7)";
+
+  const flexHeading = isSeriesOnly
+    ? "Easy Weekend Watches (3.0 – 3.3)"
+    : "Theater or Couch Picks (3.0 – 3.3)";
+
+  const homeHeading = isMovieOnly
+    ? "Couch Night Watches (2.0 – 2.7)"
+    : isSeriesOnly
+      ? "Optional Watches (2.0 – 2.7)"
+      : "Couch Night & Optional Watches (2.0 – 2.7)";
+
+  const skipHeading = isMovieOnly
+    ? "Hard Passes (0 – 1.7)"
+    : isSeriesOnly
+      ? "Leave It on the Shelf (0 – 1.7)"
+      : "Hard Passes — Skip These (0 – 1.7)";
 
   return (
     <div className="pb-12">
@@ -82,9 +92,9 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         </section>
       )}
 
-      {/* Consistent Netflix-Style Carousels across Home, Movies & TV Series */}
+      {/* Clean Non-Overlapping Carousels across Home, Movies & TV Series */}
       <div className="space-y-11 mt-6">
-        {/* Row 1: Real Latest (Last 30 Days & Current Year) */}
+        {/* Row 1: Latest (Last 30 Days, up to 30 tiles) */}
         <PosterRow
           heading={latestHeading}
           subtitle={
@@ -100,7 +110,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
           seeAllHref={exploreLatestHref}
         />
 
-        {/* Coming Soon Row — Tap Notify Me to get alerted when reviewed */}
+        {/* Row 2: Coming Soon (Next 60 Days, up to 30 tiles) */}
         {feed.upcomingTitles.length > 0 && (
           <PosterRow
             heading={
@@ -110,116 +120,87 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
                   ? "Coming Soon — Upcoming TV Series"
                   : "Coming Soon on theCineMontage"
             }
-            subtitle="Tap Notify Me on any release — we'll alert you the moment The Founder's Cut drops"
+            subtitle={
+              feed.upcoming60DayCount > feed.upcomingTitles.length
+                ? `Showing ${feed.upcomingTitles.length} of ${feed.upcoming60DayCount} releasing in the next 60 days · tap Notify Me`
+                : "Releasing in the next 60 days — tap Notify Me to get alerted when The Founder's Cut drops"
+            }
             titles={feed.upcomingTitles}
             seeAllHref={`/explore?${exploreTypeQuery}status=upcoming`}
           />
         )}
 
-        {/* Tonight's Pick — 10-Second Platform + Mood + Verdict Finder */}
-        <TonightsPickWidget defaultType={mode} />
-
-        {/* Member Watchlist (filtered to Movies / Series / All automatically) */}
+        {/* Member Watchlist (only shown if signed in with saved titles) */}
         <HomeWatchlistRow mediaType={mode === "ALL" ? undefined : mode} />
 
-        {/* Row 2: IMAX, Dolby & 4K Must-Watches (Last 60 Days, Newest -> Oldest) */}
+        {/* Row 3: Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles) */}
         <PosterRow
           heading={premiumHeading}
-          subtitle={
-            feed.premium60DayCount > 0
-              ? "4.0 – 5.0 standouts from the last 60 days — newest to oldest"
-              : "Newest 4.0 – 5.0 standouts — newest to oldest"
-          }
-          titles={feed.premiumRecentTitles}
-          seeAllHref={
-            feed.premium60DayCount > 0
-              ? `/explore?${exploreTypeQuery}tier=premium&window=60d`
-              : `/explore?${exploreTypeQuery}tier=premium`
-          }
-        />
-
-        {/* Row 3: Ranked by Stars (4.0 - 5.0) */}
-        <PosterRow
-          heading={topRatedHeading}
-          subtitle={`Highest-scored ${isSeriesOnly ? "TV series" : isMovieOnly ? "movies" : "movies & TV series"} across the catalog`}
+          subtitle={`Highest-scored ${isSeriesOnly ? "TV series" : isMovieOnly ? "movies" : "movies & TV series"} across the catalog — ranked by stars`}
           titles={feed.topRatedTitles}
           seeAllHref={`/explore?${exploreTypeQuery}tier=premium`}
         />
 
-        {/* Row 4: Ranked by Stars (3.5 - 3.7) */}
+        {/* Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles) */}
         <PosterRow
           heading={bigScreenHeading}
           subtitle={
             isSeriesOnly
-              ? "Clear your schedule — top 3.5 – 3.7 big-TV binges ranked by stars"
+              ? "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by stars"
               : isMovieOnly
-                ? "Grab your popcorn — top 3.5 – 3.7 theater films ranked by stars"
+                ? "Grab your popcorn — 3.5 – 3.7 theater films ranked by stars"
                 : "Strong theater-worthy films & big-screen binges ranked by stars"
           }
           titles={feed.bigScreenPicks}
           seeAllHref={`/explore?${exploreTypeQuery}tier=theater`}
         />
 
-        {/* On Home only: dedicated Movies & TV Series category carousels */}
-        {mode === "ALL" && (
-          <>
-            <PosterRow
-              heading="Movies"
-              subtitle="Newest theatrical & streaming films"
-              titles={feed.movies}
-              seeAllHref="/movies"
-            />
+        {/* Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles) */}
+        <PosterRow
+          heading={flexHeading}
+          subtitle={
+            isSeriesOnly
+              ? "TV or tablet ready — ranked by stars"
+              : isMovieOnly
+                ? "Works great in theater or at home — ranked by stars"
+                : "Works great in theater, TV, or couch — ranked by stars"
+          }
+          titles={feed.flexPicks}
+          seeAllHref={`/explore?${exploreTypeQuery}tier=flex`}
+        />
 
-            <PosterRow
-              heading="TV Series"
-              subtitle="Newest series & binge verdicts"
-              titles={feed.tvSeries}
-              seeAllHref="/series"
-            />
-          </>
-        )}
+        {/* Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles) */}
+        <PosterRow
+          heading={homeHeading}
+          subtitle={
+            isSeriesOnly
+              ? "Watch only if you're out of shows — ranked by stars"
+              : isMovieOnly
+                ? "Skip the ticket and save it for couch night — ranked by stars"
+                : "Skip the ticket — save these for a casual couch night"
+          }
+          titles={feed.homeOnlyPicks}
+          seeAllHref={`/explore?${exploreTypeQuery}tier=home`}
+        />
 
-        {/* On Movies or Series dedicated pages: show distinct 3.0-3.3 and 2.0-2.7 star tiers */}
-        {mode !== "ALL" ? (
-          <>
-            <PosterRow
-              heading={
-                isSeriesOnly
-                  ? "Easy Weekend Watches (3.0 – 3.3)"
-                  : "Theater or Couch Picks (3.0 – 3.3)"
-              }
-              subtitle={
-                isSeriesOnly
-                  ? "TV or tablet ready — ranked by stars"
-                  : "Works great in theater or at home — ranked by stars"
-              }
-              titles={feed.flexPicks}
-              seeAllHref={`/explore?${exploreTypeQuery}tier=flex`}
-            />
-
-            <PosterRow
-              heading={
-                isSeriesOnly
-                  ? "Optional Watches (2.0 – 2.7)"
-                  : "Couch Night Watches (2.0 – 2.7)"
-              }
-              subtitle={
-                isSeriesOnly
-                  ? "Watch only if you're out of shows — ranked by stars"
-                  : "Skip the ticket and save it for couch night — ranked by stars"
-              }
-              titles={feed.homeOnlyPicks}
-              seeAllHref={`/explore?${exploreTypeQuery}tier=home`}
-            />
-          </>
-        ) : (
+        {/* Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles, Newest -> Lowest) */}
+        {feed.skipPicks.length > 0 && (
           <PosterRow
-            heading="Couch Night & Weekend Watches (2.0 – 3.3)"
-            subtitle="Easy home & weekend watches ranked by stars"
-            titles={feed.couchAndWeekend}
-            seeAllHref="/explore?tier=home"
+            heading={skipHeading}
+            subtitle={
+              isSeriesOnly
+                ? "Leave it on the shelf — newest total skips to avoid"
+                : isMovieOnly
+                  ? "Protect your two hours — newest hard passes to avoid"
+                  : "Protect your time — newest hard passes & total skips to avoid"
+            }
+            titles={feed.skipPicks}
+            seeAllHref={`/explore?${exploreTypeQuery}tier=skip`}
           />
         )}
+
+        {/* Row 8 (Home Only): Tonight's Pick — 10-Second Interactive Finder */}
+        {mode === "ALL" && <TonightsPickWidget defaultType="ALL" />}
       </div>
 
       {/* Verdict Guide Section */}

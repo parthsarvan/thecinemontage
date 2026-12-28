@@ -54,6 +54,7 @@ function shuffleArray<T>(items: T[]): T[] {
 export interface HomeFeed {
   heroTitles: PublicTitleDTO[];
   upcomingTitles: PublicTitleDTO[];
+  upcoming60DayCount: number;
   latestTitles: PublicTitleDTO[];
   latest30DayCount: number;
   premiumRecentTitles: PublicTitleDTO[];
@@ -62,20 +63,22 @@ export interface HomeFeed {
   bigScreenPicks: PublicTitleDTO[];
   flexPicks: PublicTitleDTO[];
   homeOnlyPicks: PublicTitleDTO[];
+  skipPicks: PublicTitleDTO[];
   movies: PublicTitleDTO[];
   tvSeries: PublicTitleDTO[];
   couchAndWeekend: PublicTitleDTO[];
 }
 
 /**
- * Computes the curated Netflix-style Home Feed:
- * 1. Hero Spotlight: Featured titles (newest first), padded with recent 4.0+ hits.
- * 2. Latest on theCineMontage: Released in last 30 days (newest -> oldest),
- *    padded cleanly with newest current-year releases so the row is never sparse.
- * 3. IMAX, Dolby & 4K Must-Watches: 4.0-5.0 titles from last 60 days (newest -> oldest),
- *    padded cleanly if fewer than 6 exist in the 60-day window.
- * 4. Star-based & Category rows: All-time 4.0-5.0 by stars, 3.5-3.7 Big Screen/Binge,
- *    Movies, TV Series, and 2.0-3.3 Couch & Weekend Watches.
+ * Computes the curated Home / Movies / TV Series Feed:
+ * 1. Hero Spotlight: 4.0-5.0 standouts from the last 14 days (+ manual isFeatured),
+ *    cascading cleanly to 30d -> 60d -> all-time 4.0+ only if fewer than 5 exist.
+ * 2. Latest: Released in the last 30 days (newest -> oldest), up to 30 tiles.
+ * 3. Coming Soon: Next 60 days (soonest first, including returning TV seasons), up to 30 tiles.
+ * 4. Five non-overlapping All-Time Verdict Tiers (20 tiles each):
+ *    4.0-5.0, 3.5-3.7, 3.0-3.3, 2.0-2.7, and 0-1.7 Hard Passes (newest -> lowest).
+ * Legacy fields (premiumRecentTitles, movies, tvSeries, couchAndWeekend) are preserved
+ * for 100% backward compatibility with live iOS/Android/visionOS v1.6.0 apps.
  */
 export function buildHomeFeed(
   titles: PublicTitleDTO[],
@@ -83,13 +86,14 @@ export function buildHomeFeed(
 ): HomeFeed {
   const nowMs = now.getTime();
   const maxAllowedFutureMs = nowMs + 7 * DAY_MS; // allow opening-week releases, exclude far-future placeholders
+  const fourteenDaysAgoMs = nowMs - 14 * DAY_MS;
   const thirtyDaysAgoMs = nowMs - 30 * DAY_MS;
   const sixtyDaysAgoMs = nowMs - 60 * DAY_MS;
 
   // Strictly separate Upcoming (unreviewed future releases) from scored titles
   // so scored rows never display unreviewed titles as 0.0.
   // Also surface returning TV Series whose next season premieres within the next 60 days
-  // (e.g. "3 Body Problem — Season 2") right inside Coming Soon across Web, iOS & Android!
+  // (e.g. "S2 · 3 Body Problem") right inside Coming Soon across Web, iOS, Android & visionOS!
   const todayIso = now.toISOString().slice(0, 10);
   const sixtyDaysAheadIso = new Date(nowMs + 60 * DAY_MS).toISOString().slice(0, 10);
 
@@ -119,11 +123,27 @@ export function buildHomeFeed(
     });
   }
 
-  // Prioritize releases within the next 60 days (soonest first), keeping Returning Seasons prominent
-  const upcomingCombined = [...pureUpcoming, ...returningSeasonUpcoming]
+  // Coming Soon: strictly prioritize next 60 days (soonest first), up to 30 tiles.
+  // Pad gently up to 12 only if fewer than 6 releases exist in the next 60 days.
+  const allFutureUpcoming = [...pureUpcoming, ...returningSeasonUpcoming]
     .filter((t) => !t.releaseDate || t.releaseDate >= todayIso)
     .sort((a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b));
-  const upcomingTitles = upcomingCombined.slice(0, 40);
+
+  const upcomingNext60 = allFutureUpcoming.filter(
+    (t) => Boolean(t.releaseDate) && t.releaseDate! <= sixtyDaysAheadIso
+  );
+  const upcoming60DayCount = upcomingNext60.length;
+
+  let upcomingTitles: PublicTitleDTO[];
+  if (upcomingNext60.length >= 6) {
+    upcomingTitles = upcomingNext60.slice(0, 30);
+  } else {
+    const seenUpcoming = new Set(upcomingNext60.map((t) => `${t.id}-${t.title}`));
+    const laterUpcoming = allFutureUpcoming.filter(
+      (t) => !seenUpcoming.has(`${t.id}-${t.title}`)
+    );
+    upcomingTitles = [...upcomingNext60, ...laterUpcoming].slice(0, 12);
+  }
 
   // Released (or opening within 7 days) scored titles
   const released = scoredTitles.filter(
@@ -131,7 +151,7 @@ export function buildHomeFeed(
   );
   const pool = released.length > 0 ? released : scoredTitles;
 
-  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, up to 30 cards; padded to 14 if quiet month)
+  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, up to 30 tiles; padded to 14 if quiet month)
   const last30Days = pool
     .filter((t) => getReleaseTimestamp(t) >= thirtyDaysAgoMs)
     .sort(sortByNewestThenStars);
@@ -146,12 +166,19 @@ export function buildHomeFeed(
       ? last30Days.slice(0, 30)
       : [...last30Days, ...latestPadding].slice(0, 14);
 
-  // 2. IMAX, Dolby & 4K Must-Watches (4.0 - 5.0 from last 60 days, newest -> oldest)
+  // 2. All-Time 4.0 - 5.0 Pool + 14d / 30d / 60d slices
   const allPremium = pool.filter((t) => t.foundersCutScore >= 4);
+  const premiumLast14 = allPremium
+    .filter((t) => getReleaseTimestamp(t) >= fourteenDaysAgoMs)
+    .sort(sortByNewestThenStars);
+  const premiumLast30 = allPremium
+    .filter((t) => getReleaseTimestamp(t) >= thirtyDaysAgoMs)
+    .sort(sortByNewestThenStars);
   const premiumLast60 = allPremium
     .filter((t) => getReleaseTimestamp(t) >= sixtyDaysAgoMs)
     .sort(sortByNewestThenStars);
 
+  // Backward-compatible 60-day premium row for existing v1.6.0 mobile/visionOS apps
   let premiumRecentTitles = premiumLast60;
   if (premiumLast60.length < 6) {
     const seen = new Set(premiumLast60.map((t) => t.id));
@@ -163,28 +190,35 @@ export function buildHomeFeed(
     premiumRecentTitles = premiumLast60.slice(0, 14);
   }
 
-  // 3. Top Rated by Stars (All 4.0 - 5.0 ranked highest stars -> newest)
-  const topRatedTitles = [...allPremium].sort(sortByStarsThenNewest).slice(0, 16);
-
-  // Hero Spotlight: Curated rotating showcase so every visit opens on a fresh standout
-  // Combines manually featured titles, recent 4.0+ hits, worthy latest releases (>= 3.0),
-  // and top-rated favorites (preferring titles with backdrop art), then shuffles 5 slides.
+  // 3. Featured Spotlight (Hero): Strictly 4.0 - 5.0 from last 14 days (+ manual isFeatured),
+  // gracefully cascading to 30d -> 60d -> all-time 4.0+ only if fewer than 5 exist.
   const manualFeatured = pool
     .filter((t) => t.isFeatured)
     .sort(sortByNewestThenStars);
-  const worthyLatest = latestTitles.filter((t) => t.foundersCutScore >= 3);
 
   const heroCandidateMap = new Map<string, PublicTitleDTO>();
-  for (const candidate of [
-    ...manualFeatured,
-    ...premiumRecentTitles.slice(0, 10),
-    ...worthyLatest.slice(0, 8),
-    ...topRatedTitles.slice(0, 10),
-  ]) {
-    if (!heroCandidateMap.has(candidate.id)) {
-      heroCandidateMap.set(candidate.id, candidate);
+  const addHeroCandidates = (list: PublicTitleDTO[], targetMin: number) => {
+    for (const candidate of list) {
+      if (heroCandidateMap.size >= 12) break;
+      if (!heroCandidateMap.has(candidate.id)) {
+        heroCandidateMap.set(candidate.id, candidate);
+      }
+      if (heroCandidateMap.size >= targetMin && list !== premiumLast14 && list !== manualFeatured) {
+        break;
+      }
     }
-    if (heroCandidateMap.size >= 16) break;
+  };
+
+  addHeroCandidates(manualFeatured, 5);
+  addHeroCandidates(premiumLast14, 12);
+  if (heroCandidateMap.size < 5) {
+    addHeroCandidates(premiumLast30, 8);
+  }
+  if (heroCandidateMap.size < 5) {
+    addHeroCandidates(premiumLast60, 8);
+  }
+  if (heroCandidateMap.size < 5) {
+    addHeroCandidates([...allPremium].sort(sortByNewestThenStars), 8);
   }
 
   const allCandidates = Array.from(heroCandidateMap.values());
@@ -192,13 +226,35 @@ export function buildHomeFeed(
   const heroPool = withBackdrop.length >= 5 ? withBackdrop : allCandidates;
   const heroTitles = shuffleArray(heroPool).slice(0, 5);
 
-  // 4. Big Screen & Big TV Picks (3.5 - 3.7 ranked highest stars -> newest)
+  // 4. Five Non-Overlapping All-Time Verdict Tiers (20 tiles each)
+  const topRatedTitles = [...allPremium].sort(sortByStarsThenNewest).slice(0, 20);
+
   const bigScreenPicks = pool
     .filter((t) => t.foundersCutScore >= 3.5 && t.foundersCutScore <= 3.7)
     .sort(sortByStarsThenNewest)
-    .slice(0, 16);
+    .slice(0, 20);
 
-  // 5. Movies & TV Series (newest releases up front, tie-broken by stars)
+  const flexPicks = pool
+    .filter((t) => t.foundersCutScore >= 3 && t.foundersCutScore <= 3.3)
+    .sort(sortByStarsThenNewest)
+    .slice(0, 20);
+
+  const homeOnlyPicks = pool
+    .filter((t) => t.foundersCutScore >= 2 && t.foundersCutScore <= 2.7)
+    .sort(sortByStarsThenNewest)
+    .slice(0, 20);
+
+  // Hard Passes / Leave It on the Shelf (0 - 1.7): Newest -> Lowest score
+  const skipPicks = pool
+    .filter((t) => t.foundersCutScore <= 1.7)
+    .sort((a, b) => {
+      const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
+      if (dateDiff !== 0) return dateDiff;
+      return a.foundersCutScore - b.foundersCutScore;
+    })
+    .slice(0, 20);
+
+  // Legacy fields preserved for v1.6.0 mobile/visionOS apps
   const movies = pool
     .filter((t) => t.type === "MOVIE")
     .sort(sortByNewestThenStars)
@@ -209,17 +265,6 @@ export function buildHomeFeed(
     .sort(sortByNewestThenStars)
     .slice(0, 16);
 
-  // 6. Star-tier mid/lower rows: 3.0-3.3, 2.0-2.7, and combined 2.0-3.3
-  const flexPicks = pool
-    .filter((t) => t.foundersCutScore >= 3 && t.foundersCutScore <= 3.3)
-    .sort(sortByStarsThenNewest)
-    .slice(0, 16);
-
-  const homeOnlyPicks = pool
-    .filter((t) => t.foundersCutScore >= 2 && t.foundersCutScore <= 2.7)
-    .sort(sortByStarsThenNewest)
-    .slice(0, 16);
-
   const couchAndWeekend = pool
     .filter((t) => t.foundersCutScore >= 2 && t.foundersCutScore <= 3.3)
     .sort(sortByStarsThenNewest)
@@ -228,6 +273,7 @@ export function buildHomeFeed(
   return {
     heroTitles,
     upcomingTitles,
+    upcoming60DayCount,
     latestTitles,
     latest30DayCount: last30Days.length,
     premiumRecentTitles,
@@ -236,6 +282,7 @@ export function buildHomeFeed(
     bigScreenPicks,
     flexPicks,
     homeOnlyPicks,
+    skipPicks,
     movies,
     tvSeries,
     couchAndWeekend,
