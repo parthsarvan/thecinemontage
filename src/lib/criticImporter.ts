@@ -41,6 +41,9 @@ export interface CriticFeedScanResult {
   feedSource: string;
   categoriesUsed: string[];
   scannedPostsCount: number;
+  totalAvailableOnSite: number | null;
+  rangeStart: number;
+  rangeEnd: number;
   matched: MatchedImportCandidate[];
   unmatched: UnmatchedImportCandidate[];
   skippedNonScreenCount: number;
@@ -724,7 +727,8 @@ interface WpPost {
 
 async function tryFetchWordPressPosts(
   siteUrl: URL,
-  maxPosts: number
+  maxPosts: number,
+  offset = 0
 ): Promise<{
   posts: Array<{
     link: string;
@@ -736,6 +740,7 @@ async function tryFetchWordPressPosts(
   }>;
   categoriesUsed: string[];
   feedSource: string;
+  totalAvailable: number | null;
 } | null> {
   const origin = siteUrl.origin;
 
@@ -756,28 +761,39 @@ async function tryFetchWordPressPosts(
       const authorId = Array.isArray(users) ? users[0]?.id : undefined;
       if (!authorId) return null;
 
-      const perPage = Math.min(50, maxPosts);
-      const totalPages = Math.min(6, Math.ceil(maxPosts / perPage));
-      const collected: WpPost[] = [];
-      for (let page = 1; page <= totalPages && collected.length < maxPosts; page++) {
-        const res = await fetch(
-          `${origin}/wp-json/wp/v2/posts?author=${authorId}&per_page=${perPage}&page=${page}&_fields=id,date,link,categories,title,excerpt,content`,
-          {
-            headers: { Accept: "application/json", "User-Agent": USER_AGENT },
-            signal: AbortSignal.timeout(12000),
+      const perPage = Math.min(100, maxPosts);
+      const startPage = Math.floor(offset / perPage) + 1;
+      const pagesNeeded = Math.min(4, Math.ceil(maxPosts / perPage));
+      const pageNums = Array.from({ length: pagesNeeded }, (_, i) => startPage + i);
+      let totalAvailable: number | null = null;
+
+      const results = await Promise.all(
+        pageNums.map(async (page) => {
+          try {
+            const res = await fetch(
+              `${origin}/wp-json/wp/v2/posts?author=${authorId}&per_page=${perPage}&page=${page}&_fields=id,date,link,categories,title,excerpt,content`,
+              {
+                headers: { Accept: "application/json", "User-Agent": USER_AGENT },
+                signal: AbortSignal.timeout(15000),
+              }
+            );
+            if (!res.ok) return [] as WpPost[];
+            const totalHdr = Number(res.headers.get("x-wp-total") || "0");
+            if (totalHdr > 0) totalAvailable = totalHdr;
+            const batch = (await res.json()) as WpPost[];
+            return Array.isArray(batch) ? batch : [];
+          } catch {
+            return [] as WpPost[];
           }
-        );
-        if (!res.ok) break;
-        const batch = (await res.json()) as WpPost[];
-        if (!Array.isArray(batch) || batch.length === 0) break;
-        collected.push(...batch);
-        const wpPages = Number(res.headers.get("x-wp-totalpages") || "1");
-        if (page >= wpPages) break;
-      }
+        })
+      );
+
+      const collected = results.flat();
       if (collected.length === 0) return null;
       return {
         feedSource: `WordPress Author API (${origin}/${authorMatch[1]}/${authorSlug})`,
         categoriesUsed: [`Author: ${users[0]?.name || authorSlug}`],
+        totalAvailable,
         posts: collected.slice(0, maxPosts).map((p) => ({
           link: p.link ?? "",
           date: p.date ?? null,
@@ -792,9 +808,18 @@ async function tryFetchWordPressPosts(
     }
   }
 
-  // Check if user pasted a specific WordPress category URL like /category/movie-reviews/
-  const pathCategoryMatch = siteUrl.pathname.match(/\/category\/([^/?#]+)/i);
-  const requestedSlug = pathCategoryMatch?.[1]?.toLowerCase() ?? null;
+  // Check if user pasted a WordPress category URL — including NESTED parent/child paths
+  // like /category/reviews/movie-reviews/ -> extract the LEAF slug ("movie-reviews")!
+  let requestedSlug: string | null = null;
+  const catPathMatch = siteUrl.pathname.match(/\/category\/(.+)/i);
+  if (catPathMatch) {
+    const segments = catPathMatch[1]
+      .replace(/\/+(feed|page\/\d+)\/?$/i, "")
+      .split("/")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    requestedSlug = segments.length > 0 ? segments[segments.length - 1] : null;
+  }
 
   let categories: WpCategory[] = [];
   try {
@@ -813,7 +838,15 @@ async function tryFetchWordPressPosts(
 
   const movieCatIds = new Set<number>();
   const tvCatIds = new Set<number>();
+  const excludedCatIds: number[] = [];
   const selectedCats: WpCategory[] = [];
+
+  // Identify non-screen categories (books, comics, games, products, travel, concerts) to exclude cleanly
+  for (const c of categories) {
+    if (NON_SCREEN_CATEGORY_SLUGS.test(`${c.slug} ${c.name}`)) {
+      excludedCatIds.push(c.id);
+    }
+  }
 
   if (requestedSlug) {
     const exact = categories.find((c) => c.slug.toLowerCase() === requestedSlug);
@@ -854,32 +887,45 @@ async function tryFetchWordPressPosts(
     }
   }
 
-  const perPage = Math.min(50, maxPosts);
-  const totalPages = Math.min(6, Math.ceil(maxPosts / perPage));
+  // WordPress REST API natively supports up to per_page=100; fetching pages in parallel
+  // scans 300 posts in ~3–4 seconds instead of timing out sequentially at ~200!
+  const perPage = Math.min(100, maxPosts);
+  const startPage = Math.floor(offset / perPage) + 1;
+  const pagesNeeded = Math.min(4, Math.ceil(maxPosts / perPage));
   const categoryParam =
     selectedCats.length > 0
       ? `&categories=${selectedCats.map((c) => c.id).join(",")}`
       : "";
+  const selectedIdSet = new Set(selectedCats.map((c) => c.id));
+  const safeExcludeIds = excludedCatIds.filter((id) => !selectedIdSet.has(id));
+  const excludeParam =
+    safeExcludeIds.length > 0
+      ? `&categories_exclude=${safeExcludeIds.join(",")}`
+      : "";
 
-  const collected: WpPost[] = [];
-  for (let page = 1; page <= totalPages && collected.length < maxPosts; page++) {
-    try {
-      const postsUrl = `${origin}/wp-json/wp/v2/posts?per_page=${perPage}&page=${page}${categoryParam}&_fields=id,date,link,categories,title,excerpt,content`;
-      const res = await fetch(postsUrl, {
-        headers: { Accept: "application/json", "User-Agent": USER_AGENT },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!res.ok) break;
-      const batch = (await res.json()) as WpPost[];
-      if (!Array.isArray(batch) || batch.length === 0) break;
-      collected.push(...batch);
-      const wpPages = Number(res.headers.get("x-wp-totalpages") || "1");
-      if (page >= wpPages) break;
-    } catch {
-      break;
-    }
-  }
+  const pageNums = Array.from({ length: pagesNeeded }, (_, i) => startPage + i);
+  let totalAvailable: number | null = null;
 
+  const pageResults = await Promise.all(
+    pageNums.map(async (page) => {
+      try {
+        const postsUrl = `${origin}/wp-json/wp/v2/posts?per_page=${perPage}&page=${page}${categoryParam}${excludeParam}&_fields=id,date,link,categories,title,excerpt,content`;
+        const res = await fetch(postsUrl, {
+          headers: { Accept: "application/json", "User-Agent": USER_AGENT },
+          signal: AbortSignal.timeout(16000),
+        });
+        if (!res.ok) return [] as WpPost[];
+        const totalHdr = Number(res.headers.get("x-wp-total") || "0");
+        if (totalHdr > 0) totalAvailable = totalHdr;
+        const batch = (await res.json()) as WpPost[];
+        return Array.isArray(batch) ? batch : [];
+      } catch {
+        return [] as WpPost[];
+      }
+    })
+  );
+
+  const collected = pageResults.flat();
   if (collected.length === 0) return null;
 
   return {
@@ -888,6 +934,7 @@ async function tryFetchWordPressPosts(
       selectedCats.length > 0
         ? selectedCats.map((c) => decodeHtmlEntities(c.name))
         : ["Latest Posts"],
+    totalAvailable,
     posts: collected.slice(0, maxPosts).map((p) => {
       const cats = p.categories ?? [];
       let hintType: MediaType | null = null;
@@ -929,6 +976,7 @@ async function tryFetchRssFeedPosts(
   }>;
   categoriesUsed: string[];
   feedSource: string;
+  totalAvailable: number | null;
 } | null> {
   const isAuthorFeed = AUTHOR_PATH_REGEX.test(siteUrl.pathname);
   const candidates: string[] = [];
@@ -1005,6 +1053,7 @@ async function tryFetchRssFeedPosts(
       return {
         feedSource: `RSS Feed (${url})`,
         categoriesUsed: ["RSS Feed"],
+        totalAvailable: null,
         posts: posts.filter((p) => Boolean(p.link && p.titleHtml)),
       };
     } catch {
@@ -1019,14 +1068,16 @@ export async function scanCriticWebsiteFeed(params: {
   userId: string;
   url: string;
   maxPosts?: number;
+  offset?: number;
 }): Promise<CriticFeedScanResult> {
   const safeUrl = validateSafeExternalUrl(params.url);
   const limit = Math.min(300, Math.max(10, Math.floor(params.maxPosts ?? 100)));
+  const offset = Math.min(3000, Math.max(0, Math.floor(params.offset ?? 0)));
 
-  // Try WordPress REST API first (supports category filtering + pagination), then RSS/Atom fallback
+  // Try WordPress REST API first (supports exact leaf category filtering + parallel pagination), then RSS/Atom fallback
   const fetched =
-    (await tryFetchWordPressPosts(safeUrl, limit)) ??
-    (await tryFetchRssFeedPosts(safeUrl, limit));
+    (await tryFetchWordPressPosts(safeUrl, limit, offset)) ??
+    (offset === 0 ? await tryFetchRssFeedPosts(safeUrl, limit) : null);
 
   if (!fetched || fetched.posts.length === 0) {
     const isAuthor = AUTHOR_PATH_REGEX.test(safeUrl.pathname);
@@ -1252,6 +1303,9 @@ export async function scanCriticWebsiteFeed(params: {
     feedSource: fetched.feedSource,
     categoriesUsed: fetched.categoriesUsed,
     scannedPostsCount: fetched.posts.length,
+    totalAvailableOnSite: fetched.totalAvailable,
+    rangeStart: offset + 1,
+    rangeEnd: offset + fetched.posts.length,
     matched: Array.from(matchedByKey.values()),
     unmatched: unmatchedList,
     skippedNonScreenCount,

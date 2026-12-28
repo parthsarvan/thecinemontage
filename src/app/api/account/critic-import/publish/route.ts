@@ -78,10 +78,10 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const items: PublishItemInput[] = Array.isArray(body.items)
-      ? body.items.slice(0, 200)
+      ? body.items.slice(0, 300)
       : [];
     const queueUnmatched: QueueUnmatchedInput[] = Array.isArray(body.queueUnmatched)
-      ? body.queueUnmatched.slice(0, 200)
+      ? body.queueUnmatched.slice(0, 300)
       : [];
 
     if (items.length === 0 && queueUnmatched.length === 0) {

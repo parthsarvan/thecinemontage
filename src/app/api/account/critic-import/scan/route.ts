@@ -42,6 +42,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const url = typeof body.url === "string" ? body.url.trim() : "";
     const maxPosts = Number(body.maxPosts ?? 100);
+    const offset = Number(body.offset ?? 0);
 
     // Layer 1 Security Lock: Critic can ONLY scan their verified personal domain(s)
     // or their verified personal author page (/author/<slug>/) approved on their application!
@@ -71,6 +72,7 @@ export async function POST(request: Request) {
       userId: user.userId,
       url: parsedUrl.toString(),
       maxPosts: Number.isFinite(maxPosts) ? maxPosts : 100,
+      offset: Number.isFinite(offset) ? offset : 0,
     });
 
     return NextResponse.json(result);

@@ -67,6 +67,9 @@ interface ScanResponse {
   feedSource: string;
   categoriesUsed: string[];
   scannedPostsCount: number;
+  totalAvailableOnSite: number | null;
+  rangeStart: number;
+  rangeEnd: number;
   matched: MatchedCandidate[];
   unmatched: UnmatchedCandidate[];
   skippedNonScreenCount: number;
@@ -114,7 +117,8 @@ export function CriticReviewImporter({
   const [siteUrl, setSiteUrl] = useState(
     resolvedScopes.length > 0 ? resolvedScopes[0].suggestedUrl : ""
   );
-  const [maxPosts, setMaxPosts] = useState<number>(100);
+  const [maxPosts, setMaxPosts] = useState<number>(300);
+  const [offset, setOffset] = useState<number>(0);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<ScanResponse | null>(null);
@@ -149,7 +153,7 @@ export function CriticReviewImporter({
       const res = await fetch("/api/account/critic-import/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: siteUrl.trim(), maxPosts }),
+        body: JSON.stringify({ url: siteUrl.trim(), maxPosts, offset }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -405,19 +409,24 @@ export function CriticReviewImporter({
             </div>
           </div>
 
-          <div className="sm:w-36">
+          <div className="sm:w-44">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
-              Scan Depth
+              Archive Batch
             </label>
             <select
-              value={maxPosts}
-              onChange={(e) => setMaxPosts(Number(e.target.value))}
+              value={`${offset}:${maxPosts}`}
+              onChange={(e) => {
+                const [nextOff, nextMax] = e.target.value.split(":").map(Number);
+                setOffset(nextOff || 0);
+                setMaxPosts(nextMax || 300);
+              }}
               className="w-full rounded-xl border border-white/15 bg-[#0e111b] px-3 py-2.5 text-sm font-semibold text-white focus:border-purple-400 focus:outline-none"
             >
-              <option value={50}>Latest 50</option>
-              <option value={100}>Latest 100</option>
-              <option value={200}>Latest 200</option>
-              <option value={300}>Latest 300</option>
+              <option value="0:100">Latest 1–100</option>
+              <option value="0:300">Latest 1–300</option>
+              <option value="300:300">Older 301–600</option>
+              <option value="600:300">Older 601–900</option>
+              <option value="900:300">Older 901–1200</option>
             </select>
           </div>
 
@@ -527,7 +536,14 @@ export function CriticReviewImporter({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-zinc-300">
               <span>
-                Scanned <strong className="text-white">{scanResult.scannedPostsCount}</strong> posts from{" "}
+                Scanned{" "}
+                <strong className="text-white">
+                  {scanResult.rangeStart}–{scanResult.rangeEnd}
+                </strong>
+                {scanResult.totalAvailableOnSite
+                  ? ` of ${scanResult.totalAvailableOnSite} total`
+                  : ""}{" "}
+                from{" "}
                 <strong className="text-purple-200">{scanResult.categoriesUsed.join(", ")}</strong>
               </span>
               <span className="text-emerald-300 font-bold">
