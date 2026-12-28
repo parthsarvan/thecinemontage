@@ -357,6 +357,7 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     let userCriticPublication: String?
     let score: Double
     let comment: String?
+    let externalReviewUrl: String?
     let createdAt: String
     let updatedAt: String
 
@@ -364,6 +365,18 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
     var isVerifiedMember: Bool { userVerified ?? false }
     var isApprovedCritic: Bool { userIsCritic ?? false }
     var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(userAvatarUrl) }
+    var resolvedExternalReviewURL: URL? {
+        guard let raw = externalReviewUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
+    var externalHostLabel: String? {
+        guard let host = resolvedExternalReviewURL?.host?.lowercased() else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
 
     var relativeTime: String {
         let date = CineDateFormatters.parseISO(updatedAt) ?? CineDateFormatters.parseISO(createdAt)
@@ -384,6 +397,9 @@ struct HomeFeedDTO: Codable {
     let upcoming60DayCount: Int?
     let latestTitles: [PublicTitleDTO]
     let latest30DayCount: Int
+    let criticMustWatchPicks: [PublicTitleDTO]?
+    let criticBigScreenPicks: [PublicTitleDTO]?
+    let criticWeekendPicks: [PublicTitleDTO]?
     let premiumRecentTitles: [PublicTitleDTO]
     let premium60DayCount: Int
     let topRatedTitles: [PublicTitleDTO]
@@ -403,6 +419,18 @@ struct HomeFeedDTO: Codable {
         upcoming60DayCount ?? upcomingList.count
     }
 
+    var criticMustWatchList: [PublicTitleDTO] {
+        criticMustWatchPicks ?? []
+    }
+
+    var criticBigScreenList: [PublicTitleDTO] {
+        criticBigScreenPicks ?? []
+    }
+
+    var criticWeekendList: [PublicTitleDTO] {
+        criticWeekendPicks ?? []
+    }
+
     var skipList: [PublicTitleDTO] {
         skipPicks ?? []
     }
@@ -417,6 +445,9 @@ struct HomeFeedDTO: Codable {
             upcoming60DayCount: upcoming60DayCount,
             latestTitles: swap(latestTitles),
             latest30DayCount: latest30DayCount,
+            criticMustWatchPicks: criticMustWatchPicks.map(swap),
+            criticBigScreenPicks: criticBigScreenPicks.map(swap),
+            criticWeekendPicks: criticWeekendPicks.map(swap),
             premiumRecentTitles: swap(premiumRecentTitles),
             premium60DayCount: premium60DayCount,
             topRatedTitles: swap(topRatedTitles),
@@ -655,9 +686,19 @@ struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {
     let score: Double
     let verdict: VerdictInfo
     let comment: String?
+    let externalReviewUrl: String?
     let createdAt: String
     let updatedAt: String
     let title: MemberReviewTitleDTO
+
+    var resolvedExternalReviewURL: URL? {
+        guard let raw = externalReviewUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
 }
 
 struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {

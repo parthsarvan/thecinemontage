@@ -3,8 +3,13 @@ import SwiftUI
 struct PosterCardView: View {
     let title: PublicTitleDTO
     var fixedWidth: CGFloat? = nil
+    var highlightCritics: Bool = false
 
     @Environment(AppState.self) private var appState
+
+    private var isCriticHighlight: Bool {
+        highlightCritics && title.criticScore != nil && title.criticVerdict != nil
+    }
 
     private var inWatchlist: Bool {
         appState.watchlistIDs.contains(title.id)
@@ -228,16 +233,22 @@ struct PosterCardView: View {
                             Image(systemName: "rosette")
                                 .font(.system(size: 9.5, weight: .bold))
                             Text(CineScoring.format(title.foundersCutScore))
-                                .font(.system(size: 11, weight: .black).monospacedDigit())
+                                .font(.system(size: 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
                         }
-                        .foregroundStyle(fcTier.scoreBadgeText)
+                        .foregroundStyle(isCriticHighlight ? fcTier.badgeForeground : fcTier.scoreBadgeText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 3.5)
                         .padding(.horizontal, 4)
-                        .background(fcTier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(
+                            isCriticHighlight ? fcTier.badgeBackground : fcTier.scoreBadgeFill,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(fcTier.badgeBorder.opacity(fcTier == .premium ? 0.9 : 0), lineWidth: 0.8)
+                                .strokeBorder(
+                                    isCriticHighlight ? fcTier.badgeBorder : fcTier.badgeBorder.opacity(fcTier == .premium ? 0.9 : 0),
+                                    lineWidth: 0.8
+                                )
                         )
 
                         // Pillar 2: Approved Critics
@@ -245,20 +256,28 @@ struct PosterCardView: View {
                             Image(systemName: "star.fill")
                                 .font(.system(size: 8.5, weight: .bold))
                             Text(title.criticScore.map(CineScoring.format) ?? "—")
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .font(.system(size: 11, weight: isCriticHighlight ? .black : .bold).monospacedDigit())
                         }
-                        .foregroundStyle(title.criticVerdict?.tier.badgeForeground ?? CinemaTheme.purpleAccent)
+                        .foregroundStyle(
+                            isCriticHighlight
+                                ? Color.white
+                                : (title.criticVerdict?.tier.badgeForeground ?? CinemaTheme.purpleAccent)
+                        )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 3.5)
                         .padding(.horizontal, 4)
                         .background(
-                            title.criticVerdict?.tier.badgeBackground ?? CinemaTheme.purpleAccent.opacity(0.12),
+                            isCriticHighlight
+                                ? CinemaTheme.purpleAccent
+                                : (title.criticVerdict?.tier.badgeBackground ?? CinemaTheme.purpleAccent.opacity(0.12)),
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(
-                                    title.criticVerdict?.tier.badgeBorder ?? CinemaTheme.purpleAccent.opacity(0.32),
+                                    isCriticHighlight
+                                        ? CinemaTheme.purpleAccent
+                                        : (title.criticVerdict?.tier.badgeBorder ?? CinemaTheme.purpleAccent.opacity(0.32)),
                                     lineWidth: 0.8
                                 )
                         )
@@ -288,21 +307,39 @@ struct PosterCardView: View {
                     }
 
                     // Centered Verdict Tag
-                    Text(title.foundersCutVerdict.shortTag)
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(fcTier.badgeForeground)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4.5)
-                        .padding(.horizontal, 6)
-                        .background(
-                            fcTier.badgeBackground,
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(fcTier.badgeBorder, lineWidth: 0.9)
-                        )
+                    if isCriticHighlight, let cv = title.criticVerdict {
+                        Text("★ \(cv.shortTag)")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4.5)
+                            .padding(.horizontal, 6)
+                            .background(
+                                CinemaTheme.purpleAccent.opacity(0.16),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(CinemaTheme.purpleAccent.opacity(0.45), lineWidth: 0.9)
+                            )
+                    } else {
+                        Text(title.foundersCutVerdict.shortTag)
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(fcTier.badgeForeground)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4.5)
+                            .padding(.horizontal, 6)
+                            .background(
+                                fcTier.badgeBackground,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(fcTier.badgeBorder, lineWidth: 0.9)
+                            )
+                    }
                 }
             }
             .padding(10)
@@ -312,7 +349,11 @@ struct PosterCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(
-                    title.isUpcomingRelease ? CinemaTheme.goldText.opacity(0.32) : CinemaTheme.subtleBorder,
+                    title.isUpcomingRelease
+                        ? CinemaTheme.goldText.opacity(0.32)
+                        : isCriticHighlight
+                            ? CinemaTheme.purpleAccent.opacity(0.45)
+                            : CinemaTheme.subtleBorder,
                     lineWidth: 0.8
                 )
         )

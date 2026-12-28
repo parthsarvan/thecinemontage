@@ -144,7 +144,91 @@ struct ShowcaseFeedView: View {
                                 )
                             }
 
-                            // Row 3: Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles)
+                            // Row 4: Critics' Choice Tier 1 — 4.0 to 5.0 (20 tiles, purple-badged)
+                            if !feed.criticMustWatchList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Critics' Must-Watch Movies (4.0 – 5.0)"
+                                        : mode == .series
+                                            ? "Critics' Must-Binge TV Series (4.0 – 5.0)"
+                                            : "Critics' Must-Watches (4.0 – 5.0)",
+                                    subtitle: mode == .series
+                                        ? "Top-rated TV series from our Approved Critics panel — ranked by critics' score"
+                                        : mode == .movies
+                                            ? "Top-rated movies from our Approved Critics panel — ranked by critics' score"
+                                            : "Top-rated movies & TV series from our Approved Critics panel — ranked by critics' score",
+                                    titles: feed.criticMustWatchList,
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            source: .critics,
+                                            tier: .premium,
+                                            sort: .critics
+                                        ))
+                                    },
+                                    accent: .critic
+                                )
+                            }
+
+                            // Row 5: Critics' Choice Tier 2 — 3.5 to 3.7 (20 tiles, purple-badged)
+                            if !feed.criticBigScreenList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Critics' Big Screen Picks (3.5 – 3.7)"
+                                        : mode == .series
+                                            ? "Critics' Big-Screen Binge Picks (3.5 – 3.7)"
+                                            : "Critics' Big Screen & Big TV Picks (3.5 – 3.7)",
+                                    subtitle: mode == .series
+                                        ? "Critics' 3.5 – 3.7 big-TV binges ranked by Approved Critics score"
+                                        : mode == .movies
+                                            ? "Critics' 3.5 – 3.7 theater-worthy films ranked by Approved Critics score"
+                                            : "Strong big-screen films & binges championed by Approved Critics",
+                                    titles: feed.criticBigScreenList,
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            source: .critics,
+                                            tier: .theater,
+                                            sort: .critics
+                                        ))
+                                    },
+                                    accent: .critic
+                                )
+                            }
+
+                            // Row 6: Critics' Choice Tier 3 — 3.0 to 3.3 (20 tiles, purple-badged)
+                            if !feed.criticWeekendList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .series
+                                        ? "Critics' Easy Weekend Picks (3.0 – 3.3)"
+                                        : mode == .movies
+                                            ? "Critics' Theater or Couch Picks (3.0 – 3.3)"
+                                            : "Critics' Theater & Weekend Picks (3.0 – 3.3)",
+                                    subtitle: mode == .series
+                                        ? "Critics' 3.0 – 3.3 easy weekend shows ranked by Approved Critics score"
+                                        : mode == .movies
+                                            ? "Critics' 3.0 – 3.3 solid theater or couch watches ranked by Approved Critics score"
+                                            : "Solid theater & weekend watches rated 3.0 – 3.3 by Approved Critics",
+                                    titles: feed.criticWeekendList,
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            source: .critics,
+                                            tier: .flex,
+                                            sort: .critics
+                                        ))
+                                    },
+                                    accent: .critic
+                                )
+                            }
+
+                            // Row 7: Founder's Cut Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles)
                             PosterCarouselView(
                                 heading: mode == .movies
                                     ? "IMAX & Dolby Must-Watches (4.0 – 5.0)"
@@ -165,10 +249,11 @@ struct ShowcaseFeedView: View {
                                         tier: .premium,
                                         sort: .foundersCut
                                     ))
-                                }
+                                },
+                                accent: .founder
                             )
 
-                            // Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles)
+                            // Row 8: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles)
                             PosterCarouselView(
                                 heading: mode == .movies
                                     ? "Big Screen Picks (3.5 – 3.7)"
@@ -189,10 +274,11 @@ struct ShowcaseFeedView: View {
                                         tier: .theater,
                                         sort: .foundersCut
                                     ))
-                                }
+                                },
+                                accent: .founder
                             )
 
-                            // Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles)
+                            // Row 9: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles)
                             PosterCarouselView(
                                 heading: mode == .series
                                     ? "Easy Weekend Watches (3.0 – 3.3)"
@@ -211,10 +297,11 @@ struct ShowcaseFeedView: View {
                                         tier: .flex,
                                         sort: .foundersCut
                                     ))
-                                }
+                                },
+                                accent: .founder
                             )
 
-                            // Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles)
+                            // Row 10: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles)
                             PosterCarouselView(
                                 heading: mode == .movies
                                     ? "Couch Night Watches (2.0 – 2.7)"
@@ -235,10 +322,11 @@ struct ShowcaseFeedView: View {
                                         tier: .home,
                                         sort: .foundersCut
                                     ))
-                                }
+                                },
+                                accent: .founder
                             )
 
-                            // Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles)
+                            // Row 11: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles)
                             if !feed.skipList.isEmpty {
                                 PosterCarouselView(
                                     heading: mode == .movies
@@ -260,7 +348,8 @@ struct ShowcaseFeedView: View {
                                             tier: .skip,
                                             sort: .newest
                                         ))
-                                    }
+                                    },
+                                    accent: .founder
                                 )
                             }
 

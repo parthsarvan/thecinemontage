@@ -144,15 +144,22 @@ struct FoundersCutPreviewCard: View {
             onReadFull()
         } label: {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Text(CineScoring.format(title.foundersCutScore))
-                        .font(.title3.weight(.black).monospacedDigit())
-                        .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            title.foundersCutVerdict.tier.scoreBadgeFill,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
+                HStack(spacing: 11) {
+                    CachedAsyncImage(urlString: "https://thecinemontage.com/images/founders-sarvan-brothers.jpg") {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(CinemaTheme.gold.opacity(0.2))
+                            .overlay {
+                                Text("SB")
+                                    .font(.caption.weight(.black))
+                                    .foregroundStyle(CinemaTheme.goldText)
+                            }
+                    }
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(CinemaTheme.gold.opacity(0.55), lineWidth: 1)
+                    )
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
@@ -172,6 +179,15 @@ struct FoundersCutPreviewCard: View {
                             .lineLimit(1)
                     }
                     Spacer()
+
+                    Text(CineScoring.format(title.foundersCutScore))
+                        .font(.title3.weight(.black).monospacedDigit())
+                        .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
+                        .frame(width: 44, height: 44)
+                        .background(
+                            title.foundersCutVerdict.tier.scoreBadgeFill,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
                 }
 
                 if let headline = parsed.headline {
@@ -234,17 +250,24 @@ struct FoundersCutReaderSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     // Header Verdict Strip
-                    HStack(spacing: 14) {
-                        Text(CineScoring.format(title.foundersCutScore))
-                            .font(.system(size: 30, weight: .black).monospacedDigit())
-                            .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
-                            .frame(width: 60, height: 60)
-                            .background(
-                                title.foundersCutVerdict.tier.scoreBadgeFill,
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
+                    HStack(spacing: 12) {
+                        CachedAsyncImage(urlString: "https://thecinemontage.com/images/founders-sarvan-brothers.jpg") {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(CinemaTheme.gold.opacity(0.2))
+                                .overlay {
+                                    Text("SB")
+                                        .font(.caption.weight(.black))
+                                        .foregroundStyle(CinemaTheme.goldText)
+                                }
+                        }
+                        .frame(width: 48, height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(CinemaTheme.gold.opacity(0.55), lineWidth: 1)
+                        )
 
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Label(
                                 title.isMultiSeasonSeries
                                     ? "THE FOUNDER'S CUT · OVERALL SERIES"
@@ -256,10 +279,22 @@ struct FoundersCutReaderSheet: View {
                             Text(title.title)
                                 .font(.headline.weight(.black))
                                 .foregroundStyle(CinemaTheme.textPrimary)
-                            Text(title.foundersCutVerdict.message)
+                            Text("By The Sarvan Brothers • \(title.foundersCutVerdict.message)")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(title.foundersCutVerdict.tier.accentColor)
+                                .lineLimit(2)
                         }
+
+                        Spacer(minLength: 4)
+
+                        Text(CineScoring.format(title.foundersCutScore))
+                            .font(.system(size: 24, weight: .black).monospacedDigit())
+                            .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
+                            .frame(width: 52, height: 52)
+                            .background(
+                                title.foundersCutVerdict.tier.scoreBadgeFill,
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            )
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)

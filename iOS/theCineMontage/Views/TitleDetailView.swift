@@ -15,6 +15,7 @@ struct TitleDetailView: View {
     // Composer & Sheets
     @State private var draftScore: Double = 3.5
     @State private var draftComment = ""
+    @State private var draftExternalReviewUrl = ""
     @State private var selectedReviewSeason: Int = 0
     @State private var activeSeasonFilter: Int? = nil
     @State private var isSavingReview = false
@@ -148,9 +149,11 @@ struct TitleDetailView: View {
         if let existing = myReview(forSeason: target) {
             draftScore = existing.score
             draftComment = existing.comment ?? ""
+            draftExternalReviewUrl = existing.externalReviewUrl ?? ""
         } else {
             draftScore = 3.5
             draftComment = ""
+            draftExternalReviewUrl = ""
         }
         reviewError = nil
         reviewMessage = nil
@@ -828,7 +831,7 @@ struct TitleDetailView: View {
                                             .foregroundStyle(criticPurple)
                                         Text(
                                             title.criticCount > 0
-                                                ? "\(title.criticCount) \(title.criticCount == 1 ? "critic" : "critics")"
+                                                ? "\(title.criticCount) \(title.criticCount == 1 ? "review" : "reviews")"
                                                 : "No critic reviews"
                                         )
                                         .font(.subheadline.weight(.bold))
@@ -1805,32 +1808,36 @@ struct TitleDetailView: View {
                 }
             }
 
-            // Single clean verdict pill + optional Season badge
-            HStack(spacing: 6) {
+            // Verdict pill (hidden on Approved Critic cards — critics keep their own editorial voice) + optional Season badge
+            if !rev.isApprovedCritic || isMultiSeasonTV {
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(v.tier.barFill)
-                        .frame(width: 7, height: 7)
-                    Text(v.message)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(v.tier.accentColor)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(CinemaTheme.subtleFill, in: Capsule())
+                    if !rev.isApprovedCritic {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(v.tier.barFill)
+                                .frame(width: 7, height: 7)
+                            Text(v.message)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(v.tier.accentColor)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(CinemaTheme.subtleFill, in: Capsule())
+                    }
 
-                if isMultiSeasonTV {
-                    Text(rev.seasonNum > 0 ? "S\(rev.seasonNum)" : "Overall")
-                        .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.goldText)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            (rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.gold).opacity(0.15),
-                            in: Capsule()
-                        )
-                        .fixedSize(horizontal: true, vertical: false)
+                    if isMultiSeasonTV {
+                        Text(rev.seasonNum > 0 ? "S\(rev.seasonNum)" : "Overall")
+                            .font(.system(size: 10, weight: .black))
+                            .foregroundStyle(rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.goldText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                (rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.gold).opacity(0.15),
+                                in: Capsule()
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
                 }
             }
 
@@ -1867,6 +1874,29 @@ struct TitleDetailView: View {
                         Haptics.light()
                         expandedRoomReview = rev
                     }
+                }
+            }
+
+            // Direct clickable redirect to Critic's original full review on their website
+            if rev.isApprovedCritic, let externalURL = rev.resolvedExternalReviewURL {
+                let outletLabel = rev.userCriticPublication?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let siteLabel = (outletLabel?.isEmpty == false ? outletLabel! : (rev.externalHostLabel ?? rev.userName))
+                Link(destination: externalURL) {
+                    HStack(spacing: 6) {
+                        Text("Read Full Review at \(siteLabel)")
+                            .font(.caption.weight(.bold))
+                            .lineLimit(1)
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(CinemaTheme.purpleAccent)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.purpleAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(CinemaTheme.purpleAccent.opacity(0.42), lineWidth: 0.9)
+                    )
                 }
             }
 
@@ -1974,25 +2004,48 @@ struct TitleDetailView: View {
                                 .background(v.tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
 
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(v.tier.barFill)
-                                .frame(width: 8, height: 8)
-                            Text(v.message)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(v.tier.badgeForeground)
+                        if !rev.isApprovedCritic {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(v.tier.barFill)
+                                    .frame(width: 8, height: 8)
+                                Text(v.message)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(v.tier.badgeForeground)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(v.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
+                            )
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(v.tier.badgeBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
-                        )
+
+                        if rev.isApprovedCritic, let externalURL = rev.resolvedExternalReviewURL {
+                            let outletLabel = rev.userCriticPublication?.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let siteLabel = (outletLabel?.isEmpty == false ? outletLabel! : (rev.externalHostLabel ?? rev.userName))
+                            Link(destination: externalURL) {
+                                HStack(spacing: 6) {
+                                    Text("Read Full Review at \(siteLabel)")
+                                        .font(.subheadline.weight(.bold))
+                                    Image(systemName: "arrow.up.right.square")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                                .foregroundStyle(CinemaTheme.purpleAccent)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(CinemaTheme.purpleAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(CinemaTheme.purpleAccent.opacity(0.45), lineWidth: 1)
+                                )
+                            }
+                        }
                     }
                     .padding(16)
-                    .cinemaCard(cornerRadius: 18, accentBorder: CinemaTheme.indigo)
+                    .cinemaCard(cornerRadius: 18, accentBorder: rev.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.indigo)
 
                     // Full Uncut User Review (preserves all line breaks)
                     if !trimmedComment.isEmpty {
@@ -2116,9 +2169,11 @@ struct TitleDetailView: View {
                                             if let ex = myReview(forSeason: s.seasonNumber) {
                                                 draftScore = ex.score
                                                 draftComment = ex.comment ?? ""
+                                                draftExternalReviewUrl = ex.externalReviewUrl ?? ""
                                             } else {
                                                 draftScore = 3.5
                                                 draftComment = ""
+                                                draftExternalReviewUrl = ""
                                             }
                                             reviewError = nil
                                             reviewMessage = nil
@@ -2169,9 +2224,11 @@ struct TitleDetailView: View {
                                         if let ex = myReview(forSeason: 0) {
                                             draftScore = ex.score
                                             draftComment = ex.comment ?? ""
+                                            draftExternalReviewUrl = ex.externalReviewUrl ?? ""
                                         } else {
                                             draftScore = 3.5
                                             draftComment = ""
+                                            draftExternalReviewUrl = ""
                                         }
                                         reviewError = nil
                                         reviewMessage = nil
@@ -2228,6 +2285,30 @@ struct TitleDetailView: View {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
                         )
+                    }
+
+                    // Optional direct full-review URL input for Approved Critics
+                    if isCriticUser {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Link to Your Full Review (Optional)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CinemaTheme.purpleAccent)
+                            TextField(
+                                "https://yoursite.com/your-review",
+                                text: $draftExternalReviewUrl
+                            )
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.subheadline)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(12)
+                            .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(CinemaTheme.purpleAccent.opacity(0.35), lineWidth: 1)
+                            )
+                        }
                     }
 
                     if let reviewError {
@@ -2394,7 +2475,9 @@ struct TitleDetailView: View {
                     : "My Verdict",
                 reviewerName: mine.userName,
                 quote: mine.comment,
-                isCriticCard: mine.isApprovedCritic
+                isCriticCard: mine.isApprovedCritic,
+                criticPublication: mine.userCriticPublication,
+                externalReviewHost: mine.externalHostLabel
             )
         }
 
@@ -2417,7 +2500,9 @@ struct TitleDetailView: View {
                 : "My Verdict\(seasonTag)",
             reviewerName: rev.userName,
             quote: rev.comment,
-            isCriticCard: rev.isApprovedCritic
+            isCriticCard: rev.isApprovedCritic,
+            criticPublication: rev.userCriticPublication,
+            externalReviewHost: rev.externalHostLabel
         )
         shareCardPayload = ShareCardSheetState(primary: card, alternate: nil)
     }
@@ -2437,6 +2522,7 @@ struct TitleDetailView: View {
             if let existing = myReview(forSeason: selectedReviewSeason) ?? detail.myReview {
                 self.draftScore = existing.score
                 self.draftComment = existing.comment ?? ""
+                self.draftExternalReviewUrl = existing.externalReviewUrl ?? ""
             }
         } catch {
             // Keep initialTitle rendered cleanly
@@ -2450,12 +2536,16 @@ struct TitleDetailView: View {
         defer { isSavingReview = false }
 
         let targetSeason = isMultiSeasonTV ? selectedReviewSeason : 0
+        let trimmedExternal = appState.user?.isApprovedCritic == true
+            ? draftExternalReviewUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+            : nil
         do {
             let res = try await APIClient.shared.submitReview(
                 slug: title.slug,
                 score: draftScore,
                 comment: draftComment,
-                seasonNumber: targetSeason
+                seasonNumber: targetSeason,
+                externalReviewUrl: trimmedExternal
             )
             self.title = res.title
             appState.broadcastUpdatedTitle(res.title)

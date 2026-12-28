@@ -15,6 +15,8 @@ export async function GET(request: Request) {
     const upcomingParam = searchParams.get("upcoming");
     const includeUpcoming = searchParams.get("includeUpcoming") === "true";
     const windowParam = searchParams.get("window")?.toLowerCase();
+    const sourceParam = searchParams.get("source")?.toLowerCase();
+    const isCriticsSource = sourceParam === "critics";
     const q = searchParams.get("q")?.trim().toLowerCase() ?? "";
     const tier = searchParams.get("tier")?.toLowerCase() as VerdictTier | undefined;
     const genre = searchParams.get("genre")?.trim().toLowerCase() ?? "";
@@ -39,33 +41,42 @@ export async function GET(request: Request) {
       };
     }
 
+    if (upcomingParam !== "true" && isCriticsSource) {
+      where.isUpcoming = false;
+      where.criticScore = { not: null };
+    }
+
     if (upcomingParam !== "true" && tier) {
       where.isUpcoming = false;
-      switch (tier) {
-        case "premium":
-          where.foundersCutScore = { gte: 4.0 };
-          break;
-        case "theater":
-          where.foundersCutScore = { gte: 3.5, lte: 3.7 };
-          break;
-        case "flex":
-          where.foundersCutScore = { gte: 3.0, lte: 3.3 };
-          break;
-        case "home":
-          where.foundersCutScore = { gte: 2.0, lte: 2.7 };
-          break;
-        case "skip":
-          where.foundersCutScore = { lte: 1.7 };
-          break;
+      const scoreRange =
+        tier === "premium"
+          ? { gte: 4.0 }
+          : tier === "theater"
+            ? { gte: 3.5, lte: 3.7 }
+            : tier === "flex"
+              ? { gte: 3.0, lte: 3.3 }
+              : tier === "home"
+                ? { gte: 2.0, lte: 2.7 }
+                : tier === "skip"
+                  ? { lte: 1.7 }
+                  : null;
+      if (scoreRange) {
+        if (isCriticsSource) {
+          where.criticScore = scoreRange;
+        } else {
+          where.foundersCutScore = scoreRange;
+        }
       }
     }
 
     const orderBy: Prisma.TitleOrderByWithRelationInput[] =
       upcomingParam === "true"
         ? [{ releaseDate: "asc" }, { notifyCount: "desc" }]
-        : tier && tier !== "skip"
-          ? [{ foundersCutScore: "desc" }, { releaseDate: "desc" }]
-          : [{ releaseDate: "desc" }, { createdAt: "desc" }];
+        : isCriticsSource
+          ? [{ criticScore: "desc" }, { criticReviewCount: "desc" }, { releaseDate: "desc" }]
+          : tier && tier !== "skip"
+            ? [{ foundersCutScore: "desc" }, { releaseDate: "desc" }]
+            : [{ releaseDate: "desc" }, { createdAt: "desc" }];
 
     const [titles, totalCount, upcomingCount] = await Promise.all([
       prisma.title.findMany({

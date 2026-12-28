@@ -120,6 +120,7 @@ actor APIClient {
     func fetchFilteredTitles(
         type: MediaType? = nil,
         status: ExploreReleaseStatus = .released,
+        source: ExploreScoreSource = .founders,
         tier: VerdictTier? = nil,
         windowDays: Int? = nil
     ) async throws -> TitlesResponse {
@@ -134,6 +135,9 @@ actor APIClient {
             queryItems.append("includeUpcoming=true")
         case .released:
             break
+        }
+        if status != .upcoming, source == .critics {
+            queryItems.append("source=critics")
         }
         if status != .upcoming, let windowDays, windowDays == 30 || windowDays == 60 {
             queryItems.append("window=\(windowDays)d")
@@ -182,13 +186,22 @@ actor APIClient {
         slug: String,
         score: Double,
         comment: String,
-        seasonNumber: Int = 0
+        seasonNumber: Int = 0,
+        externalReviewUrl: String? = nil
     ) async throws -> ReviewSaveResponse {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+        var body: [String: Any] = [
+            "score": score,
+            "comment": comment,
+            "seasonNumber": seasonNumber,
+        ]
+        if let externalReviewUrl {
+            body["externalReviewUrl"] = externalReviewUrl
+        }
         let req = try makeRequest(
             path: "/api/titles/\(encoded)/reviews",
             method: "POST",
-            body: ["score": score, "comment": comment, "seasonNumber": seasonNumber],
+            body: body,
             requiresAuth: true
         )
         return try await send(req)

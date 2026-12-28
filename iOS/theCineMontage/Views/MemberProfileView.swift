@@ -59,10 +59,10 @@ struct MemberProfileView: View {
                             blockedBanner(profile)
                         } else if profile.reviews.isEmpty {
                             VStack(spacing: 10) {
-                                Image(systemName: "film")
+                                Image(systemName: profile.isApprovedCritic ? "star.fill" : "film")
                                     .font(.title2)
-                                    .foregroundStyle(CinemaTheme.textMuted)
-                                Text("No reviews in The Room yet")
+                                    .foregroundStyle(profile.isApprovedCritic ? CinemaTheme.purpleAccent : CinemaTheme.textMuted)
+                                Text(profile.isApprovedCritic ? "No approved critic reviews yet" : "No reviews in The Room yet")
                                     .font(.headline.weight(.bold))
                                     .foregroundStyle(CinemaTheme.textPrimary)
                                 Text("Ratings posted by \(profile.name) will appear here.")
@@ -74,12 +74,23 @@ struct MemberProfileView: View {
                             .cinemaCard(cornerRadius: 20)
                         } else {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("Reviews in The Room (\(profile.reviewCount))")
-                                    .font(.title3.weight(.black))
-                                    .foregroundStyle(CinemaTheme.textPrimary)
+                                HStack(spacing: 6) {
+                                    if profile.isApprovedCritic {
+                                        Image(systemName: "star.fill")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.purpleAccent)
+                                    }
+                                    Text(
+                                        profile.isApprovedCritic
+                                            ? "Approved Critic Reviews (\(profile.reviewCount))"
+                                            : "Reviews in The Room (\(profile.reviewCount))"
+                                    )
+                                        .font(.title3.weight(.black))
+                                        .foregroundStyle(CinemaTheme.textPrimary)
+                                }
 
                                 ForEach(profile.reviews) { review in
-                                    reviewRow(review)
+                                    reviewRow(review, profile: profile)
                                 }
                             }
                         }
@@ -336,67 +347,97 @@ struct MemberProfileView: View {
         .cinemaCard(cornerRadius: 20)
     }
 
-    private func reviewRow(_ review: MemberPublicReviewDTO) -> some View {
-        Button {
-            Haptics.light()
-            Task { await openTitle(slug: review.title.slug) }
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    CachedAsyncImage(urlString: review.title.posterUrl) {
-                        RoundedRectangle(cornerRadius: 10).fill(CinemaTheme.elevated)
-                    }
-                    .frame(width: 54, height: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    private func reviewRow(_ review: MemberPublicReviewDTO, profile: MemberPublicProfileDTO) -> some View {
+        let outletLabel = profile.criticPublication?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let siteLabel = (outletLabel?.isEmpty == false ? outletLabel! : profile.name)
 
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(review.title.title)
-                            .font(.subheadline.weight(.black))
-                            .foregroundStyle(CinemaTheme.textPrimary)
-                            .multilineTextAlignment(.leading)
-
-                        Text("\(review.title.type.displayName) • \(review.title.releaseYear) • \(review.title.language)")
-                            .font(.caption2)
-                            .foregroundStyle(CinemaTheme.textMuted)
-
-                        HStack(spacing: 6) {
-                            Text("\(CineScoring.format(review.score)) / 5")
-                                .font(.caption.weight(.black).monospacedDigit())
-                                .foregroundStyle(review.verdict.tier.scoreBadgeText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(
-                                    review.verdict.tier.scoreBadgeFill,
-                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                )
-
-                            Text(review.verdict.shortTag)
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(review.verdict.tier.accentColor)
+        return VStack(alignment: .leading, spacing: 10) {
+            Button {
+                Haptics.light()
+                Task { await openTitle(slug: review.title.slug) }
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
+                        CachedAsyncImage(urlString: review.title.posterUrl) {
+                            RoundedRectangle(cornerRadius: 10).fill(CinemaTheme.elevated)
                         }
+                        .frame(width: 54, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(review.title.title)
+                                .font(.subheadline.weight(.black))
+                                .foregroundStyle(CinemaTheme.textPrimary)
+                                .multilineTextAlignment(.leading)
+
+                            Text("\(review.title.type.displayName) • \(String(review.title.releaseYear)) • \(review.title.language)")
+                                .font(.caption2)
+                                .foregroundStyle(CinemaTheme.textMuted)
+
+                            HStack(spacing: 6) {
+                                Text("\(CineScoring.format(review.score)) / 5")
+                                    .font(.caption.weight(.black).monospacedDigit())
+                                    .foregroundStyle(review.verdict.tier.scoreBadgeText)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        review.verdict.tier.scoreBadgeFill,
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    )
+
+                                // Hide theCineMontage watch-scale tagline on Approved Critic cards
+                                if !profile.isApprovedCritic {
+                                    Text(review.verdict.shortTag)
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(review.verdict.tier.accentColor)
+                                }
+                            }
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textMuted)
                     }
 
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CinemaTheme.textMuted)
+                    if let comment = review.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
+                        Text(comment)
+                            .font(.subheadline)
+                            .foregroundStyle(CinemaTheme.textSecondary)
+                            .multilineTextAlignment(.leading)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                if let comment = review.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
-                    Text(comment)
-                        .font(.subheadline)
-                        .foregroundStyle(CinemaTheme.textSecondary)
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+            if profile.isApprovedCritic, let externalURL = review.resolvedExternalReviewURL {
+                Link(destination: externalURL) {
+                    HStack(spacing: 6) {
+                        Text("Read Full Review at \(siteLabel)")
+                            .font(.caption.weight(.bold))
+                            .lineLimit(1)
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(CinemaTheme.purpleAccent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.purpleAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(CinemaTheme.purpleAccent.opacity(0.42), lineWidth: 0.9)
+                    )
                 }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .cinemaCard(cornerRadius: 16)
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cinemaCard(cornerRadius: 16)
     }
 
     private func loadProfile() async {

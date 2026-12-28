@@ -28,6 +28,7 @@ struct ExploreFilterPreset: Equatable {
     let id = UUID()
     var type: MediaType? = nil
     var status: ExploreReleaseStatus = .released
+    var source: ExploreScoreSource = .founders
     var tier: VerdictTier? = nil
     var windowDays: Int? = nil
     var sort: ExploreSortOption = .newest

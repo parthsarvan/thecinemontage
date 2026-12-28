@@ -2,8 +2,16 @@ import SwiftUI
 
 enum ExploreSortOption: String, CaseIterable, Identifiable {
     case newest = "Newest Release"
+    case critics = "Highest Approved Critics"
     case foundersCut = "Highest Founder's Cut"
     case room = "Highest The Room"
+
+    var id: String { rawValue }
+}
+
+enum ExploreScoreSource: String, CaseIterable, Identifiable {
+    case founders = "Founder's Cut"
+    case critics = "Approved Critics"
 
     var id: String { rawValue }
 }
@@ -34,6 +42,7 @@ struct ExploreView: View {
     @State private var errorMessage: String?
 
     @State private var searchText = ""
+    @State private var scoreSource: ExploreScoreSource = .founders
     @State private var releaseStatus: ExploreReleaseStatus = .released
     @State private var windowDays: Int? = nil
     @State private var selectedType: MediaType? = nil
@@ -46,6 +55,7 @@ struct ExploreView: View {
     @State private var selectedTitle: PublicTitleDTO?
 
     private var hasActiveFilters: Bool {
+        scoreSource != .founders ||
         releaseStatus != .released ||
         windowDays != nil ||
         selectedType != nil ||
@@ -57,7 +67,7 @@ struct ExploreView: View {
     }
 
     private var currentServerSliceSignature: String {
-        "\(releaseStatus.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")"
+        "\(scoreSource.rawValue)|\(releaseStatus.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")"
     }
 
     private var filterSignature: String {
@@ -95,8 +105,13 @@ struct ExploreView: View {
             if releaseStatus == .released && item.isUpcomingRelease { continue }
             if releaseStatus == .upcoming && !item.isUpcomingRelease { continue }
             if let selectedType, item.type != selectedType { continue }
+            if scoreSource == .critics && item.criticScore == nil { continue }
             if releaseStatus != .upcoming, let selectedTier {
-                if item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier { continue }
+                if scoreSource == .critics {
+                    if item.isUpcomingRelease || item.criticVerdict?.tier != selectedTier { continue }
+                } else {
+                    if item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier { continue }
+                }
             }
             if selectedGenre != "ALL", !item.genres.contains(where: { $0.caseInsensitiveCompare(selectedGenre) == .orderedSame }) {
                 continue
@@ -140,6 +155,16 @@ struct ExploreView: View {
                 keyed.sort {
                     if $0.ts != $1.ts { return $0.ts > $1.ts }
                     return $0.item.foundersCutScore > $1.item.foundersCutScore
+                }
+            case .critics:
+                keyed.sort {
+                    let c0 = $0.item.criticScore ?? -1
+                    let c1 = $1.item.criticScore ?? -1
+                    if abs(c0 - c1) > 1e-6 { return c0 > c1 }
+                    if $0.item.criticCount != $1.item.criticCount {
+                        return $0.item.criticCount > $1.item.criticCount
+                    }
+                    return $0.ts > $1.ts
                 }
             case .foundersCut:
                 keyed.sort {
@@ -206,7 +231,10 @@ struct ExploreView: View {
                             } else {
                                 LazyVGrid(columns: gridColumns, spacing: 16) {
                                     ForEach(cachedFilteredTitles) { item in
-                                        PosterCardView(title: item)
+                                        PosterCardView(
+                                            title: item,
+                                            highlightCritics: scoreSource == .critics
+                                        )
                                             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                             .onTapGesture {
                                                 Haptics.light()
@@ -301,6 +329,20 @@ struct ExploreView: View {
                         }
 
                         if releaseStatus != .upcoming {
+                            filterPill(
+                                scoreSource == .critics ? "★ Critics' Choice ×" : "★ Critics' Choice",
+                                active: scoreSource == .critics,
+                                accent: CinemaTheme.purpleAccent
+                            ) {
+                                if scoreSource == .critics {
+                                    scoreSource = .founders
+                                    if sortOption == .critics { sortOption = .newest }
+                                } else {
+                                    scoreSource = .critics
+                                    sortOption = .critics
+                                }
+                            }
+
                             filterPill(
                                 windowDays == 30 ? "Last 30 Days ×" : "Last 30 Days",
                                 active: windowDays == 30,
@@ -496,6 +538,7 @@ struct ExploreView: View {
     private func consumePendingPresetIfNeeded() -> Bool {
         guard let preset = appState.pendingExplorePreset else { return false }
         searchText = ""
+        scoreSource = preset.source
         releaseStatus = preset.status
         selectedType = preset.type
         selectedTier = preset.tier
@@ -513,6 +556,7 @@ struct ExploreView: View {
 
     private func resetFilters() {
         searchText = ""
+        scoreSource = .founders
         releaseStatus = .released
         windowDays = nil
         selectedType = nil
@@ -520,13 +564,14 @@ struct ExploreView: View {
         selectedGenre = "ALL"
         selectedLanguage = "ALL"
         selectedYear = "ALL"
+        sortOption = .newest
         if !hasFullCatalog {
             Task { await loadFullCatalog() }
         }
     }
 
     /// Smart server-filtered fetch when entering Explore via any row's "See All ->" button:
-    /// pulls ONLY titles matching that row's type/status/tier/window for instant opening.
+    /// pulls ONLY titles matching that row's type/status/source/tier/window for instant opening.
     private func loadSmartFilteredSlice() async {
         let targetSig = currentServerSliceSignature
         isLoading = true
@@ -536,6 +581,7 @@ struct ExploreView: View {
             let res = try await APIClient.shared.fetchFilteredTitles(
                 type: selectedType,
                 status: releaseStatus,
+                source: scoreSource,
                 tier: selectedTier,
                 windowDays: windowDays
             )
