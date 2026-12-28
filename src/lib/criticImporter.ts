@@ -662,9 +662,13 @@ export function extractTitleMetadata(
 
   const isSpoilerVariant = /\bspoilers?\b/i.test(rawTitle);
 
-  // Detect Season N or Part N in headline
+  // Detect Season N or shorthand "S2 Review" / "S2 Premiere" / "S2 Finale" in headline
   let seasonNumber = 0;
-  const seasonMatch = rawTitle.match(/\bseason\s+(\d{1,2})\b/i);
+  const seasonMatch =
+    rawTitle.match(/\bseason\s+(\d{1,2})\b/i) ??
+    rawTitle.match(
+      /\bS(\d{1,2})\b(?=\s*(?:review|premiere|finale|recap|ep|episode|:|-|–|—|$))/i
+    );
   if (seasonMatch) {
     seasonNumber = parseInt(seasonMatch[1], 10) || 0;
   }
@@ -705,7 +709,7 @@ export function extractTitleMetadata(
     }
     const candidate = decodeHtmlEntities(structuredMatch[1])
       .replace(/\s*\(\d{4}\)\s*$/, "")
-      .replace(/\s+Season\s+\d+.*$/i, "")
+      .replace(/\s+(?:Season\s+\d+|S\d{1,2}\b).*$/i, "")
       .trim();
     if (candidate.length >= 2) {
       return {

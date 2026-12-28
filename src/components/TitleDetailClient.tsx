@@ -933,7 +933,7 @@ export function TitleDetailClient({
                           <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
                             <Star className="h-3.5 w-3.5 fill-purple-400 text-purple-300 shrink-0" />
                             Early Critics Score · {title.criticReviewCount}{" "}
-                            {title.criticReviewCount === 1 ? "Critic" : "Critics"}
+                            {title.criticReviewCount === 1 ? "Review" : "Reviews"}
                           </p>
                           <p className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
                             {title.criticVerdict.message}
@@ -1032,8 +1032,8 @@ export function TitleDetailClient({
                             {title.criticReviewCount > 0
                               ? `${title.criticReviewCount} ${
                                   title.criticReviewCount === 1
-                                    ? "critic"
-                                    : "critics"
+                                    ? "review"
+                                    : "reviews"
                                 }`
                               : "No critic reviews"}
                           </p>
