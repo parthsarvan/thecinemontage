@@ -205,6 +205,9 @@ export function TitleDetailClient({
   const [comment, setComment] = useState<string>(
     existingReviewForSelectedSeason?.comment ?? ""
   );
+  const [externalReviewUrl, setExternalReviewUrl] = useState<string>(
+    existingReviewForSelectedSeason?.externalReviewUrl ?? ""
+  );
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -231,6 +234,7 @@ export function TitleDetailClient({
       : null;
     setScore(match?.score ?? 3.5);
     setComment(match?.comment ?? "");
+    setExternalReviewUrl(match?.externalReviewUrl ?? "");
     setShowRateModal(true);
   };
 
@@ -244,6 +248,7 @@ export function TitleDetailClient({
       : null;
     setScore(match?.score ?? 3.5);
     setComment(match?.comment ?? "");
+    setExternalReviewUrl(match?.externalReviewUrl ?? "");
   };
 
   // Sync local editor when user signs in or switches season while modal is open
@@ -251,6 +256,7 @@ export function TitleDetailClient({
     if (existingReviewForSelectedSeason) {
       setScore(existingReviewForSelectedSeason.score);
       setComment(existingReviewForSelectedSeason.comment ?? "");
+      setExternalReviewUrl(existingReviewForSelectedSeason.externalReviewUrl ?? "");
     }
   }, [existingReviewForSelectedSeason?.id]);
 
@@ -341,7 +347,12 @@ export function TitleDetailClient({
       const res = await fetch(`/api/titles/${title.slug}/reviews`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ score, comment, seasonNumber: targetSeason }),
+        body: JSON.stringify({
+          score,
+          comment,
+          seasonNumber: targetSeason,
+          ...(user?.isCritic ? { externalReviewUrl } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -397,6 +408,7 @@ export function TitleDetailClient({
       }
       if (!reviewId || targetId === existingReviewForSelectedSeason?.id) {
         setComment("");
+        setExternalReviewUrl("");
         setScore(3.5);
         setShowRateModal(false);
       }
@@ -505,6 +517,8 @@ export function TitleDetailClient({
           posterUrl: title.posterUrl,
           score: existingUserReview.score,
           isCriticCard: existingUserReview.userIsCritic,
+          criticPublication: existingUserReview.userCriticPublication,
+          externalReviewUrl: existingUserReview.externalReviewUrl,
           reviewerLabel: existingUserReview.userIsCritic
             ? `★ APPROVED CRITIC • ${
                 existingUserReview.userCriticPublication ||
@@ -530,6 +544,8 @@ export function TitleDetailClient({
         posterUrl: title.posterUrl,
         score: rev.score,
         isCriticCard: rev.userIsCritic,
+        criticPublication: rev.userCriticPublication,
+        externalReviewUrl: rev.externalReviewUrl,
         reviewerLabel: rev.userIsCritic
           ? `★ APPROVED CRITIC • ${rev.userCriticPublication || rev.userName}${seasonSuffix}`
           : `${rev.userName} • THE ROOM${seasonSuffix}`,
@@ -1877,17 +1893,42 @@ export function TitleDetailClient({
 
                 <div>
                   <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                    Your Review (optional)
+                    {user?.isCritic
+                      ? "Short Excerpt or Review (optional)"
+                      : "Your Review (optional)"}
                   </label>
                   <textarea
                     rows={5}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     maxLength={1500}
-                    placeholder="What stood out? Worth IMAX, big TV, or skip?"
+                    placeholder={
+                      user?.isCritic
+                        ? "Share a crisp 2–3 line takeaway (or your full take)…"
+                        : "What stood out? Worth IMAX, big TV, or skip?"
+                    }
                     className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-y"
                   />
                 </div>
+
+                {user?.isCritic && (
+                  <div>
+                    <label className="block text-xs font-semibold text-purple-200 mb-1.5">
+                      Link to Your Full Review — Article or Video (optional)
+                    </label>
+                    <input
+                      type="url"
+                      value={externalReviewUrl}
+                      onChange={(e) => setExternalReviewUrl(e.target.value)}
+                      maxLength={500}
+                      placeholder="https://yoursite.com/review-url or https://youtube.com/watch?v=..."
+                      className="w-full rounded-xl border border-purple-400/25 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none"
+                    />
+                    <p className="text-[11px] text-zinc-500 mt-1">
+                      Adds a clickable &ldquo;Read Full Review&rdquo; button on your review card &amp; co-brands your Share Verdict Card.
+                    </p>
+                  </div>
+                )}
 
                 {error && (
                   <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
@@ -1908,7 +1949,9 @@ export function TitleDetailClient({
                         : "Update My Review"
                       : isMultiSeasonSeries
                         ? `Post ${formatSeasonLabel(selectedReviewSeason)} Review`
-                        : "Post to The Room"}
+                        : user?.isCritic
+                          ? "Post Critic Review"
+                          : "Post to The Room"}
                   </button>
 
                   {existingReviewForSelectedSeason && (

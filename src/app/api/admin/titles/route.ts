@@ -10,6 +10,7 @@ import { slugifyTitle } from "@/lib/slug";
 import { parseYouTubeKey } from "@/lib/tmdb";
 import { dispatchReviewLiveNotifications } from "@/lib/notifications";
 import { calibrateSeasonsForSeries, parseStoredSeasons } from "@/lib/seasons";
+import { attachPendingCriticImportsForTitle } from "@/lib/criticImporter";
 
 function isSafeMediaUrl(url: string): boolean {
   if (url.startsWith("/uploads/") || url.startsWith("/posters/")) return true;
@@ -323,7 +324,16 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({ title: toAdminTitle(created) }, { status: 201 });
+    const attachedCriticReviews = await attachPendingCriticImportsForTitle(created);
+    const finalCreated =
+      attachedCriticReviews > 0
+        ? (await prisma.title.findUnique({ where: { id: created.id } })) ?? created
+        : created;
+
+    return NextResponse.json(
+      { title: toAdminTitle(finalCreated), attachedCriticReviews },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("POST /api/admin/titles error:", error);
     return NextResponse.json(

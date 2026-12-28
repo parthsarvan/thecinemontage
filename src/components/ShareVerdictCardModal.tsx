@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Download, Share2, X, Loader2, Sparkles, Check } from "lucide-react";
+import { Download, Share2, X, Loader2, Sparkles, Check, Eye, EyeOff } from "lucide-react";
 import {
   formatScore,
   getVerdict,
@@ -19,6 +19,8 @@ export interface VerdictCardData {
   score: number;
   reviewerLabel: string; // e.g. "THE FOUNDER'S CUT", "★ APPROVED CRITIC • OUTLET", or "RAJ SARVAN • THE ROOM"
   isCriticCard?: boolean;
+  criticPublication?: string | null;
+  externalReviewUrl?: string | null;
   quote?: string | null;
   /** Optional extra pillars shown in a sleek strip when rated */
   criticScore?: number | null;
@@ -136,6 +138,42 @@ function resolveCanvasImageUrl(url: string): string {
   return url;
 }
 
+function extractShortDomain(rawUrl?: string | null): string | null {
+  if (!rawUrl?.trim()) return null;
+  try {
+    return new URL(rawUrl.trim()).hostname.replace(/^www\./i, "").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function drawCenteredMixedLine(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  y: number,
+  prefix: string,
+  prefixFont: string,
+  prefixColor: string,
+  highlight: string,
+  highlightFont: string,
+  highlightColor: string
+) {
+  ctx.textAlign = "left";
+  ctx.font = prefixFont;
+  const w1 = ctx.measureText(prefix).width;
+  ctx.font = highlightFont;
+  const w2 = ctx.measureText(highlight).width;
+  const startX = centerX - (w1 + w2) / 2;
+
+  ctx.font = prefixFont;
+  ctx.fillStyle = prefixColor;
+  ctx.fillText(prefix, startX, y);
+
+  ctx.font = highlightFont;
+  ctx.fillStyle = highlightColor;
+  ctx.fillText(highlight, startX + w1, y);
+}
+
 interface ShareVerdictCardModalProps {
   data: VerdictCardData;
   /** Optional second source (e.g. user's own Room verdict alongside Founder's Cut) */
@@ -157,6 +195,7 @@ export function ShareVerdictCardModal({
     "primary"
   );
   const [aspect, setAspect] = useState<CardAspect>("story");
+  const [showScore, setShowScore] = useState<boolean>(true);
   const [rendering, setRendering] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [sharedOk, setSharedOk] = useState(false);
@@ -165,6 +204,9 @@ export function ShareVerdictCardModal({
     sourceMode === "alternate" && alternateData ? alternateData : data;
   const verdict = getVerdict(activeData.score, activeData.mediaType);
   const palette = tierPalette(verdict.tier);
+  const externalDomain = activeData.isCriticCard
+    ? extractShortDomain(activeData.externalReviewUrl)
+    : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -217,7 +259,7 @@ export function ShareVerdictCardModal({
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
 
-      // Ambient tier glow orb
+      // Ambient tier glow orb (neutral purple/gold glow in Hide Score teaser mode so color never spoils the rating!)
       const radGrad = ctx.createRadialGradient(
         W / 2,
         aspect === "story" ? 720 : 420,
@@ -226,7 +268,12 @@ export function ShareVerdictCardModal({
         aspect === "story" ? 720 : 420,
         540
       );
-      radGrad.addColorStop(0, palette.glow);
+      const ambientGlow = showScore
+        ? palette.glow
+        : activeData.isCriticCard
+          ? "rgba(168, 85, 247, 0.28)"
+          : "rgba(250, 204, 21, 0.22)";
+      radGrad.addColorStop(0, ambientGlow);
       radGrad.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = radGrad;
       ctx.fillRect(0, 0, W, H);
@@ -314,9 +361,9 @@ export function ShareVerdictCardModal({
             (activeData.roomScore !== null &&
               activeData.roomScore !== undefined));
         const boxX = 84;
-        const boxY = curY + 46;
+        const boxY = curY + 38;
         const boxW = W - 168;
-        const boxH = activeData.quote ? 420 : hasExtraPillars ? 366 : 300;
+        const boxH = activeData.quote ? 404 : hasExtraPillars ? 366 : 300;
 
         ctx.fillStyle = "rgba(16, 19, 29, 0.92)";
         drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 32);
@@ -331,38 +378,86 @@ export function ShareVerdictCardModal({
         ctx.textAlign = "left";
         ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
         ctx.fillStyle = activeData.isCriticCard ? "#C084FC" : "#FACC15";
-        ctx.fillText(activeData.reviewerLabel.toUpperCase(), boxX + 44, boxY + 62);
+        ctx.fillText(activeData.reviewerLabel.toUpperCase(), boxX + 44, boxY + 60);
 
-        // Big score tile
+        // Big score tile (or mystery "? / 5" teaser tile when Hide Score is toggled on)
         const tileW = 196;
         const tileH = 136;
         const tileX = boxX + 44;
-        const tileY = boxY + 94;
-        ctx.fillStyle = palette.bg;
-        drawRoundedRect(ctx, tileX, tileY, tileW, tileH, 26);
-        ctx.fill();
+        const tileY = boxY + 90;
+        if (showScore) {
+          ctx.fillStyle = palette.bg;
+          drawRoundedRect(ctx, tileX, tileY, tileW, tileH, 26);
+          ctx.fill();
 
-        ctx.textAlign = "center";
-        ctx.fillStyle = palette.fg;
-        ctx.font = "900 68px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText(formatScore(activeData.score), tileX + tileW / 2, tileY + 84);
-        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText("OUT OF 5", tileX + tileW / 2, tileY + 116);
+          ctx.textAlign = "center";
+          ctx.fillStyle = palette.fg;
+          ctx.font = "900 68px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText(formatScore(activeData.score), tileX + tileW / 2, tileY + 84);
+          ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("OUT OF 5", tileX + tileW / 2, tileY + 116);
+        } else {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+          drawRoundedRect(ctx, tileX, tileY, tileW, tileH, 26);
+          ctx.fill();
+          ctx.strokeStyle = activeData.isCriticCard
+            ? "rgba(192, 132, 252, 0.55)"
+            : "rgba(250, 204, 21, 0.55)";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
 
-        // Verdict headline beside score tile
+          ctx.textAlign = "center";
+          ctx.fillStyle = activeData.isCriticCard ? "#C084FC" : "#FACC15";
+          ctx.font = "900 68px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("?", tileX + tileW / 2, tileY + 84);
+          ctx.fillStyle = "#D4D4D8";
+          ctx.font = "800 20px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("OUT OF 5", tileX + tileW / 2, tileY + 116);
+        }
+
+        // Right of score tile: Critics show their own outlet/byline (no editorial tagline!);
+        // Founder's Cut & The Room show theCineMontage watch verdict (or teaser line when score hidden)!
         ctx.textAlign = "left";
-        ctx.fillStyle = palette.accent;
-        ctx.font = "900 32px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        const verdictLines = wrapText(
-          ctx,
-          verdict.message,
-          boxW - tileW - 120,
-          3
-        );
-        let vy = tileY + 48;
-        for (const vline of verdictLines) {
-          ctx.fillText(vline, tileX + tileW + 34, vy);
-          vy += 42;
+        if (activeData.isCriticCard) {
+          const outletHeading =
+            activeData.criticPublication?.trim() ||
+            activeData.reviewerLabel.replace(/^★\s*APPROVED CRITIC\s*•\s*/i, "").trim();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "900 34px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          const outletLines = wrapText(ctx, outletHeading, boxW - tileW - 120, 2);
+          let oy = tileY + 54;
+          for (const ol of outletLines) {
+            ctx.fillText(ol, tileX + tileW + 34, oy);
+            oy += 42;
+          }
+          ctx.fillStyle = "#C084FC";
+          ctx.font = "700 23px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText(
+            showScore ? "★ Approved Critic Review" : "★ Approved Critic · Tap to See Score",
+            tileX + tileW + 34,
+            oy + 4
+          );
+        } else if (!showScore) {
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "900 32px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("No-Spoiler Verdict Teaser", tileX + tileW + 34, tileY + 56);
+          ctx.fillStyle = "#FACC15";
+          ctx.font = "700 24px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("See the full score & watch call", tileX + tileW + 34, tileY + 98);
+        } else {
+          ctx.fillStyle = palette.accent;
+          ctx.font = "900 32px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          const verdictLines = wrapText(
+            ctx,
+            verdict.message,
+            boxW - tileW - 120,
+            3
+          );
+          let vy = tileY + 48;
+          for (const vline of verdictLines) {
+            ctx.fillText(vline, tileX + tileW + 34, vy);
+            vy += 42;
+          }
         }
 
         // Optional quote OR sleek Critics / The Room mini-strip (only when rated!)
@@ -371,7 +466,7 @@ export function ShareVerdictCardModal({
           ctx.font =
             "italic 600 27px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
           const qLines = wrapText(ctx, `“${activeData.quote}”`, boxW - 88, 3);
-          let qy = tileY + tileH + 58;
+          let qy = tileY + tileH + 54;
           for (const ql of qLines) {
             ctx.fillText(ql, boxX + 44, qy);
             qy += 38;
@@ -416,14 +511,45 @@ export function ShareVerdictCardModal({
           }
         }
 
-        // Footer CTA
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#A1A1AA";
-        ctx.font = "700 26px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText("Read full verdict at", W / 2, H - 115);
-        ctx.fillStyle = "#FACC15";
-        ctx.font = "900 34px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText("thecinemontage.com", W / 2, H - 70);
+        // Footer CTA — Co-branded when Approved Critic has an external website review URL!
+        if (activeData.isCriticCard && externalDomain) {
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#A1A1AA";
+          ctx.font = "800 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("CHECK OUT THE REVIEW", W / 2, H - 152);
+
+          drawCenteredMixedLine(
+            ctx,
+            W / 2,
+            H - 104,
+            "Full review at ",
+            "600 27px -apple-system, BlinkMacSystemFont, Inter, sans-serif",
+            "#D4D4D8",
+            externalDomain,
+            "900 29px -apple-system, BlinkMacSystemFont, Inter, sans-serif",
+            "#C084FC"
+          );
+
+          drawCenteredMixedLine(
+            ctx,
+            W / 2,
+            H - 58,
+            "Quick scores & 2–3 line verdicts on ",
+            "600 24px -apple-system, BlinkMacSystemFont, Inter, sans-serif",
+            "#A1A1AA",
+            "thecinemontage.com",
+            "900 26px -apple-system, BlinkMacSystemFont, Inter, sans-serif",
+            "#FACC15"
+          );
+        } else {
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#A1A1AA";
+          ctx.font = "700 26px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("Read full verdict at", W / 2, H - 115);
+          ctx.fillStyle = "#FACC15";
+          ctx.font = "900 34px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("thecinemontage.com", W / 2, H - 70);
+        }
       } else {
         // === 1:1 SQUARE LAYOUT (X / Feed / WhatsApp) ===
         // Top header
@@ -491,28 +617,75 @@ export function ShareVerdictCardModal({
           ry + 6
         );
 
-        // Score tile
+        // Score tile (or mystery "? / 5" teaser tile when Hide Score is toggled on)
         const tileY = ry + 42;
-        ctx.fillStyle = palette.bg;
-        drawRoundedRect(ctx, rx, tileY, 178, 122, 24);
-        ctx.fill();
+        if (showScore) {
+          ctx.fillStyle = palette.bg;
+          drawRoundedRect(ctx, rx, tileY, 178, 122, 24);
+          ctx.fill();
 
-        ctx.textAlign = "center";
-        ctx.fillStyle = palette.fg;
-        ctx.font = "900 60px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText(formatScore(activeData.score), rx + 89, tileY + 74);
-        ctx.font = "800 18px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText("OUT OF 5", rx + 89, tileY + 104);
+          ctx.textAlign = "center";
+          ctx.fillStyle = palette.fg;
+          ctx.font = "900 60px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText(formatScore(activeData.score), rx + 89, tileY + 74);
+          ctx.font = "800 18px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("OUT OF 5", rx + 89, tileY + 104);
+        } else {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+          drawRoundedRect(ctx, rx, tileY, 178, 122, 24);
+          ctx.fill();
+          ctx.strokeStyle = activeData.isCriticCard
+            ? "rgba(192, 132, 252, 0.55)"
+            : "rgba(250, 204, 21, 0.55)";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
 
-        // Verdict text
+          ctx.textAlign = "center";
+          ctx.fillStyle = activeData.isCriticCard ? "#C084FC" : "#FACC15";
+          ctx.font = "900 60px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("?", rx + 89, tileY + 74);
+          ctx.fillStyle = "#D4D4D8";
+          ctx.font = "800 18px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("OUT OF 5", rx + 89, tileY + 104);
+        }
+
+        // Verdict text (hidden on Approved Critic cards & in Hide Score teaser mode!)
         ctx.textAlign = "left";
-        ctx.fillStyle = palette.accent;
-        ctx.font = "800 28px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        const vLines = wrapText(ctx, verdict.message, rw, 2);
-        let vy = tileY + 168;
-        for (const vl of vLines) {
-          ctx.fillText(vl, rx, vy);
-          vy += 38;
+        if (activeData.isCriticCard) {
+          const outletHeading =
+            activeData.criticPublication?.trim() ||
+            activeData.reviewerLabel.replace(/^★\s*APPROVED CRITIC\s*•\s*/i, "").trim();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "900 30px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          const outletLines = wrapText(ctx, outletHeading, rw, 2);
+          let oy = tileY + 166;
+          for (const ol of outletLines) {
+            ctx.fillText(ol, rx, oy);
+            oy += 38;
+          }
+          ctx.fillStyle = "#C084FC";
+          ctx.font = "700 21px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText(
+            showScore ? "★ Approved Critic Review" : "★ Approved Critic · See Score Online",
+            rx,
+            oy + 4
+          );
+        } else if (!showScore) {
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "800 28px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("No-Spoiler Verdict Teaser", rx, tileY + 168);
+          ctx.fillStyle = "#FACC15";
+          ctx.font = "700 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("Tap link to see full score", rx, tileY + 206);
+        } else {
+          ctx.fillStyle = palette.accent;
+          ctx.font = "800 28px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          const vLines = wrapText(ctx, verdict.message, rw, 2);
+          let vy = tileY + 168;
+          for (const vl of vLines) {
+            ctx.fillText(vl, rx, vy);
+            vy += 38;
+          }
         }
 
         if (activeData.quote) {
@@ -520,7 +693,7 @@ export function ShareVerdictCardModal({
           ctx.font =
             "italic 600 24px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
           const qLines = wrapText(ctx, `“${activeData.quote}”`, W - 128, 3);
-          let qy = 776;
+          let qy = 768;
           for (const ql of qLines) {
             ctx.fillText(ql, 64, qy);
             qy += 36;
@@ -569,14 +742,36 @@ export function ShareVerdictCardModal({
           }
         }
 
-        // Bottom strip
-        ctx.fillStyle = "#FACC15";
-        ctx.font = "900 28px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText("thecinemontage.com", 64, H - 56);
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#A1A1AA";
-        ctx.font = "700 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.fillText("100% Ad-Free Reviews", W - 64, H - 56);
+        // Bottom strip — Co-branded when Approved Critic has an external review link!
+        if (activeData.isCriticCard && externalDomain) {
+          ctx.textAlign = "left";
+          ctx.font = "600 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillStyle = "#D4D4D8";
+          const l1 = "Check out the full review at ";
+          ctx.fillText(l1, 64, H - 82);
+          const l1w = ctx.measureText(l1).width;
+          ctx.font = "900 24px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillStyle = "#C084FC";
+          ctx.fillText(externalDomain, 64 + l1w, H - 82);
+
+          ctx.font = "600 21px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillStyle = "#A1A1AA";
+          const l2 = "Quick scores & 2–3 line verdicts on ";
+          ctx.fillText(l2, 64, H - 44);
+          const l2w = ctx.measureText(l2).width;
+          ctx.font = "900 23px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillStyle = "#FACC15";
+          ctx.fillText("thecinemontage.com", 64 + l2w, H - 44);
+        } else {
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#FACC15";
+          ctx.font = "900 28px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("thecinemontage.com", 64, H - 56);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#A1A1AA";
+          ctx.font = "700 22px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillText("100% Ad-Free Reviews", W - 64, H - 56);
+        }
       }
 
       if (!cancelled) {
@@ -589,7 +784,7 @@ export function ShareVerdictCardModal({
     return () => {
       cancelled = true;
     };
-  }, [aspect, activeData, palette, verdict.message]);
+  }, [aspect, activeData, palette, verdict.message, externalDomain, showScore]);
 
   const handleDownload = () => {
     if (!previewUrl) return;
@@ -609,10 +804,14 @@ export function ShareVerdictCardModal({
       });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
+          const shareCaption =
+            activeData.isCriticCard && activeData.externalReviewUrl
+              ? `Check out the review for "${activeData.title}"!\nFull review: ${activeData.externalReviewUrl}\nQuick scores & 2–3 line verdicts: https://thecinemontage.com/title/${activeData.slug}`
+              : `Check out the verdict for ${activeData.title} on theCineMontage! https://thecinemontage.com/title/${activeData.slug}`;
           await navigator.share({
             files: [file],
             title: `${activeData.title} — theCineMontage Verdict`,
-            text: `Check out the verdict for ${activeData.title} on theCineMontage!`,
+            text: shareCaption,
           });
           setSharedOk(true);
           setTimeout(() => setSharedOk(false), 2000);
@@ -711,6 +910,28 @@ export function ShareVerdictCardModal({
             }`}
           >
             Square / X (1:1)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowScore((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+              !showScore
+                ? "border border-purple-400/55 bg-purple-500/20 text-purple-200"
+                : "border border-white/15 bg-white/5 text-zinc-300 hover:text-white"
+            }`}
+            title="Toggle score visibility for a no-spoiler teaser card"
+          >
+            {showScore ? (
+              <>
+                <EyeOff className="h-3.5 w-3.5" />
+                Hide Score
+              </>
+            ) : (
+              <>
+                <Eye className="h-3.5 w-3.5" />
+                Show Score
+              </>
+            )}
           </button>
         </div>
 

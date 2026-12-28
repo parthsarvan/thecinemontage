@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Trash2, ArrowUpRight, Image as ImageIcon } from "lucide-react";
+import { Trash2, ArrowUpRight, Image as ImageIcon, ExternalLink } from "lucide-react";
 import type { RoomReviewDTO } from "@/lib/serializers";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import { UserAvatar } from "./UserAvatar";
@@ -166,24 +166,28 @@ export function RoomReviewCard({
             </div>
           </div>
 
-          {/* Clean Verdict Tag + Optional Season Pill */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(review.seasonNumber > 0 || (showSeasonTag && mediaType === "TV_SERIES")) && (
-              <span className="inline-flex items-center rounded-full border border-yellow-400/35 bg-yellow-400/12 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-yellow-300 shrink-0">
-                {review.seasonNumber > 0
-                  ? `Season ${review.seasonNumber}`
-                  : "Overall Series"}
-              </span>
-            )}
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/8 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold max-w-full">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${tierStripeClass(verdict.tier)}`}
-              />
-              <span className={`${verdict.accentText} truncate`}>
-                {verdict.message}
-              </span>
+          {/* Clean Verdict Tag (The Room only — keep Critic cards purely in the critic's own voice!) + Optional Season Pill */}
+          {((review.seasonNumber > 0 || (showSeasonTag && mediaType === "TV_SERIES")) || !review.userIsCritic) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(review.seasonNumber > 0 || (showSeasonTag && mediaType === "TV_SERIES")) && (
+                <span className="inline-flex items-center rounded-full border border-yellow-400/35 bg-yellow-400/12 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-yellow-300 shrink-0">
+                  {review.seasonNumber > 0
+                    ? `Season ${review.seasonNumber}`
+                    : "Overall Series"}
+                </span>
+              )}
+              {!review.userIsCritic && (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-white/8 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold max-w-full">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${tierStripeClass(verdict.tier)}`}
+                  />
+                  <span className={`${verdict.accentText} truncate`}>
+                    {verdict.message}
+                  </span>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           {/* Exact user comment preserving line breaks & spacing */}
           {commentText && (
@@ -194,6 +198,26 @@ export function RoomReviewCard({
             >
               {commentText}
             </p>
+          )}
+
+          {/* Direct outbound link back to Approved Critic's full review on their website */}
+          {review.userIsCritic && review.externalReviewUrl && (
+            <div className="pt-0.5">
+              <a
+                href={review.externalReviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/35 bg-purple-500/12 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 hover:border-purple-300/60 transition"
+              >
+                <span>
+                  Read Full Review
+                  {review.userCriticPublication
+                    ? ` at ${review.userCriticPublication}`
+                    : ""}
+                </span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+            </div>
           )}
         </div>
 

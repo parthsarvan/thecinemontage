@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { extractVerifiedImportDomains } from "@/lib/criticImporter";
 
 export async function GET() {
   try {
@@ -59,6 +60,7 @@ export async function GET() {
         publicationName: a.publicationName,
         existingPlatforms: a.existingPlatforms,
         portfolioLinks: a.portfolioLinks,
+        verifiedImportDomains: extractVerifiedImportDomains(a.portfolioLinks),
         bio: a.bio,
         status: a.status,
         adminNotes: a.adminNotes,

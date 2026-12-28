@@ -4,12 +4,17 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
+  Clock,
+  Copy,
   ExternalLink,
   Loader2,
   RefreshCw,
+  ShieldCheck,
+  Sparkles,
   Star,
   XCircle,
 } from "lucide-react";
+import { formatScore } from "@/lib/scoring";
 
 interface AdminCriticApplication {
   id: string;
@@ -22,6 +27,7 @@ interface AdminCriticApplication {
   publicationName: string;
   existingPlatforms: string | null;
   portfolioLinks: string;
+  verifiedImportDomains?: string[];
   bio: string;
   status: "PENDING" | "APPROVED" | "DECLINED" | "REVOKED";
   adminNotes: string | null;
@@ -38,26 +44,94 @@ interface ApprovedCriticItem {
   reviewCount: number;
 }
 
+interface PendingCriticTitleItem {
+  id: string;
+  userId: string;
+  criticName: string;
+  criticPublication: string | null;
+  sourceUrl: string;
+  rawTitle: string;
+  extractedTitle: string;
+  mediaType: "MOVIE" | "TV_SERIES" | null;
+  seasonNumber: number;
+  releaseYear: number | null;
+  originalRating: string | null;
+  score: number | null;
+  excerpt: string | null;
+  createdAt: string;
+}
+
 export function AdminCriticsPanel() {
   const [applications, setApplications] = useState<AdminCriticApplication[]>([]);
   const [approvedCritics, setApprovedCritics] = useState<ApprovedCriticItem[]>([]);
+  const [pendingImports, setPendingImports] = useState<PendingCriticTitleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [syncingQueue, setSyncingQueue] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadCritics = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/critics", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      setApplications(data.applications ?? []);
-      setApprovedCritics(data.approvedCritics ?? []);
+      const [criticsRes, queueRes] = await Promise.all([
+        fetch("/api/admin/critics", { cache: "no-store" }),
+        fetch("/api/admin/critic-imports", { cache: "no-store" }),
+      ]);
+      if (criticsRes.ok) {
+        const data = await criticsRes.json();
+        setApplications(data.applications ?? []);
+        setApprovedCritics(data.approvedCritics ?? []);
+      }
+      if (queueRes.ok) {
+        const qData = await queueRes.json();
+        setPendingImports(qData.items ?? []);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleDismissPendingImport = async (id: string) => {
+    setBusyId(id);
+    try {
+      const res = await fetch("/api/admin/critic-imports", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action: "DISMISS" }),
+      });
+      if (res.ok) {
+        setPendingImports((prev) => prev.filter((item) => item.id !== id));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReconcileQueue = async () => {
+    setSyncingQueue(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/critic-imports", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to sync queued critic reviews.");
+        return;
+      }
+      setFeedback(
+        data.attachedTotal > 0
+          ? `Attached ${data.attachedTotal} queued critic review${data.attachedTotal === 1 ? "" : "s"} to matching catalog titles!`
+          : "Checked catalog — no queued titles matched newly added entries yet."
+      );
+      await loadCritics();
+    } catch {
+      setError("Network error while syncing critic queue.");
+    } finally {
+      setSyncingQueue(false);
+    }
+  };
 
   useEffect(() => {
     loadCritics();
@@ -241,7 +315,7 @@ export function AdminCriticsPanel() {
                 <p className="text-xs text-zinc-300 leading-relaxed">{app.bio}</p>
 
                 {links.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     {links.map((rawLink, idx) => {
                       const href = /^https?:\/\//i.test(rawLink)
                         ? rawLink
@@ -259,6 +333,16 @@ export function AdminCriticsPanel() {
                         </a>
                       );
                     })}
+                    {(app.verifiedImportDomains ?? []).length > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/12 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                        <ShieldCheck className="h-3 w-3 shrink-0" />
+                        Importer Lock: {(app.verifiedImportDomains ?? []).join(", ")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] font-semibold text-zinc-500">
+                        No personal import domain (shared/press sites blocked)
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -266,6 +350,124 @@ export function AdminCriticsPanel() {
           })}
         </div>
       )}
+
+      {/* Pending Critic Title Requests Queue (Titles Critics Reviewed That Aren't in Our DB Yet) */}
+      <div className="pt-4 border-t border-white/10 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-300" />
+              Pending Critic Title Requests ({pendingImports.length})
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Movies &amp; TV series that Approved Critics already reviewed on their own site, waiting to be added to our catalog. Once you add any title in Admin Studio, its waiting critic review &amp; score attach automatically.
+            </p>
+          </div>
+          {pendingImports.length > 0 && (
+            <button
+              type="button"
+              disabled={syncingQueue}
+              onClick={handleReconcileQueue}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 hover:bg-amber-400/25 disabled:opacity-50 transition cursor-pointer"
+            >
+              {syncingQueue ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Attach Matching Now
+            </button>
+          )}
+        </div>
+
+        {pendingImports.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            No missing critic-reviewed titles queued right now.
+          </p>
+        ) : (
+          <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+            {pendingImports.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl border border-white/10 bg-[#08090d] p-3.5"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-white">
+                      {item.extractedTitle}
+                    </span>
+                    {item.releaseYear && (
+                      <span className="text-[11px] text-zinc-400">
+                        ({item.releaseYear})
+                      </span>
+                    )}
+                    {item.mediaType && (
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300">
+                        {item.mediaType === "TV_SERIES" ? "TV" : "Movie"}
+                      </span>
+                    )}
+                    {item.seasonNumber > 0 && (
+                      <span className="rounded bg-yellow-400/15 px-1.5 py-0.5 text-[10px] font-bold text-yellow-300">
+                        S{item.seasonNumber}
+                      </span>
+                    )}
+                    {item.score !== null && (
+                      <span className="rounded bg-purple-500/20 border border-purple-400/35 px-1.5 py-0.5 text-[10px] font-black text-purple-200">
+                        {formatScore(item.score)} / 5
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    Queued by{" "}
+                    <strong className="text-zinc-200">{item.criticName}</strong>
+                    {item.criticPublication ? ` (${item.criticPublication})` : ""}
+                    {item.originalRating ? ` · Original: ${item.originalRating}` : ""}
+                  </p>
+                  {item.excerpt && (
+                    <p className="text-[11px] text-zinc-400 line-clamp-2">
+                      {item.excerpt}
+                    </p>
+                  )}
+                  <a
+                    href={item.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-300 hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    Source review
+                  </a>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(item.extractedTitle);
+                      setCopiedId(item.id);
+                      setTimeout(() => setCopiedId(null), 1500);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                    title="Copy title name to search & add in Admin Studio"
+                  >
+                    <Copy className="h-3 w-3" />
+                    {copiedId === item.id ? "Copied" : "Copy Title"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => handleDismissPendingImport(item.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    <XCircle className="h-3 w-3" />
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

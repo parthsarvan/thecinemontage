@@ -27,6 +27,7 @@ import {
 import { useAuth } from "./AuthProvider";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import { UserAvatar } from "./UserAvatar";
+import { CriticReviewImporter } from "./CriticReviewImporter";
 import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
 import type { PublicTitleDTO } from "@/lib/serializers";
 
@@ -56,6 +57,14 @@ interface AccountDetails {
   isCritic: boolean;
   criticPublication: string | null;
   criticApprovedAt: string | null;
+  approvedImportDomains?: string[];
+  approvedImportScopes?: Array<{
+    kind: "DOMAIN" | "AUTHOR_PATH";
+    host: string;
+    pathPrefix?: string;
+    label: string;
+    suggestedUrl: string;
+  }>;
   createdAt: string;
   reviewCount: number;
   reviews: AccountReview[];
@@ -939,15 +948,29 @@ export function AccountClient() {
                 Links to Past Reviews / Critic Profile(s) *
               </label>
               <textarea
-                rows={2}
+                rows={3}
                 required
                 minLength={6}
                 maxLength={800}
                 value={portfolioLinks}
                 onChange={(e) => setPortfolioLinks(e.target.value)}
-                placeholder="Paste URLs to your published movie/TV reviews, YouTube channel, RT/IMDb/Letterboxd critic page (one per line)..."
+                placeholder="Paste URLs (one per line) — e.g. https://yoursite.com, https://outlet.com/author/your-name/, or your Rotten Tomatoes / IMDb / YouTube profile..."
                 className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none resize-y"
               />
+              <div className="mt-2 rounded-xl border border-purple-400/20 bg-purple-500/[0.06] px-3.5 py-2.5 text-[11px] text-zinc-300 space-y-1">
+                <p className="font-bold text-purple-200">
+                  Tip — Which links unlock our 1-Click Review Importer after approval:
+                </p>
+                <p>
+                  • <strong className="text-white">Own a website, blog, or Substack?</strong> Include your main site URL (e.g. <code>https://yoursite.com</code> or <code>https://name.substack.com</code>).
+                </p>
+                <p>
+                  • <strong className="text-white">Freelance critic at a publication?</strong> Include your personal author page URL (e.g. <code>https://outlet.com/author/your-name/</code>) to import <em>only</em> your own bylined reviews.
+                </p>
+                <p className="text-zinc-400">
+                  • Aggregator &amp; social links (Rotten Tomatoes, IMDb, Letterboxd, YouTube) are great for verifying your credentials — and once approved, you can also attach a direct link to any article or video when posting reviews on individual title pages.
+                </p>
+              </div>
             </div>
 
             <div>
@@ -997,6 +1020,16 @@ export function AccountClient() {
           </p>
         )}
       </section>
+
+      {/* Approved Critic 1-Click Website / RSS Review Importer */}
+      {account.isCritic && (
+        <CriticReviewImporter
+          publicationName={account.criticPublication}
+          approvedDomains={account.approvedImportDomains ?? []}
+          approvedScopes={account.approvedImportScopes ?? []}
+          onImported={loadAccount}
+        />
+      )}
 
       {/* My Watchlist */}
       <section
@@ -1129,11 +1162,16 @@ export function AccountClient() {
         </form>
       </section>
 
-      {/* My Reviews in The Room */}
+      {/* My Reviews (Approved Critic Reviews vs The Room) */}
       <section className="rounded-2xl border border-white/10 bg-[#10131d] p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-white">
-            Your Reviews in The Room ({account.reviewCount})
+          <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+            {account.isCritic && (
+              <Star className="h-4 w-4 fill-purple-400 text-purple-300" />
+            )}
+            {account.isCritic
+              ? `Your Approved Critic Reviews (${account.reviewCount})`
+              : `Your Reviews in The Room (${account.reviewCount})`}
           </h2>
         </div>
 
@@ -1171,9 +1209,11 @@ export function AccountClient() {
                         {formatScore(rev.score)} / 5
                       </span>
                     </div>
-                    <p className={`text-[11px] font-semibold mt-0.5 ${v.accentText}`}>
-                      {v.message}
-                    </p>
+                    {!account.isCritic && (
+                      <p className={`text-[11px] font-semibold mt-0.5 ${v.accentText}`}>
+                        {v.message}
+                      </p>
+                    )}
                     {rev.comment && (
                       <p className="text-xs text-zinc-400 mt-1 line-clamp-2">
                         {rev.comment}
@@ -1262,8 +1302,15 @@ export function AccountClient() {
             </h2>
             <p className="text-xs sm:text-sm text-rose-200/75 mt-1 leading-relaxed">
               Deleting your account permanently removes your profile, sign-in
-              credentials, and all {account.reviewCount} of your reviews from{" "}
-              <strong>The Room</strong>. This action cannot be undone.
+              credentials, and all {account.reviewCount} of your{" "}
+              {account.isCritic ? (
+                <strong>Approved Critic reviews</strong>
+              ) : (
+                <>
+                  reviews from <strong>The Room</strong>
+                </>
+              )}
+              . This action cannot be undone.
             </p>
           </div>
         </div>

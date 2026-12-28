@@ -19,6 +19,7 @@ import {
   UserMinus,
   X,
   Loader2,
+  ExternalLink,
 } from "lucide-react";
 import { formatScore, getVerdict } from "@/lib/scoring";
 import type { MemberPublicProfileDTO } from "@/lib/memberProfile";
@@ -619,7 +620,12 @@ export function MemberProfileClient({
                                 mediaType: rev.title.type,
                                 posterUrl: rev.title.posterUrl,
                                 score: rev.score,
-                                reviewerLabel: `${member.name} • THE ROOM`,
+                                isCriticCard: member.isCritic,
+                                criticPublication: member.criticPublication,
+                                externalReviewUrl: rev.externalReviewUrl,
+                                reviewerLabel: member.isCritic
+                                  ? `★ APPROVED CRITIC • ${member.criticPublication || member.name}`
+                                  : `${member.name} • THE ROOM`,
                                 quote: rev.comment?.trim() || null,
                               })
                             }
@@ -636,6 +642,25 @@ export function MemberProfileClient({
                       <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words">
                         {rev.comment.trim()}
                       </p>
+                    )}
+
+                    {member.isCritic && rev.externalReviewUrl && (
+                      <div>
+                        <a
+                          href={rev.externalReviewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/35 bg-purple-500/12 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 hover:border-purple-300/60 transition"
+                        >
+                          <span>
+                            Read Full Review
+                            {member.criticPublication
+                              ? ` at ${member.criticPublication}`
+                              : ""}
+                          </span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                      </div>
                     )}
                   </div>
                 </article>

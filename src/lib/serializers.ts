@@ -106,6 +106,7 @@ export interface RoomReviewDTO {
   userCriticPublication: string | null;
   score: number;
   comment: string | null;
+  externalReviewUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -506,6 +507,7 @@ export function toRoomReviewDTO(
     userCriticPublication: review.user.criticPublication ?? null,
     score: review.score,
     comment: review.comment,
+    externalReviewUrl: review.externalReviewUrl ?? null,
     createdAt: review.createdAt.toISOString(),
     updatedAt: review.updatedAt.toISOString(),
   };

@@ -6,6 +6,7 @@ import { toPublicTitle, toRoomReviewDTO } from "@/lib/serializers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recalculateTitleScores } from "@/lib/recalculateScores";
 import { isSeasonUpcoming, parseStoredSeasons } from "@/lib/seasons";
+import { validateSafeExternalUrl } from "@/lib/criticImporter";
 
 export async function POST(
   request: Request,
@@ -106,6 +107,31 @@ export async function POST(
     const commentRaw = typeof body.comment === "string" ? body.comment.trim() : "";
     const comment = commentRaw.length > 0 ? commentRaw.slice(0, 1500) : null;
 
+    // Optional external full-review URL for Approved Critics (e.g. freelance IGN / YouTube / blog article)
+    let externalReviewUrlUpdate: { externalReviewUrl?: string | null } = {};
+    if (isApprovedCritic && body.externalReviewUrl !== undefined) {
+      const rawUrl =
+        typeof body.externalReviewUrl === "string"
+          ? body.externalReviewUrl.trim()
+          : "";
+      if (!rawUrl) {
+        externalReviewUrlUpdate = { externalReviewUrl: null };
+      } else {
+        try {
+          externalReviewUrlUpdate = {
+            externalReviewUrl: validateSafeExternalUrl(rawUrl)
+              .toString()
+              .slice(0, 500),
+          };
+        } catch {
+          return NextResponse.json(
+            { error: "Please enter a valid https:// URL for your full review link." },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const review = await prisma.roomReview.upsert({
       where: {
         titleId_userId_seasonNumber: {
@@ -117,6 +143,7 @@ export async function POST(
       update: {
         score: numericScore,
         comment,
+        ...externalReviewUrlUpdate,
       },
       create: {
         titleId: title.id,
@@ -124,6 +151,7 @@ export async function POST(
         seasonNumber,
         score: numericScore,
         comment,
+        ...externalReviewUrlUpdate,
       },
       include: {
         user: {

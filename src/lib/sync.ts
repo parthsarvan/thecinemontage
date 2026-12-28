@@ -34,6 +34,7 @@ import {
   type PlatformScoresInput,
 } from "./scoring";
 import { slugifyTitle } from "./slug";
+import { attachPendingCriticImportsForTitle } from "./criticImporter";
 
 export type SyncIndustry = Exclude<IndustryBucket, "ALL">;
 export type SyncJobType = SyncIndustry | "REFRESH" | "UPCOMING";
@@ -311,7 +312,7 @@ async function createTitleFromDetails(params: {
     }
   }
 
-  return prisma.title.create({
+  const created = await prisma.title.create({
     data: {
       slug,
       tmdbId: details.tmdbId,
@@ -359,6 +360,10 @@ async function createTitleFromDetails(params: {
         : extraScores?.indianExpressScore ?? null,
     },
   });
+
+  // Auto-attach any waiting Approved Critic reviews queued for this title!
+  await attachPendingCriticImportsForTitle(created);
+  return created;
 }
 
 function titleMatchesIndustry(

@@ -7,6 +7,7 @@ export interface MemberPublicReviewDTO {
   score: number;
   verdict: VerdictInfo;
   comment: string | null;
+  externalReviewUrl: string | null;
   createdAt: string;
   updatedAt: string;
   title: {
@@ -79,6 +80,7 @@ export async function loadPublicMemberProfile(
             titleId: true,
             score: true,
             comment: true,
+            externalReviewUrl: true,
             createdAt: true,
             updatedAt: true,
             title: {
@@ -162,7 +164,7 @@ export async function loadPublicMemberProfile(
   }
 
   const publicReviews: MemberPublicReviewDTO[] = member.reviews
-    .filter((r) => !r.title.isUpcoming)
+    .filter((r) => !r.title.isUpcoming || member.isCritic)
     .map((r) => {
       const mediaType = r.title.type as MediaType;
       return {
@@ -170,6 +172,7 @@ export async function loadPublicMemberProfile(
         score: r.score,
         verdict: getVerdict(r.score, mediaType),
         comment: r.comment,
+        externalReviewUrl: r.externalReviewUrl ?? null,
         createdAt: r.createdAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
         title: {

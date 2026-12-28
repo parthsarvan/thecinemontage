@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { recalculateTitleScores } from "@/lib/recalculateScores";
+import { getApprovedCriticScopes } from "@/lib/criticImporter";
 
 export async function GET() {
   try {
@@ -55,6 +56,11 @@ export async function GET() {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
 
+    const approvedImportScopes = user.isCritic
+      ? await getApprovedCriticScopes(user.id)
+      : [];
+    const approvedImportDomains = approvedImportScopes.map((s) => s.label);
+
     return NextResponse.json({
       account: {
         userId: user.id,
@@ -71,6 +77,8 @@ export async function GET() {
         criticApprovedAt: user.criticApprovedAt
           ? user.criticApprovedAt.toISOString()
           : null,
+        approvedImportDomains,
+        approvedImportScopes,
         hasOAuthProvider: Boolean(user.googleSub || user.appleSub),
         createdAt: user.createdAt.toISOString(),
         reviewCount: user.reviews.length,

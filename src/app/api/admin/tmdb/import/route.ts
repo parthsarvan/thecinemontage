@@ -9,6 +9,7 @@ import {
   normalizeIndustryBucket,
 } from "@/lib/tmdb";
 import { resolveScoreOptionA } from "@/lib/sync";
+import { attachPendingCriticImportsForTitle } from "@/lib/criticImporter";
 import { type MediaType } from "@/lib/scoring";
 import { slugifyTitle } from "@/lib/slug";
 
@@ -134,7 +135,7 @@ export async function POST(request: Request) {
           suffix += 1;
         }
 
-        await prisma.title.create({
+        const created = await prisma.title.create({
           data: {
             slug,
             tmdbId: details.tmdbId,
@@ -167,6 +168,7 @@ export async function POST(request: Request) {
             metacriticScore: details.metacriticScore,
           },
         });
+        await attachPendingCriticImportsForTitle(created);
 
         imported += 1;
         importedTitles.push({

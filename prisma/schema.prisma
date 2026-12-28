@@ -53,8 +53,9 @@ model User {
   following          UserFollow[]       @relation("UserFollowing")
   blockedUsers       UserBlock[]        @relation("UserBlocker")
   blockedByUsers     UserBlock[]        @relation("UserBlocked")
-  diaryEntries       WatchDiaryEntry[]
-  criticApplications CriticApplication[]
+  diaryEntries         WatchDiaryEntry[]
+  criticApplications   CriticApplication[]
+  pendingCriticImports PendingCriticImport[]
 }
 
 model CriticApplication {
@@ -153,14 +154,15 @@ model Title {
 }
 
 model RoomReview {
-  id           String   @id @default(cuid())
-  titleId      String
-  userId       String
-  seasonNumber Int      @default(0) // 0 = Movie or Overall Series; 1..N = Specific aired TV season
-  score        Float
-  comment      String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                String   @id @default(cuid())
+  titleId           String
+  userId            String
+  seasonNumber      Int      @default(0) // 0 = Movie or Overall Series; 1..N = Specific aired TV season
+  score             Float
+  comment           String?
+  externalReviewUrl String?  // Optional Approved Critic link back to their full review on their website
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -169,6 +171,30 @@ model RoomReview {
   @@index([titleId])
   @@index([titleId, seasonNumber])
   @@index([userId])
+}
+
+model PendingCriticImport {
+  id             String     @id @default(cuid())
+  userId         String
+  sourceUrl      String
+  rawTitle       String
+  extractedTitle String
+  mediaType      MediaType?
+  seasonNumber   Int        @default(0)
+  releaseYear    Int?
+  originalRating String?
+  score          Float?
+  excerpt        String?
+  publishedAt    DateTime?
+  status         String     @default("PENDING") // PENDING | ATTACHED | DISMISSED
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceUrl])
+  @@index([userId, status])
+  @@index([status, createdAt])
 }
 
 model WatchlistItem {

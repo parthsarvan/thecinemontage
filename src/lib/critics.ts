@@ -1,4 +1,7 @@
-export function extractSafeUrls(raw: string | null | undefined): string[] {
+export function extractSafeUrls(
+  raw: string | null | undefined,
+  maxUrls = 3
+): string[] {
   if (!raw) return [];
 
   const tokens = raw
@@ -35,5 +38,5 @@ export function extractSafeUrls(raw: string | null | undefined): string[] {
     }
   }
 
-  return Array.from(unique).slice(0, 3);
+  return Array.from(unique).slice(0, maxUrls);
 }
