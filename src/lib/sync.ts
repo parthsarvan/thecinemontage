@@ -176,6 +176,31 @@ function isNonScriptedOrWrestlingBroadcast(
 }
 
 /**
+ * Current UTC/GMT calendar date in YYYY-MM-DD format.
+ * Automated batch jobs NEVER unlock Founder's Cut or The Room before releaseDate <= todayGMT.
+ * (Approved Critics remain unlocked early, and Admin manual overrides are always respected.)
+ */
+function getTodayGmtIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function toIsoDateOnly(d: Date | string | null | undefined): string | null {
+  if (!d) return null;
+  if (typeof d === "string") {
+    const trimmed = d.trim().slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+  }
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+function isReleasedByGmt(d: Date | string | null | undefined): boolean {
+  const iso = toIsoDateOnly(d);
+  if (!iso) return false;
+  return iso <= getTodayGmtIso();
+}
+
+/**
  * For movies, returns TMDB's releaseDate.
  * For returning TV series (e.g., Emily in Paris dropping a new season in 2026),
  * prefers the newest ALREADY-AIRED season's airDate (<= today UTC) so an unreleased
@@ -189,7 +214,7 @@ function resolveEffectiveReleaseDate(details: TmdbFullDetails): Date | null {
     return baseDate;
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayGmtIso();
 
   const latestAiredSeason = details.seasons
     .map((s) => s.airDate)
@@ -404,7 +429,7 @@ export async function runIndustrySync(
       for (let page = 1; page <= 2 && addedForType < quota.maxNew; page++) {
         const discovery = await discoverTmdbRecentWindow({
           daysBack: 21,
-          daysAhead: 3,
+          daysAhead: 0, // Strictly <= today GMT (never unlock Founder's Cut or The Room early!)
           type: quota.type,
           industry,
           page,
@@ -435,6 +460,13 @@ export async function runIndustrySync(
             !details.intro ||
             isNonScriptedOrWrestlingBroadcast(quota.type, details.title, details.genres)
           ) {
+            skippedCount += 1;
+            continue;
+          }
+
+          // Strict GMT release-date lock: never auto-publish or graduate before releaseDate <= todayGMT
+          const effectiveRelease = resolveEffectiveReleaseDate(details);
+          if (!isReleasedByGmt(effectiveRelease)) {
             skippedCount += 1;
             continue;
           }
@@ -579,9 +611,11 @@ export async function runIndustrySync(
           where: { tmdbId: bestHit.tmdbId, type: bestHit.type },
         });
 
-        // If already in DB and Indian Express gave a new /5 score, update non-personal titles
+        // If already in DB and Indian Express gave a new /5 score, update released non-personal titles ONLY
+        // (never leak Founder's Cut scores/reviews early onto isUpcoming titles before GMT release date!)
         if (existing) {
           if (
+            !existing.isUpcoming &&
             !existing.isPersonalReview &&
             item.source === "INDIAN_EXPRESS" &&
             item.extractedScore !== null &&
@@ -657,6 +691,28 @@ export async function runIndustrySync(
           if (dupByImdb) continue;
         }
 
+        // Strict GMT release-date lock on early press-embargo RSS reviews (IGN / IE / BH):
+        // If releaseDate > todayGMT, import strictly as Coming Soon (isUpcoming = true, score = 0, no AI review)
+        // so Approved Critics can review early while Founder's Cut & The Room stay locked until release day!
+        const rssEffectiveRelease = resolveEffectiveReleaseDate(details);
+        if (!isReleasedByGmt(rssEffectiveRelease)) {
+          if (rssEffectiveRelease) {
+            await createTitleFromDetails({
+              details,
+              foundersCutScore: 0,
+              isUpcoming: true,
+            });
+            importedCount += 1;
+            rssMatchedCount += 1;
+            importedTitles.push({
+              title: details.title,
+              type: details.type,
+              score: 0,
+            });
+          }
+          continue;
+        }
+
         const extraIeScore =
           item.source === "INDIAN_EXPRESS" ? item.extractedScore : null;
 
@@ -699,6 +755,7 @@ export async function runIndustrySync(
 
       const needsRefresh = await prisma.title.findMany({
         where: {
+          isUpcoming: false,
           isPersonalReview: false,
           imdbId: { not: null },
           language: { in: languages },
@@ -901,13 +958,14 @@ export async function runCatalogRefresh(
 
   try {
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const twoDaysAhead = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const todayGmtIso = getTodayGmtIso();
+    const todayGmtEnd = new Date(`${todayGmtIso}T23:59:59.999Z`);
 
-    // Tier 0: Upcoming titles whose release date has arrived (or within 2 days)
+    // Tier 0: Upcoming titles whose release date has arrived (strictly releaseDate <= today GMT — never early!)
     const dueUpcoming = await prisma.title.findMany({
       where: {
         isUpcoming: true,
-        releaseDate: { lte: twoDaysAhead },
+        releaseDate: { lte: todayGmtEnd },
         OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }],
       },
       orderBy: { releaseDate: "asc" },
@@ -1082,8 +1140,10 @@ export async function runCatalogRefresh(
         let nextIsUpcoming = existing.isUpcoming;
         let graduatedNow = false;
 
-        // Protect Founder's personal reviews from automatic score changes
-        if (!existing.isPersonalReview) {
+        // Protect Founder's personal reviews & manual overrides from automatic score changes,
+        // and NEVER graduate an upcoming title before releaseDate <= today GMT!
+        const canGraduateByGmt = isReleasedByGmt(freshEffectiveReleaseDate);
+        if (!existing.isPersonalReview && (!existing.isUpcoming || canGraduateByGmt)) {
           const recomputed = computeFoundersCutFromPlatforms({
             imdbScore: nextImdb,
             rottenTomatoesScore: nextRt,
@@ -1105,13 +1165,13 @@ export async function runCatalogRefresh(
 
           if (recomputed) {
             nextFoundersCutScore = recomputed.snappedScore;
-            if (existing.isUpcoming) {
+            if (existing.isUpcoming && canGraduateByGmt) {
               nextIsUpcoming = false;
               graduatedNow = true;
             }
           } else if (freshTmdbAvg > 0 && freshTmdbVotes >= minRefreshVotes) {
             nextFoundersCutScore = snapToSteppedScale(freshTmdbAvg / 2);
-            if (existing.isUpcoming) {
+            if (existing.isUpcoming && canGraduateByGmt) {
               nextIsUpcoming = false;
               graduatedNow = true;
             }

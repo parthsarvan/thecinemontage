@@ -145,7 +145,8 @@ export async function PATCH(
         : incomingReview;
 
     // Auto-lock isPersonalReview = true whenever the Founder manually overrides the score
-    // away from the platform formula (unless explicitly set false in the payload).
+    // away from the platform formula OR manually unlocks an upcoming title early before release day
+    // (unless explicitly set false in the payload), so automated batch jobs always respect manual overrides.
     const platformComputed = computeFoundersCutFromPlatforms(platformInputs);
     const manuallyOverrodeScore =
       !nextIsUpcoming &&
@@ -153,10 +154,23 @@ export async function PATCH(
       (!platformComputed ||
         Math.abs(foundersCutScore - platformComputed.snappedScore) > 1e-6);
 
+    const effectiveReleaseForLock =
+      body.releaseDate !== undefined
+        ? parseOptionalDate(body.releaseDate)
+        : existing.releaseDate;
+    const todayGmtIso = new Date().toISOString().slice(0, 10);
+    const manuallyUnlockedEarly =
+      existing.isUpcoming &&
+      !nextIsUpcoming &&
+      Boolean(
+        effectiveReleaseForLock &&
+          effectiveReleaseForLock.toISOString().slice(0, 10) > todayGmtIso
+      );
+
     const nextIsPersonalReview =
       body.isPersonalReview !== undefined
         ? Boolean(body.isPersonalReview)
-        : existing.isPersonalReview || manuallyOverrodeScore;
+        : existing.isPersonalReview || manuallyOverrodeScore || manuallyUnlockedEarly;
 
     // Keep single-aired-season TV shows mirrored when Admin updates the main review/score
     let nextSeasonsPayload: object | undefined = Array.isArray(body.seasons)
