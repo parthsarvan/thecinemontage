@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Search, SlidersHorizontal, X, RotateCcw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Search, SlidersHorizontal, X, RotateCcw, Loader2 } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import type { VerdictTier } from "@/lib/scoring";
 import { getReleaseTimestamp } from "@/lib/feed";
@@ -9,6 +9,9 @@ import { PosterCard } from "./PosterCard";
 
 interface ExploreClientProps {
   initialTitles: PublicTitleDTO[];
+  totalCatalogCount?: number;
+  totalUpcomingCount?: number;
+  isServerFiltered?: boolean;
   initialType?: string;
   initialTier?: string;
   initialStatus?: string;
@@ -33,6 +36,9 @@ const TIER_FILTERS: Array<{ id: VerdictTier | "ALL"; label: string }> = [
 
 export function ExploreClient({
   initialTitles,
+  totalCatalogCount,
+  totalUpcomingCount,
+  isServerFiltered = false,
   initialType = "ALL",
   initialTier = "ALL",
   initialStatus = "released",
@@ -54,6 +60,14 @@ export function ExploreClient({
       : initialWindow?.toLowerCase() === "60d"
         ? "60d"
         : "ALL";
+  const normalizedInitType = initialType || "ALL";
+  const normalizedInitTier = initialTier || "ALL";
+
+  const [titles, setTitles] = useState<PublicTitleDTO[]>(initialTitles);
+  const [hasFullCatalog, setHasFullCatalog] = useState<boolean>(!isServerFiltered);
+  const [isLoadingFullCatalog, setIsLoadingFullCatalog] = useState<boolean>(false);
+  const fullCatalogFetchStarted = useRef<boolean>(false);
+
   const [statusFilter, setStatusFilter] = useState<"RELEASED" | "UPCOMING" | "ALL">(
     normalizedInitStatus
   );
@@ -61,8 +75,8 @@ export function ExploreClient({
     normalizedInitWindow
   );
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
-  const [typeFilter, setTypeFilter] = useState<string>(initialType || "ALL");
-  const [tierFilter, setTierFilter] = useState<string>(initialTier || "ALL");
+  const [typeFilter, setTypeFilter] = useState<string>(normalizedInitType);
+  const [tierFilter, setTierFilter] = useState<string>(normalizedInitTier);
   const [genreFilter, setGenreFilter] = useState<string>(initialGenre || "ALL");
   const [languageFilter, setLanguageFilter] = useState<string>(
     initialLanguage || "ALL"
@@ -70,16 +84,64 @@ export function ExploreClient({
   const [yearFilter, setYearFilter] = useState<string>(initialYear || "ALL");
   const [query, setQuery] = useState<string>(initialQuery || "");
   const [sortBy, setSortBy] = useState<"release" | "founders" | "room" | "added">(
-    "release"
+    normalizedInitTier !== "ALL" && normalizedInitTier !== "skip"
+      ? "founders"
+      : "release"
   );
 
-  // Dynamically derive available Genres, Languages, and Years from catalog
+  // Lazy-load the full catalog ONLY if the user widens/changes filters beyond the fast initial See All slice
+  const ensureFullCatalog = useCallback(async () => {
+    if (hasFullCatalog || fullCatalogFetchStarted.current) return;
+    fullCatalogFetchStarted.current = true;
+    setIsLoadingFullCatalog(true);
+    try {
+      const res = await fetch("/api/titles?includeUpcoming=true", {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.titles)) {
+          setTitles(data.titles);
+          setHasFullCatalog(true);
+        }
+      }
+    } catch {
+      fullCatalogFetchStarted.current = false;
+    } finally {
+      setIsLoadingFullCatalog(false);
+    }
+  }, [hasFullCatalog]);
+
+  useEffect(() => {
+    if (hasFullCatalog) return;
+    const widenedBeyondServerSlice =
+      statusFilter !== normalizedInitStatus ||
+      windowFilter !== normalizedInitWindow ||
+      typeFilter !== normalizedInitType ||
+      tierFilter !== normalizedInitTier;
+    if (widenedBeyondServerSlice) {
+      void ensureFullCatalog();
+    }
+  }, [
+    hasFullCatalog,
+    statusFilter,
+    windowFilter,
+    typeFilter,
+    tierFilter,
+    normalizedInitStatus,
+    normalizedInitWindow,
+    normalizedInitType,
+    normalizedInitTier,
+    ensureFullCatalog,
+  ]);
+
+  // Dynamically derive available Genres, Languages, and Years from loaded titles
   const { availableGenres, availableLanguages, availableYears } = useMemo(() => {
     const genreSet = new Set<string>();
     const langSet = new Set<string>();
     const yearSet = new Set<number>();
 
-    for (const t of initialTitles) {
+    for (const t of titles) {
       t.genres.forEach((g) => genreSet.add(g));
       if (t.language) langSet.add(t.language);
       yearSet.add(t.releaseYear);
@@ -90,7 +152,7 @@ export function ExploreClient({
       availableLanguages: Array.from(langSet).sort((a, b) => a.localeCompare(b)),
       availableYears: Array.from(yearSet).sort((a, b) => b - a),
     };
-  }, [initialTitles]);
+  }, [titles]);
 
   const hasActiveFilters =
     statusFilter !== "RELEASED" ||
@@ -112,12 +174,17 @@ export function ExploreClient({
     setYearFilter("ALL");
     setQuery("");
     setVisibleCount(INITIAL_VISIBLE_COUNT);
+    if (!hasFullCatalog) {
+      void ensureFullCatalog();
+    }
   };
 
-  const upcomingCount = useMemo(
-    () => initialTitles.filter((t) => t.isUpcoming).length,
-    [initialTitles]
-  );
+  const upcomingCount = useMemo(() => {
+    if (!hasFullCatalog && typeof totalUpcomingCount === "number") {
+      return totalUpcomingCount;
+    }
+    return titles.filter((t) => t.isUpcoming).length;
+  }, [hasFullCatalog, totalUpcomingCount, titles]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -130,7 +197,7 @@ export function ExploreClient({
           ? nowMs - 60 * DAY_MS
           : null;
 
-    let list = initialTitles.filter((t) => {
+    let list = titles.filter((t) => {
       if (statusFilter === "RELEASED" && t.isUpcoming) return false;
       if (statusFilter === "UPCOMING" && !t.isUpcoming) return false;
       if (minWindowMs !== null && statusFilter !== "UPCOMING") {
@@ -204,7 +271,7 @@ export function ExploreClient({
 
     return list;
   }, [
-    initialTitles,
+    titles,
     statusFilter,
     windowFilter,
     typeFilter,
@@ -443,14 +510,27 @@ export function ExploreClient({
 
         {/* Live Match Count + Reset */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-          <span className="text-zinc-400">
-            Showing{" "}
-            <strong className="text-white tabular-nums">{filtered.length}</strong>{" "}
-            of{" "}
-            <strong className="text-zinc-300 tabular-nums">
-              {initialTitles.length}
-            </strong>{" "}
-            titles
+          <span className="inline-flex items-center gap-2 text-zinc-400">
+            {isLoadingFullCatalog ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-yellow-400" />
+                Loading full catalog…
+              </>
+            ) : (
+              <>
+                Showing{" "}
+                <strong className="text-white tabular-nums">
+                  {filtered.length}
+                </strong>{" "}
+                of{" "}
+                <strong className="text-zinc-300 tabular-nums">
+                  {hasFullCatalog
+                    ? titles.length
+                    : (totalCatalogCount ?? titles.length)}
+                </strong>{" "}
+                titles
+              </>
+            )}
           </span>
 
           {hasActiveFilters && (
