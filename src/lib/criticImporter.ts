@@ -471,7 +471,7 @@ export function extractRatingFromPost(
 
   // 2. Explicit "Score: X out of 5 stars" or "Rating: X/5" (require score label OR "stars" so random prose like "2 out of 5 movies" never false-matches!)
   const outOf5 = combinedText.match(
-    /(?:(?:reviewer['’]?s?\s+)?(?:score|rating|verdict|grade)\s*:?\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5(?:\s*stars?)?|(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5\s*stars?)\b/i
+    /(?:\b(?:reviewer['’]?s?\s+)?(?:score|rating|verdict|grade)\s*:?\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5(?:\s*stars?)?|\b(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*5\s*stars?)\b/i
   );
   if (outOf5) {
     const val = parseFloat(outOf5[1] ?? outOf5[2]);
@@ -485,7 +485,7 @@ export function extractRatingFromPost(
 
   // 3. Explicit X/10 or "X out of 10"
   const outOf10 = combinedText.match(
-    /(?:score|rating|verdict|grade)\s*:?\s*(\d(?:\.\d{1,2})?|10(?:\.0)?)\s*(?:out of|\/)\s*10\b/i
+    /\b(?:score|rating|verdict|grade)\s*:?\s*(\d(?:\.\d{1,2})?|10(?:\.0)?)\s*(?:out of|\/)\s*10\b/i
   );
   if (outOf10) {
     const val = parseFloat(outOf10[1]);
@@ -499,7 +499,7 @@ export function extractRatingFromPost(
 
   // 4. Classic newspaper 4-star scale (require explicit label + "stars" or "/4" after label)
   const outOf4 = combinedText.match(
-    /(?:score|rating|verdict)\s*:\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*4(?:\s*stars?)?\b/i
+    /\b(?:score|rating|verdict)\s*:\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*4(?:\s*stars?)?\b/i
   );
   if (outOf4) {
     const val = parseFloat(outOf4[1]);
@@ -513,7 +513,7 @@ export function extractRatingFromPost(
 
   // 5. Percentage / 100 scale (e.g. "Rating: 85/100" or "Score: 85%")
   const outOf100 = combinedText.match(
-    /(?:score|rating|verdict)\s*:?\s*(\d{1,3})\s*(?:\/\s*100|%)/i
+    /\b(?:score|rating|verdict)\s*:?\s*(\d{1,3})\s*(?:\/\s*100|%)/i
   );
   if (outOf100) {
     const val = parseInt(outOf100[1], 10);
@@ -525,9 +525,9 @@ export function extractRatingFromPost(
     }
   }
 
-  // 6. Letter Grades (e.g. "Grade: B+" or "Rating: A-")
+  // 6. Letter Grades — require word boundary, explicit colon, and UPPERCASE grade so prose like "upgraded" or "score a" never false-matches!
   const letterMatch = combinedText.match(
-    /(?:grade|rating|score|verdict)\s*:?\s*([ABCDF][+-]?)(?:\b|(?=\s|$))/i
+    /\b(?:[Gg]rade|[Rr]ating|[Ss]core|[Vv]erdict|GRADE|RATING|SCORE|VERDICT)\s*:\s*([ABCDF][+-]?)(?:\b|(?=\s|$|[.,!]))/
   );
   if (letterMatch) {
     const g = letterMatch[1].toUpperCase();
@@ -554,8 +554,8 @@ export function extractRatingFromPost(
     }
   }
 
-  // 7. Unicode stars (★★★★½)
-  const starGlyphs = combinedText.match(/([★⭐]{1,5}(?:½)?)/);
+  // 7. Unicode stars (★★★★½ or spaced "★★ ★★ ★")
+  const starGlyphs = combinedText.match(/([★⭐](?:\s*[★⭐]){0,4}(?:\s*½)?)/);
   if (starGlyphs) {
     const full = (starGlyphs[1].match(/[★⭐]/g) ?? []).length;
     const half = starGlyphs[1].includes("½") ? 0.5 : 0;
