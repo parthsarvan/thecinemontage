@@ -107,7 +107,7 @@ struct ShowcaseFeedView: View {
                                 }
                             )
 
-                            // Coming Soon Carousel — Tap Notify Me to get alerted when reviewed
+                            // Row 2: Coming Soon (Next 60 Days, up to 30 tiles)
                             if !feed.upcomingList.isEmpty {
                                 PosterCarouselView(
                                     heading: mode == .movies
@@ -115,7 +115,9 @@ struct ShowcaseFeedView: View {
                                         : mode == .series
                                             ? "Coming Soon — Upcoming TV Series"
                                             : "Coming Soon on theCineMontage",
-                                    subtitle: "Tap Notify Me — we'll send a push alert when The Founder's Cut drops",
+                                    subtitle: feed.upcoming60Count > feed.upcomingList.count
+                                        ? "Showing \(feed.upcomingList.count) of \(feed.upcoming60Count) releasing in the next 60 days · tap Notify Me"
+                                        : "Releasing in the next 60 days — tap Notify Me to get alerted when The Founder's Cut drops",
                                     titles: feed.upcomingList,
                                     onSelect: { selectedTitle = $0 },
                                     onSeeAll: {
@@ -127,13 +129,7 @@ struct ShowcaseFeedView: View {
                                 )
                             }
 
-                            // Tonight's Pick — 10-Second Platform + Cinema + Mood Finder
-                            TonightsPickView(defaultType: mode.mediaType) { picked in
-                                selectedTitle = picked
-                            }
-                            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
-
-                            // Member Watchlist (filtered automatically by mode)
+                            // Member Watchlist (only shown if signed in with saved titles)
                             let saved = appState.watchlist(for: mode.mediaType)
                             if !saved.isEmpty {
                                 PosterCarouselView(
@@ -148,37 +144,18 @@ struct ShowcaseFeedView: View {
                                 )
                             }
 
-                            // Row 2: IMAX, Dolby & 4K Must-Watches (Last 60 Days, Newest -> Oldest)
+                            // Row 3: Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles)
                             PosterCarouselView(
                                 heading: mode == .movies
-                                    ? "IMAX, Dolby, 3D & 4DX Must-Watches"
+                                    ? "IMAX & Dolby Must-Watches (4.0 – 5.0)"
                                     : mode == .series
-                                        ? "4K Big-TV Must-Binges"
-                                        : "IMAX, Dolby & 4K Must-Watches",
-                                subtitle: feed.premium60DayCount > 0
-                                    ? "4.0 – 5.0 standouts from the last 60 days — newest to oldest"
-                                    : "Newest 4.0 – 5.0 standouts — newest to oldest",
-                                titles: feed.premiumRecentTitles,
-                                onSelect: { selectedTitle = $0 },
-                                onSeeAll: {
-                                    appState.openExplore(preset: ExploreFilterPreset(
-                                        type: mode.mediaType,
-                                        status: .released,
-                                        tier: .premium,
-                                        windowDays: feed.premium60DayCount > 0 ? 60 : nil,
-                                        sort: .newest
-                                    ))
-                                }
-                            )
-
-                            // Row 3: Top Rated by Stars (4.0 - 5.0)
-                            PosterCarouselView(
-                                heading: mode == .movies
-                                    ? "Top Rated Movies by Stars (4.0 – 5.0)"
-                                    : mode == .series
-                                        ? "Top Rated TV Series by Stars (4.0 – 5.0)"
-                                        : "Top Rated by Stars (4.0 – 5.0)",
-                                subtitle: "Highest-scored releases across the catalog",
+                                        ? "4K Big-TV Must-Binges (4.0 – 5.0)"
+                                        : "IMAX, Dolby & 4K Must-Watches (4.0 – 5.0)",
+                                subtitle: mode == .series
+                                    ? "Highest-scored TV series across the catalog — ranked by stars"
+                                    : mode == .movies
+                                        ? "Highest-scored movies across the catalog — ranked by stars"
+                                        : "Highest-scored movies & TV series across the catalog — ranked by stars",
                                 titles: feed.topRatedTitles,
                                 onSelect: { selectedTitle = $0 },
                                 onSeeAll: {
@@ -191,14 +168,18 @@ struct ShowcaseFeedView: View {
                                 }
                             )
 
-                            // Row 4: Big Screen & Big TV Picks (3.5 - 3.7)
+                            // Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles)
                             PosterCarouselView(
                                 heading: mode == .movies
-                                    ? "Big Screen Recommended (3.5 – 3.7)"
+                                    ? "Big Screen Picks (3.5 – 3.7)"
                                     : mode == .series
                                         ? "Big-Screen Binge Worthy (3.5 – 3.7)"
                                         : "Big Screen & Big TV Picks (3.5 – 3.7)",
-                                subtitle: "Ranked by Founder's Cut stars",
+                                subtitle: mode == .series
+                                    ? "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by stars"
+                                    : mode == .movies
+                                        ? "Grab your popcorn — 3.5 – 3.7 theater films ranked by stars"
+                                        : "Strong theater-worthy films & big-screen binges ranked by stars",
                                 titles: feed.bigScreenPicks,
                                 onSelect: { selectedTitle = $0 },
                                 onSeeAll: {
@@ -211,83 +192,84 @@ struct ShowcaseFeedView: View {
                                 }
                             )
 
-                            if mode == .all {
-                                PosterCarouselView(
-                                    heading: "Movies",
-                                    subtitle: "Newest theatrical & streaming films",
-                                    titles: feed.movies,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: .movie,
-                                            status: .released,
-                                            sort: .newest
-                                        ))
-                                    }
-                                )
+                            // Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles)
+                            PosterCarouselView(
+                                heading: mode == .series
+                                    ? "Easy Weekend Watches (3.0 – 3.3)"
+                                    : "Theater or Couch Picks (3.0 – 3.3)",
+                                subtitle: mode == .series
+                                    ? "TV or tablet ready — ranked by stars"
+                                    : mode == .movies
+                                        ? "Works great in theater or at home — ranked by stars"
+                                        : "Works great in theater, TV, or couch — ranked by stars",
+                                titles: feed.flexPicks,
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .flex,
+                                        sort: .foundersCut
+                                    ))
+                                }
+                            )
 
-                                PosterCarouselView(
-                                    heading: "TV Series",
-                                    subtitle: "Newest series & binge verdicts",
-                                    titles: feed.tvSeries,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: .tvSeries,
-                                            status: .released,
-                                            sort: .newest
-                                        ))
-                                    }
-                                )
-
-                                PosterCarouselView(
-                                    heading: "Couch Night & Weekend Watches (2.0 – 3.3)",
-                                    subtitle: "Easy home & weekend watches ranked by stars",
-                                    titles: feed.couchAndWeekend,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: nil,
-                                            status: .released,
-                                            tier: .flex,
-                                            sort: .foundersCut
-                                        ))
-                                    }
-                                )
-                            } else {
-                                PosterCarouselView(
-                                    heading: mode == .series
-                                        ? "Easy Weekend Watches (3.0 – 3.3)"
-                                        : "Theater or Couch Picks (3.0 – 3.3)",
-                                    subtitle: "Ranked by stars",
-                                    titles: feed.flexPicks,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: mode.mediaType,
-                                            status: .released,
-                                            tier: .flex,
-                                            sort: .foundersCut
-                                        ))
-                                    }
-                                )
-
-                                PosterCarouselView(
-                                    heading: mode == .series
+                            // Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles)
+                            PosterCarouselView(
+                                heading: mode == .movies
+                                    ? "Couch Night Watches (2.0 – 2.7)"
+                                    : mode == .series
                                         ? "Optional Watches (2.0 – 2.7)"
-                                        : "Couch Night Watches (2.0 – 2.7)",
-                                    subtitle: "Ranked by stars",
-                                    titles: feed.homeOnlyPicks,
+                                        : "Couch Night & Optional Watches (2.0 – 2.7)",
+                                subtitle: mode == .series
+                                    ? "Watch only if you're out of shows — ranked by stars"
+                                    : mode == .movies
+                                        ? "Skip the ticket and save it for couch night — ranked by stars"
+                                        : "Skip the ticket — save these for a casual couch night",
+                                titles: feed.homeOnlyPicks,
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .home,
+                                        sort: .foundersCut
+                                    ))
+                                }
+                            )
+
+                            // Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles)
+                            if !feed.skipList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Hard Passes (0 – 1.7)"
+                                        : mode == .series
+                                            ? "Leave It on the Shelf (0 – 1.7)"
+                                            : "Hard Passes — Skip These (0 – 1.7)",
+                                    subtitle: mode == .series
+                                        ? "Leave it on the shelf — newest total skips to avoid"
+                                        : mode == .movies
+                                            ? "Protect your two hours — newest hard passes to avoid"
+                                            : "Protect your time — newest hard passes & total skips to avoid",
+                                    titles: feed.skipList,
                                     onSelect: { selectedTitle = $0 },
                                     onSeeAll: {
                                         appState.openExplore(preset: ExploreFilterPreset(
                                             type: mode.mediaType,
                                             status: .released,
-                                            tier: .home,
-                                            sort: .foundersCut
+                                            tier: .skip,
+                                            sort: .newest
                                         ))
                                     }
                                 )
+                            }
+
+                            // Row 8 (Home Only): Tonight's Pick — 10-Second Finder
+                            if mode == .all {
+                                TonightsPickView(defaultType: nil) { picked in
+                                    selectedTitle = picked
+                                }
+                                .padding(.horizontal, sizeClass == .regular ? 28 : 16)
                             }
 
                             // Verdict Guide Card

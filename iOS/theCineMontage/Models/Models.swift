@@ -381,6 +381,7 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
 struct HomeFeedDTO: Codable {
     let heroTitles: [PublicTitleDTO]
     let upcomingTitles: [PublicTitleDTO]?
+    let upcoming60DayCount: Int?
     let latestTitles: [PublicTitleDTO]
     let latest30DayCount: Int
     let premiumRecentTitles: [PublicTitleDTO]
@@ -389,12 +390,21 @@ struct HomeFeedDTO: Codable {
     let bigScreenPicks: [PublicTitleDTO]
     let flexPicks: [PublicTitleDTO]
     let homeOnlyPicks: [PublicTitleDTO]
+    let skipPicks: [PublicTitleDTO]?
     let movies: [PublicTitleDTO]
     let tvSeries: [PublicTitleDTO]
     let couchAndWeekend: [PublicTitleDTO]
 
     var upcomingList: [PublicTitleDTO] {
         upcomingTitles ?? []
+    }
+
+    var upcoming60Count: Int {
+        upcoming60DayCount ?? upcomingList.count
+    }
+
+    var skipList: [PublicTitleDTO] {
+        skipPicks ?? []
     }
 
     func replacing(_ updated: PublicTitleDTO) -> HomeFeedDTO {
@@ -404,6 +414,7 @@ struct HomeFeedDTO: Codable {
         return HomeFeedDTO(
             heroTitles: swap(heroTitles),
             upcomingTitles: upcomingTitles.map(swap),
+            upcoming60DayCount: upcoming60DayCount,
             latestTitles: swap(latestTitles),
             latest30DayCount: latest30DayCount,
             premiumRecentTitles: swap(premiumRecentTitles),
@@ -412,6 +423,7 @@ struct HomeFeedDTO: Codable {
             bigScreenPicks: swap(bigScreenPicks),
             flexPicks: swap(flexPicks),
             homeOnlyPicks: swap(homeOnlyPicks),
+            skipPicks: skipPicks.map(swap),
             movies: swap(movies),
             tvSeries: swap(tvSeries),
             couchAndWeekend: swap(couchAndWeekend)
@@ -800,7 +812,11 @@ struct OAuthStatusResponse: Codable {
 
 // MARK: - API Response Envelopes
 struct FeedResponse: Codable { let feed: HomeFeedDTO }
-struct TitlesResponse: Codable { let titles: [PublicTitleDTO] }
+struct TitlesResponse: Codable {
+    let titles: [PublicTitleDTO]
+    let totalCount: Int?
+    let upcomingCount: Int?
+}
 struct TitleDetailResponse: Codable {
     let title: PublicTitleDTO
     let reviews: [RoomReviewDTO]

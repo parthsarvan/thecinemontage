@@ -116,6 +116,36 @@ actor APIClient {
         return res.titles
     }
 
+    /// Smart server-filtered catalog fetch for instant "See All ->" navigation (pulls only matching rows).
+    func fetchFilteredTitles(
+        type: MediaType? = nil,
+        status: ExploreReleaseStatus = .released,
+        tier: VerdictTier? = nil,
+        windowDays: Int? = nil
+    ) async throws -> TitlesResponse {
+        var queryItems: [String] = []
+        if let type {
+            queryItems.append("type=\(type.rawValue)")
+        }
+        switch status {
+        case .upcoming:
+            queryItems.append("upcoming=true")
+        case .all:
+            queryItems.append("includeUpcoming=true")
+        case .released:
+            break
+        }
+        if status != .upcoming, let windowDays, windowDays == 30 || windowDays == 60 {
+            queryItems.append("window=\(windowDays)d")
+        }
+        if status != .upcoming, let tier {
+            queryItems.append("tier=\(tier.rawValue)")
+        }
+        let suffix = queryItems.isEmpty ? "" : "?\(queryItems.joined(separator: "&"))"
+        let req = try makeRequest(path: "/api/titles\(suffix)")
+        return try await send(req)
+    }
+
     func fetchTitleDetail(slug: String) async throws -> TitleDetailResponse {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
         let req = try makeRequest(path: "/api/titles/\(encoded)")

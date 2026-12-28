@@ -26,6 +26,10 @@ struct ExploreView: View {
     @State private var availableLanguages: [String] = []
     @State private var availableYears: [Int] = []
     @State private var upcomingCount: Int = 0
+    @State private var totalCatalogCount: Int = 0
+    @State private var hasFullCatalog: Bool = false
+    @State private var isLoadingFullCatalog: Bool = false
+    @State private var loadedSliceSignature: String? = nil
     @State private var isLoading = true
     @State private var errorMessage: String?
 
@@ -52,15 +56,28 @@ struct ExploreView: View {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    private var filterSignature: String {
-        "\(allTitles.count)|\(releaseStatus.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")|\(selectedGenre)|\(selectedLanguage)|\(selectedYear)|\(sortOption.rawValue)|\(searchText)"
+    private var currentServerSliceSignature: String {
+        "\(releaseStatus.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")"
     }
 
-    private func rebuildFilterMetadata() {
+    private var filterSignature: String {
+        "\(allTitles.count)|\(currentServerSliceSignature)|\(selectedGenre)|\(selectedLanguage)|\(selectedYear)|\(sortOption.rawValue)|\(searchText)"
+    }
+
+    private func rebuildFilterMetadata(serverTotal: Int? = nil, serverUpcoming: Int? = nil) {
         availableGenres = Array(Set(allTitles.flatMap { $0.genres })).sorted()
         availableLanguages = Array(Set(allTitles.map { $0.language })).sorted()
         availableYears = Array(Set(allTitles.map { $0.releaseYear })).sorted(by: >)
-        upcomingCount = allTitles.filter { $0.isUpcomingRelease }.count
+        if let serverTotal {
+            totalCatalogCount = max(serverTotal, allTitles.count)
+        } else if hasFullCatalog {
+            totalCatalogCount = allTitles.count
+        }
+        if let serverUpcoming {
+            upcomingCount = serverUpcoming
+        } else if hasFullCatalog {
+            upcomingCount = allTitles.filter { $0.isUpcomingRelease }.count
+        }
     }
 
     /// Runs ONLY when filter criteria or catalog actually change (never during scrolling!),
@@ -111,6 +128,11 @@ struct ExploreView: View {
             keyed.sort {
                 if $0.ts != $1.ts { return $0.ts < $1.ts }
                 return $0.item.waitingCount > $1.item.waitingCount
+            }
+        } else if selectedTier == .skip && sortOption == .newest {
+            keyed.sort {
+                if $0.ts != $1.ts { return $0.ts > $1.ts }
+                return $0.item.foundersCutScore < $1.item.foundersCutScore
             }
         } else {
             switch sortOption {
@@ -199,7 +221,11 @@ struct ExploreView: View {
                         .padding(.bottom, 32)
                     }
                     .refreshable {
-                        await loadTitles()
+                        if hasFullCatalog {
+                            await loadFullCatalog()
+                        } else {
+                            await loadSmartFilteredSlice()
+                        }
                     }
                 }
             }
@@ -216,16 +242,29 @@ struct ExploreView: View {
             }
         }
         .task {
-            consumePendingPresetIfNeeded()
-            if allTitles.isEmpty {
-                await loadTitles()
+            let consumedPreset = consumePendingPresetIfNeeded()
+            if consumedPreset {
+                if !hasFullCatalog {
+                    await loadSmartFilteredSlice()
+                }
+            } else if allTitles.isEmpty {
+                await loadFullCatalog()
             }
         }
         .onAppear {
-            consumePendingPresetIfNeeded()
+            if consumePendingPresetIfNeeded(), !hasFullCatalog {
+                Task { await loadSmartFilteredSlice() }
+            }
         }
         .onChange(of: appState.pendingExplorePreset) { _, _ in
-            consumePendingPresetIfNeeded()
+            if consumePendingPresetIfNeeded(), !hasFullCatalog {
+                Task { await loadSmartFilteredSlice() }
+            }
+        }
+        .onChange(of: currentServerSliceSignature) { _, newSig in
+            if !hasFullCatalog, let loaded = loadedSliceSignature, loaded != newSig {
+                Task { await loadFullCatalog() }
+            }
         }
         .onChange(of: filterSignature) { _, _ in
             recomputeFilteredTitles()
@@ -382,9 +421,20 @@ struct ExploreView: View {
 
     private var resultCountBar: some View {
         HStack {
-            Text("Showing \(cachedFilteredTitles.count) of \(allTitles.count) titles")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(CinemaTheme.textMuted)
+            if isLoadingFullCatalog {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .scaleEffect(0.75)
+                        .tint(CinemaTheme.goldText)
+                    Text("Loading full catalog…")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                }
+            } else {
+                Text("Showing \(cachedFilteredTitles.count) of \(max(totalCatalogCount, allTitles.count)) titles")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CinemaTheme.textMuted)
+            }
             Spacer()
             if hasActiveFilters {
                 Button {
@@ -442,8 +492,9 @@ struct ExploreView: View {
         .liquidGlassPill(borderTint: active ? CinemaTheme.goldText : nil, interactive: true)
     }
 
-    private func consumePendingPresetIfNeeded() {
-        guard let preset = appState.pendingExplorePreset else { return }
+    @discardableResult
+    private func consumePendingPresetIfNeeded() -> Bool {
+        guard let preset = appState.pendingExplorePreset else { return false }
         searchText = ""
         releaseStatus = preset.status
         selectedType = preset.type
@@ -454,6 +505,10 @@ struct ExploreView: View {
         selectedYear = "ALL"
         sortOption = preset.sort
         appState.pendingExplorePreset = nil
+        if !hasFullCatalog {
+            loadedSliceSignature = nil
+        }
+        return true
     }
 
     private func resetFilters() {
@@ -465,14 +520,50 @@ struct ExploreView: View {
         selectedGenre = "ALL"
         selectedLanguage = "ALL"
         selectedYear = "ALL"
+        if !hasFullCatalog {
+            Task { await loadFullCatalog() }
+        }
     }
 
-    private func loadTitles() async {
+    /// Smart server-filtered fetch when entering Explore via any row's "See All ->" button:
+    /// pulls ONLY titles matching that row's type/status/tier/window for instant opening.
+    private func loadSmartFilteredSlice() async {
+        let targetSig = currentServerSliceSignature
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
-            allTitles = try await APIClient.shared.fetchAllTitles()
+            let res = try await APIClient.shared.fetchFilteredTitles(
+                type: selectedType,
+                status: releaseStatus,
+                tier: selectedTier,
+                windowDays: windowDays
+            )
+            allTitles = res.titles
+            loadedSliceSignature = targetSig
+            rebuildFilterMetadata(serverTotal: res.totalCount, serverUpcoming: res.upcomingCount)
+            recomputeFilteredTitles()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Full catalog load used when opening Explore directly or widening filters beyond a "See All" slice.
+    private func loadFullCatalog() async {
+        if allTitles.isEmpty {
+            isLoading = true
+        } else {
+            isLoadingFullCatalog = true
+        }
+        errorMessage = nil
+        defer {
+            isLoading = false
+            isLoadingFullCatalog = false
+        }
+        do {
+            allTitles = try await APIClient.shared.fetchAllTitles(includeUpcoming: true)
+            hasFullCatalog = true
+            loadedSliceSignature = nil
             rebuildFilterMetadata()
             recomputeFilteredTitles()
         } catch {
