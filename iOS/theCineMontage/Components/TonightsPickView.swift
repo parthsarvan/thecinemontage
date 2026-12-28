@@ -179,13 +179,7 @@ struct TonightsPickView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
                         ForEach(displayedPicks) { item in
-                            Button {
-                                Haptics.light()
-                                onSelect(item)
-                            } label: {
-                                PosterCardView(title: item, fixedWidth: 152)
-                            }
-                            .buttonStyle(.plain)
+                            PosterCardView(title: item, fixedWidth: 152, onTap: { onSelect(item) })
                         }
                     }
                 }

@@ -4,6 +4,7 @@ struct PosterCardView: View {
     let title: PublicTitleDTO
     var fixedWidth: CGFloat? = nil
     var highlightCritics: Bool = false
+    var onTap: (() -> Void)? = nil
 
     @Environment(AppState.self) private var appState
 
@@ -44,18 +45,24 @@ struct PosterCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Unobstructed 2:3 HD Poster Artwork
-            CachedAsyncImage(urlString: title.posterUrl) {
-                ZStack {
-                    CinemaTheme.elevated
-                    Image(systemName: title.type == .tvSeries ? "tv" : "film")
-                        .font(.title2)
-                        .foregroundStyle(CinemaTheme.textMuted.opacity(0.4))
+            // Unobstructed 2:3 HD Poster Artwork (native Button yields all scroll drags cleanly!)
+            Button {
+                Haptics.light()
+                onTap?()
+            } label: {
+                CachedAsyncImage(urlString: title.posterUrl) {
+                    ZStack {
+                        CinemaTheme.elevated
+                        Image(systemName: title.type == .tvSeries ? "tv" : "film")
+                            .font(.title2)
+                            .foregroundStyle(CinemaTheme.textMuted.opacity(0.4))
+                    }
                 }
+                .aspectRatio(2.0 / 3.0, contentMode: .fill)
+                .frame(maxWidth: .infinity)
+                .clipped()
             }
-            .aspectRatio(2.0 / 3.0, contentMode: .fill)
-            .frame(maxWidth: .infinity)
-            .clipped()
+            .buttonStyle(.plain)
 
             // Structured Metadata Footer — Zero overlap with artwork
             VStack(alignment: .leading, spacing: 7) {
@@ -88,11 +95,17 @@ struct PosterCardView: View {
 
                 // Title + Direct Red Heart Watchlist Button
                 HStack(spacing: 6) {
-                    Text(parsedReturningSeason?.cleanTitle ?? title.title)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(CinemaTheme.textPrimary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        Haptics.light()
+                        onTap?()
+                    } label: {
+                        Text(parsedReturningSeason?.cleanTitle ?? title.title)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
 
                     Button {
                         Haptics.light()

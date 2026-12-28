@@ -95,13 +95,9 @@ struct PosterCarouselView: View {
                             PosterCardView(
                                 title: item,
                                 fixedWidth: cardWidth,
-                                highlightCritics: accent == .critic
+                                highlightCritics: accent == .critic,
+                                onTap: { onSelect(item) }
                             )
-                                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .onTapGesture {
-                                    Haptics.light()
-                                    onSelect(item)
-                                }
                         }
                     }
                     .padding(.horizontal, sizeClass == .regular ? 28 : 16)

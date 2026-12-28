@@ -233,13 +233,9 @@ struct ExploreView: View {
                                     ForEach(cachedFilteredTitles) { item in
                                         PosterCardView(
                                             title: item,
-                                            highlightCritics: scoreSource == .critics
+                                            highlightCritics: scoreSource == .critics,
+                                            onTap: { selectedTitle = item }
                                         )
-                                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                            .onTapGesture {
-                                                Haptics.light()
-                                                selectedTitle = item
-                                            }
                                     }
                                 }
                             }

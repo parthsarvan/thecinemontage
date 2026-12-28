@@ -70,8 +70,8 @@ struct ShowcaseFeedView: View {
                         .background(CinemaTheme.gold, in: Capsule())
                     }
                 } else if let feed {
-                    ScrollView {
-                        LazyVStack(spacing: 28) {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(spacing: 28) {
                             // Full-bleed Hero Spotlight
                             HeroSpotlightView(titles: feed.heroTitles) { title in
                                 selectedTitle = title

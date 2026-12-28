@@ -9,7 +9,7 @@ struct HeroSpotlightView: View {
     @State private var activeID: String?
 
     private var heroHeight: CGFloat {
-        sizeClass == .regular ? 520 : 480
+        sizeClass == .regular ? 460 : 440
     }
 
     private var activeIndex: Int {
@@ -225,10 +225,6 @@ struct HeroSpotlightView: View {
         }
         .clipped()
         .environment(\.colorScheme, .dark)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onSelect(item)
-        }
     }
 
     private func foundersScoreCard(_ item: PublicTitleDTO) -> some View {
