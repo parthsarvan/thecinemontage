@@ -208,7 +208,7 @@ export function PosterCard({
                   <img
                     src={primaryProvider.logoUrl}
                     alt={primaryProvider.name}
-                    className="h-3.5 w-3.5 rounded-[3px] object-cover shrink-0"
+                    className="h-3.5 w-3.5 rounded-[3px] object-contain shrink-0"
                     loading="lazy"
                   />
                 ) : (

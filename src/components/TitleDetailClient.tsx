@@ -844,7 +844,7 @@ export function TitleDetailClient({
                           <img
                             src={provider.logoUrl}
                             alt={provider.name}
-                            className="h-5 w-5 rounded-md object-cover shrink-0"
+                            className="h-5 w-5 rounded-md object-contain shrink-0"
                             loading="lazy"
                           />
                         ) : (

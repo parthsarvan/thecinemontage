@@ -306,7 +306,7 @@ async function main() {
     const publishedYear = post.date_gmt ? Number(String(post.date_gmt).slice(0, 4)) : null;
     const targetYear = override?.year ?? meta.releaseYearHint ?? publishedYear;
     const seasonHint = override?.seasonNumber ?? meta.seasonNumber ?? 0;
-    const excerpt = buildShortExcerpt(contentHtml);
+    const excerpt = buildShortExcerpt(rawTitleHtml, contentHtml);
 
     // Step 1: Match existing DB title first (0 API calls!)
     const dbHits = existingTitles.filter((t) => {
@@ -343,12 +343,13 @@ async function main() {
             create: {
               userId: liz.id,
               sourceUrl: post.link,
+              rawTitle: meta.rawTitle,
               extractedTitle: cleanTitle,
               mediaType,
               seasonNumber: seasonHint,
               releaseYear: targetYear,
               score: rating.convertedScore,
-              rawRating: rating.originalRating,
+              originalRating: rating.originalRating,
               excerpt: excerpt || null,
               publishedAt: post.date_gmt ? new Date(`${post.date_gmt}Z`) : null,
               status: "PENDING",

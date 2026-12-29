@@ -10,6 +10,28 @@ const TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
 const TMDB_PROFILE_BASE = "https://image.tmdb.org/t/p/w185";
 const TMDB_LOGO_BASE = "https://image.tmdb.org/t/p/w92";
 
+// Verified square TMDB app-icon URLs used when TV series fall back to `tv.networks`
+// (TMDB's `tv.networks` endpoint returns wide horizontal wordmarks like 92x25 that crop awkwardly in square chips)
+const CANONICAL_SQUARE_PROVIDER_LOGOS: Record<string, string> = {
+  Netflix: "https://image.tmdb.org/t/p/w92/gkBLKY6aHLKHmlyUlZW21l6hW4X.png",
+  "Prime Video": "https://image.tmdb.org/t/p/w92/hZcSuXWwGHuXFqlxbDa4Vg4ry3S.png",
+  "Apple TV+": "https://image.tmdb.org/t/p/w92/aeDW7YrusPzEnc2KJIptzfdxR4F.png",
+  "Apple TV": "https://image.tmdb.org/t/p/w92/aeDW7YrusPzEnc2KJIptzfdxR4F.png",
+  "Disney+": "https://image.tmdb.org/t/p/w92/iLCmLLMD70OxdD9URgc9pHUpwV.png",
+  JioHotstar: "https://image.tmdb.org/t/p/w92/lTVa4HMlQ1geqGOsbjTCTZlUHvH.png",
+  Max: "https://image.tmdb.org/t/p/w92/m7cewZTFp8XPc8srBKeEwdnOQCv.png",
+  Hulu: "https://image.tmdb.org/t/p/w92/liS0wrb71JJQaA3aAx1CqdXl04v.png",
+  "Paramount+": "https://image.tmdb.org/t/p/w92/g4Y6n2mUMQbkhEVvZwMKBLLRRTU.png",
+  Peacock: "https://image.tmdb.org/t/p/w92/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+  Crunchyroll: "https://image.tmdb.org/t/p/w92/uFL3c4Cq8M6WoLymlC5Y8bmGytV.png",
+  YouTube: "https://image.tmdb.org/t/p/w92/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+  SonyLIV: "https://image.tmdb.org/t/p/w92/tacvnnbP2lFnnHE20DfwefuVqZe.png",
+  ZEE5: "https://image.tmdb.org/t/p/w92/pfeITyrBqroo4i1L9yuyHOuF8qJ.png",
+  "BBC iPlayer": "https://image.tmdb.org/t/p/w92/s01ixaHuRH3Cga8QhlgGkPF8ZjZ.png",
+  "Tencent Video": "https://image.tmdb.org/t/p/w92/oxcvMEkpFb1x4I2xQuRH1yxuJoA.png",
+  TBS: "https://image.tmdb.org/t/p/w92/rjWg8HVRMuJpznrlD8r28dbMEYi.png",
+};
+
 export type WatchProviderType = "THEATER" | "STREAM" | "RENT";
 
 export interface WatchProviderItem {
@@ -167,6 +189,7 @@ export function extractWatchProviders(params: {
   }
 
   // Fallback for TV Series (especially Upcoming series before watch/providers populates): use TMDB networks
+  // Use verified square app icons for major streamers; omit wide broadcast wordmarks so chips show crisp <Tv /> icon
   if (type === "TV_SERIES" && streamMap.size === 0 && networks.length > 0) {
     for (const net of networks.slice(0, 3)) {
       const name = canonicalizeProviderName(net.name ?? "");
@@ -174,7 +197,7 @@ export function extractWatchProviders(params: {
       if (!streamMap.has(name)) {
         streamMap.set(name, {
           name,
-          logoUrl: net.logo_path ? `${TMDB_LOGO_BASE}${net.logo_path}` : null,
+          logoUrl: CANONICAL_SQUARE_PROVIDER_LOGOS[name] ?? null,
           type: "STREAM",
         });
       }
@@ -195,7 +218,7 @@ export function extractWatchProviders(params: {
       if (lower === "netflix") {
         streamMap.set("Netflix", {
           name: "Netflix",
-          logoUrl: null,
+          logoUrl: CANONICAL_SQUARE_PROVIDER_LOGOS.Netflix,
           type: "STREAM",
         });
       } else if (lower === "apple tv+" || lower === "apple studios") {

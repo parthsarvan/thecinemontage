@@ -200,67 +200,67 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         <PosterRow
           accent="founder"
           heading={premiumHeading}
-          subtitle={`Highest-scored ${isSeriesOnly ? "TV series" : isMovieOnly ? "movies" : "movies & TV series"} across the catalog — ranked by stars`}
+          subtitle={`Highest-scored ${isSeriesOnly ? "TV series" : isMovieOnly ? "movies" : "movies & TV series"} across the catalog — ranked by theCineMontage (Founder's Cut)`}
           titles={feed.topRatedTitles}
           seeAllHref={`/explore?${exploreTypeQuery}tier=premium`}
         />
 
-        {/* Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles) */}
+        {/* Row 8: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles) */}
         <PosterRow
           accent="founder"
           heading={bigScreenHeading}
           subtitle={
             isSeriesOnly
-              ? "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by stars"
+              ? "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by theCineMontage (Founder's Cut)"
               : isMovieOnly
-                ? "Grab your popcorn — 3.5 – 3.7 theater films ranked by stars"
-                : "Strong theater-worthy films & big-screen binges ranked by stars"
+                ? "Grab your popcorn — 3.5 – 3.7 theater films ranked by theCineMontage (Founder's Cut)"
+                : "Strong theater-worthy films & big-screen binges ranked by theCineMontage (Founder's Cut)"
           }
           titles={feed.bigScreenPicks}
           seeAllHref={`/explore?${exploreTypeQuery}tier=theater`}
         />
 
-        {/* Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles) */}
+        {/* Row 9: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles) */}
         <PosterRow
           accent="founder"
           heading={flexHeading}
           subtitle={
             isSeriesOnly
-              ? "TV or tablet ready — ranked by stars"
+              ? "TV or tablet ready — ranked by theCineMontage (Founder's Cut)"
               : isMovieOnly
-                ? "Works great in theater or at home — ranked by stars"
-                : "Works great in theater, TV, or couch — ranked by stars"
+                ? "Works great in theater or at home — ranked by theCineMontage (Founder's Cut)"
+                : "Works great in theater, TV, or couch — ranked by theCineMontage (Founder's Cut)"
           }
           titles={feed.flexPicks}
           seeAllHref={`/explore?${exploreTypeQuery}tier=flex`}
         />
 
-        {/* Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles) */}
+        {/* Row 10: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles) */}
         <PosterRow
           accent="founder"
           heading={homeHeading}
           subtitle={
             isSeriesOnly
-              ? "Watch only if you're out of shows — ranked by stars"
+              ? "Watch only if you're out of shows — ranked by theCineMontage (Founder's Cut)"
               : isMovieOnly
-                ? "Skip the ticket and save it for couch night — ranked by stars"
-                : "Skip the ticket — save these for a casual couch night"
+                ? "Skip the ticket and save it for couch night — ranked by theCineMontage (Founder's Cut)"
+                : "Skip the ticket — save these for a casual couch night, ranked by theCineMontage (Founder's Cut)"
           }
           titles={feed.homeOnlyPicks}
           seeAllHref={`/explore?${exploreTypeQuery}tier=home`}
         />
 
-        {/* Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles, Newest -> Lowest) */}
+        {/* Row 11: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles) */}
         {feed.skipPicks.length > 0 && (
           <PosterRow
             accent="founder"
             heading={skipHeading}
             subtitle={
               isSeriesOnly
-                ? "Leave it on the shelf — newest total skips to avoid"
+                ? "Leave it on the shelf — ranked by theCineMontage (Founder's Cut)"
                 : isMovieOnly
-                  ? "Protect your two hours — newest hard passes to avoid"
-                  : "Protect your time — newest hard passes & total skips to avoid"
+                  ? "Protect your two hours — ranked by theCineMontage (Founder's Cut)"
+                  : "Protect your time — ranked by theCineMontage (Founder's Cut)"
             }
             titles={feed.skipPicks}
             seeAllHref={`/explore?${exploreTypeQuery}tier=skip`}

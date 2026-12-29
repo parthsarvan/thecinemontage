@@ -229,9 +229,11 @@ export default function RootLayout({
               </div>
 
               {/* Row 2: Uniform Bottom Metadata Strip */}
-              <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+              <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500 text-center sm:text-left">
                 <span>100% Ad-Free Movie &amp; TV Review Platform · Zero Trackers</span>
-                <span>Metadata &amp; posters via TMDB</span>
+                <span>
+                  Catalog metadata, posters &amp; streaming info via TMDB, JustWatch, OMDb &amp; MDBList · Uses the TMDB API (not endorsed or certified by TMDB)
+                </span>
               </div>
             </div>
           </footer>

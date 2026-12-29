@@ -45,7 +45,7 @@ const GLOBAL_ROWS: ComparisonRow[] = [
   {
     feature: "100% Ad-Free (No Paywall)",
     subtitle: "Zero banners, pop-ups, auto-play video ads, or paid ad-removal tiers",
-    cinemontage: { kind: "yes", note: "Free Forever" },
+    cinemontage: { kind: "yes", note: "Free & Ad-Free" },
     others: [
       { kind: "no" },
       { kind: "no" },
@@ -79,11 +79,11 @@ const GLOBAL_ROWS: ComparisonRow[] = [
     ],
   },
   {
-    feature: "Equal Global Cinema Coverage",
+    feature: "Curated Global Cinema Discovery",
     subtitle: "Hollywood, Bollywood, South Indian & Korean/Japanese as first-class",
     cinemontage: { kind: "yes" },
     others: [
-      { kind: "partial", label: "Uneven" },
+      { kind: "partial", label: "US-Led Home" },
       { kind: "partial", label: "Hollywood Heavy" },
       { kind: "partial", label: "Hollywood Heavy" },
       { kind: "partial", label: "Indie / West" },
@@ -95,15 +95,15 @@ const GLOBAL_ROWS: ComparisonRow[] = [
     subtitle: "Filter by Streaming Platform + Cinema + Mood + Min Verdict + Shuffle",
     cinemontage: { kind: "yes" },
     others: [
-      { kind: "no" },
-      { kind: "no" },
+      { kind: "partial", label: "Basic Filters" },
+      { kind: "partial", label: "Browse Only" },
       { kind: "no" },
       { kind: "partial", label: "Pro Filter" },
       { kind: "partial", label: "VIP Filter" },
     ],
   },
   {
-    feature: "Zero-Spoiler Notify Me Push Alerts",
+    feature: "Zero-Spoiler Verdict-Drop Push Alerts",
     subtitle: "Native iOS & Android lock-screen alerts the instant a verdict drops",
     cinemontage: { kind: "yes" },
     others: [
@@ -122,7 +122,7 @@ const GLOBAL_ROWS: ComparisonRow[] = [
       { kind: "no" },
       { kind: "partial", label: "Follow Only" },
       { kind: "no" },
-      { kind: "partial", label: "No Match %" },
+      { kind: "partial", label: "Follow & Block" },
       { kind: "partial", label: "Follow Only" },
     ],
   },
@@ -134,7 +134,7 @@ const GLOBAL_ROWS: ComparisonRow[] = [
       { kind: "no" },
       { kind: "no" },
       { kind: "no" },
-      { kind: "no" },
+      { kind: "partial", label: "Basic Card" },
       { kind: "no" },
     ],
   },
@@ -143,11 +143,11 @@ const GLOBAL_ROWS: ComparisonRow[] = [
     subtitle: "Log where you watched & export your yearly CineMontage Wrapped card",
     cinemontage: { kind: "yes", note: "Free" },
     others: [
+      { kind: "partial", label: "Ratings List" },
       { kind: "no" },
       { kind: "no" },
-      { kind: "no" },
-      { kind: "partial", label: "Diary Free" },
-      { kind: "partial", label: "VIP Stats" },
+      { kind: "partial", label: "Diary & Year Review" },
+      { kind: "partial", label: "History / VIP Stats" },
     ],
   },
 ];
@@ -162,7 +162,7 @@ const INDIAN_PLATFORMS = [
 const INDIAN_ROWS: ComparisonRow[] = [
   {
     feature: "100% Ad-Free & Zero Pop-Ups",
-    subtitle: "Calm dark-cinema UI without banner ads, clickbait, or auto-play clips",
+    subtitle: "Calm dark-cinema UI without banner ads, pop-ups, or auto-play video clips",
     cinemontage: { kind: "yes", note: "Zero Ads" },
     others: [
       { kind: "yes", note: "Clean UI" },
@@ -216,7 +216,7 @@ const INDIAN_ROWS: ComparisonRow[] = [
     ],
   },
   {
-    feature: "Zero-Spoiler Native Push Alerts",
+    feature: "Zero-Spoiler Verdict-Drop Push Alerts",
     subtitle: "Native iOS & Android lock-screen alerts when an upcoming review goes live",
     cinemontage: { kind: "yes" },
     others: [
@@ -249,8 +249,8 @@ const INDIAN_ROWS: ComparisonRow[] = [
     ],
   },
   {
-    feature: "Watch Diary + Yearly Wrapped + Foldables",
-    subtitle: "Log IMAX/Theater/Couch watches + native iOS, Android & Foldable apps",
+    feature: "Watch Diary + Yearly Wrapped + Spatial Apps",
+    subtitle: "Log IMAX/Theater/Couch watches + native iOS, Android & Apple Vision Pro apps",
     cinemontage: { kind: "yes" },
     others: [
       { kind: "no" },
@@ -621,8 +621,8 @@ export function WhyCineMontageClient() {
             {
               icon: Smartphone,
               color: "text-sky-400",
-              title: "Web, Native iOS & Android Foldables",
-              desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, Android phones, and foldables — with 1-tap Google & Apple login.",
+              title: "Web, iOS, Android & Apple Vision Pro",
+              desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, Android phones & foldables, and Apple Vision Pro — with 1-tap Google & Apple login.",
               href: "/founder",
               cta: "Meet the Founders →",
             },
@@ -691,6 +691,24 @@ export function WhyCineMontageClient() {
             Meet The Sarvan Brothers
           </Link>
         </div>
+      </section>
+
+      {/* 6. Trademark & Factual Comparison Disclaimer */}
+      <section className="rounded-2xl border border-white/10 bg-[#0b0e17] px-5 py-4 text-[11.5px] leading-relaxed text-zinc-500">
+        <p>
+          <strong className="text-zinc-400">Disclaimer &amp; Trademarks:</strong>{" "}
+          All third-party names, brands, and trademarks mentioned on this page
+          (including IMDb, Rotten Tomatoes, IGN, Letterboxd, Trakt, Moctale,
+          Times of India, Indian Express, and Bollywood Hungama) are the
+          property of their respective owners and are referenced strictly for
+          factual feature comparison. theCineMontage is an independent platform
+          and is not affiliated with, sponsored by, or endorsed by any of the
+          platforms listed above. Feature availability reflects publicly
+          available free tiers as of December 2026 and is subject to change.
+          Catalog metadata, posters, and streaming availability are sourced via
+          TMDB, JustWatch, OMDb, and MDBList; this product uses the TMDB API
+          but is not endorsed or certified by TMDB.
+        </p>
       </section>
     </div>
   );
