@@ -962,7 +962,7 @@ export async function runCatalogRefresh(
   let unchangedCount = 0;
 
   try {
-    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const todayGmtIso = getTodayGmtIso();
     const todayGmtEnd = new Date(`${todayGmtIso}T23:59:59.999Z`);
 
@@ -977,41 +977,19 @@ export async function runCatalogRefresh(
       take: 25,
     });
 
-    // Tier 1: Active released titles from last 90 days
+    // Tier 1: Active newly released titles from the last 30 days only
+    // (preserves MDBList free-tier quota by leaving older catalog & critic-backfilled titles cached)
     const activeTitles = await prisma.title.findMany({
       where: {
         isUpcoming: false,
-        AND: [
-          { OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }] },
-          {
-            OR: [
-              { releaseDate: { gte: ninetyDaysAgo } },
-              { createdAt: { gte: ninetyDaysAgo } },
-            ],
-          },
-        ],
-      },
-      orderBy: { updatedAt: "asc" },
-      take: 70,
-    });
-
-    const seenBatchIds = new Set([
-      ...dueUpcoming.map((t) => t.id),
-      ...activeTitles.map((t) => t.id),
-    ]);
-
-    // Tier 2: 30 least-recently-updated older released catalog titles
-    const rotatingOlder = await prisma.title.findMany({
-      where: {
-        isUpcoming: false,
-        id: { notIn: Array.from(seenBatchIds) },
+        releaseDate: { gte: thirtyDaysAgo },
         OR: [{ tmdbId: { not: null } }, { imdbId: { not: null } }],
       },
       orderBy: { updatedAt: "asc" },
-      take: 30,
+      take: 60,
     });
 
-    const batch = [...dueUpcoming, ...activeTitles, ...rotatingOlder];
+    const batch = [...dueUpcoming, ...activeTitles];
 
     for (const existing of batch) {
       checkedCount += 1;
