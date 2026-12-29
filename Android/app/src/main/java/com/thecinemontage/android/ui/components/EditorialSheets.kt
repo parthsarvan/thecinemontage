@@ -174,20 +174,16 @@ fun FoundersCutPreviewCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
+            AsyncImage(
+                model = "https://thecinemontage.com/images/founders-sarvan-brothers.jpg",
+                contentDescription = "The Sarvan Brothers",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(fcTier.scoreBadgeFill),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = CineScoring.format(title.foundersCutScore),
-                    color = fcTier.scoreBadgeText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
+                    .background(CinemaTheme.Elevated)
+                    .border(1.dp, CinemaTheme.Gold.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            )
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
@@ -208,9 +204,24 @@ fun FoundersCutPreviewCard(
                     )
                 }
                 Text(
-                    text = if (title.isMultiSeasonSeries) "Covers all seasons • 1 min read" else "By The Sarvan Brothers • 1 min read",
+                    text = if (title.isMultiSeasonSeries) "By The Sarvan Brothers • All seasons" else "By The Sarvan Brothers • 1 min read",
                     color = CinemaTheme.TextMuted,
                     fontSize = 11.sp
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(fcTier.scoreBadgeFill),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = CineScoring.format(title.foundersCutScore),
+                    color = fcTier.scoreBadgeText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black
                 )
             }
 
@@ -293,15 +304,16 @@ fun FoundersCutReaderSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                AsyncImage(
+                    model = "https://thecinemontage.com/images/founders-sarvan-brothers.jpg",
+                    contentDescription = "The Sarvan Brothers",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(listOf(CinemaTheme.Gold, Color(0xFFF97316)))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("SB", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                }
+                        .background(CinemaTheme.Elevated)
+                        .border(1.dp, CinemaTheme.Gold.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                )
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -429,15 +441,16 @@ fun SeasonReviewReaderSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                AsyncImage(
+                    model = "https://thecinemontage.com/images/founders-sarvan-brothers.jpg",
+                    contentDescription = "The Sarvan Brothers",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(listOf(CinemaTheme.Gold, Color(0xFFF97316)))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("SB", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                }
+                        .background(CinemaTheme.Elevated)
+                        .border(1.dp, CinemaTheme.Gold.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                )
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(

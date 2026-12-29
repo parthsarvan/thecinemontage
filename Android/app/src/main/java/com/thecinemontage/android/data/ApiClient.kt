@@ -106,6 +106,7 @@ object ApiClient {
     suspend fun fetchFilteredTitles(
         type: MediaType? = null,
         status: ExploreReleaseStatus = ExploreReleaseStatus.RELEASED,
+        source: ExploreScoreSource = ExploreScoreSource.FOUNDERS,
         tier: VerdictTier? = null,
         windowDays: Int? = null,
     ): TitlesResponse {
@@ -117,6 +118,9 @@ object ApiClient {
             ExploreReleaseStatus.UPCOMING -> params.add("upcoming=true")
             ExploreReleaseStatus.ALL -> params.add("includeUpcoming=true")
             ExploreReleaseStatus.RELEASED -> Unit
+        }
+        if (status != ExploreReleaseStatus.UPCOMING && source == ExploreScoreSource.CRITICS) {
+            params.add("source=critics")
         }
         if (status != ExploreReleaseStatus.UPCOMING && (windowDays == 30 || windowDays == 60)) {
             params.add("window=${windowDays}d")
@@ -159,16 +163,23 @@ object ApiClient {
         score: Double,
         comment: String,
         seasonNumber: Int = 0,
-    ): ReviewSaveResponse = send(
-        path = "/api/titles/${enc(slug)}/reviews",
-        method = "POST",
-        bodyFields = mapOf(
+        externalReviewUrl: String? = null,
+    ): ReviewSaveResponse {
+        val fields = mutableMapOf<String, JsonPrimitive>(
             "score" to JsonPrimitive(score),
             "comment" to JsonPrimitive(comment),
             "seasonNumber" to JsonPrimitive(seasonNumber),
-        ),
-        requiresAuth = true
-    )
+        )
+        if (externalReviewUrl != null) {
+            fields["externalReviewUrl"] = JsonPrimitive(externalReviewUrl)
+        }
+        return send(
+            path = "/api/titles/${enc(slug)}/reviews",
+            method = "POST",
+            bodyFields = fields,
+            requiresAuth = true
+        )
+    }
 
     suspend fun deleteMyReview(slug: String, reviewId: String? = null): ReviewDeleteResponse {
         val qs = if (!reviewId.isNullOrBlank()) "?reviewId=${enc(reviewId)}" else ""

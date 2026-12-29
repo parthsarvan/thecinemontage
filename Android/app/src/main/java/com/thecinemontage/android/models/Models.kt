@@ -250,6 +250,7 @@ data class RoomReviewDTO(
     val seasonNumber: Int? = null,
     val score: Double,
     val comment: String? = null,
+    val externalReviewUrl: String? = null,
     val createdAt: String = "",
     val updatedAt: String = "",
 ) {
@@ -257,6 +258,14 @@ data class RoomReviewDTO(
     val isApprovedCritic: Boolean get() = userIsCritic ?: false
     val seasonNum: Int get() = seasonNumber ?: 0
     val resolvedAvatarUrl: String? get() = CineUrlResolver.absoluteAvatarUrl(userAvatarUrl)
+    val safeExternalReviewUrl: String?
+        get() = externalReviewUrl?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    val externalHostLabel: String?
+        get() = safeExternalReviewUrl?.let { raw ->
+            runCatching {
+                java.net.URI(raw).host?.lowercase(Locale.US)?.removePrefix("www.")
+            }.getOrNull()
+        }
 
     val relativeTime: String
         get() = CineDateUtils.relativeTime(updatedAt.ifBlank { createdAt })
@@ -269,6 +278,9 @@ data class HomeFeedDTO(
     val upcoming60DayCount: Int? = null,
     val latestTitles: List<PublicTitleDTO> = emptyList(),
     val latest30DayCount: Int = 0,
+    val criticMustWatchPicks: List<PublicTitleDTO>? = null,
+    val criticBigScreenPicks: List<PublicTitleDTO>? = null,
+    val criticWeekendPicks: List<PublicTitleDTO>? = null,
     val premiumRecentTitles: List<PublicTitleDTO> = emptyList(),
     val premium60DayCount: Int = 0,
     val topRatedTitles: List<PublicTitleDTO> = emptyList(),
@@ -282,6 +294,9 @@ data class HomeFeedDTO(
 ) {
     val upcomingList: List<PublicTitleDTO> get() = upcomingTitles.orEmpty()
     val upcoming60Count: Int get() = upcoming60DayCount ?: upcomingList.size
+    val criticMustWatchList: List<PublicTitleDTO> get() = criticMustWatchPicks.orEmpty()
+    val criticBigScreenList: List<PublicTitleDTO> get() = criticBigScreenPicks.orEmpty()
+    val criticWeekendList: List<PublicTitleDTO> get() = criticWeekendPicks.orEmpty()
     val skipList: List<PublicTitleDTO> get() = skipPicks.orEmpty()
 
     fun replacing(updated: PublicTitleDTO): HomeFeedDTO {
@@ -290,6 +305,9 @@ data class HomeFeedDTO(
             heroTitles = swap(heroTitles),
             upcomingTitles = upcomingTitles?.let(::swap),
             latestTitles = swap(latestTitles),
+            criticMustWatchPicks = criticMustWatchPicks?.let(::swap),
+            criticBigScreenPicks = criticBigScreenPicks?.let(::swap),
+            criticWeekendPicks = criticWeekendPicks?.let(::swap),
             premiumRecentTitles = swap(premiumRecentTitles),
             topRatedTitles = swap(topRatedTitles),
             bigScreenPicks = swap(bigScreenPicks),
@@ -527,10 +545,14 @@ data class MemberPublicReviewDTO(
     val score: Double,
     val verdict: VerdictInfo = VerdictInfo(),
     val comment: String? = null,
+    val externalReviewUrl: String? = null,
     val createdAt: String = "",
     val updatedAt: String = "",
     val title: MemberReviewTitleDTO,
-)
+) {
+    val safeExternalReviewUrl: String?
+        get() = externalReviewUrl?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+}
 
 @Serializable
 data class MemberPublicProfileDTO(

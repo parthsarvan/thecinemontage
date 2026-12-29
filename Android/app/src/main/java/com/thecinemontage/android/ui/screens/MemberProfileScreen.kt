@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -450,18 +451,60 @@ fun MemberProfileScreen(
                                                         .background(rev.verdict.tier.scoreBadgeFill)
                                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
-                                                Text(
-                                                    text = rev.verdict.shortTag,
-                                                    color = rev.verdict.tier.accentColor,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
+                                                if (!p.isApprovedCritic) {
+                                                    Text(
+                                                        text = rev.verdict.shortTag,
+                                                        color = rev.verdict.tier.accentColor,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
                                         }
                                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = CinemaTheme.TextMuted)
                                     }
                                     rev.comment?.trim()?.takeIf { it.isNotEmpty() }?.let { comment ->
                                         Text(comment, color = CinemaTheme.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+                                    }
+                                    if (p.isApprovedCritic) {
+                                        rev.safeExternalReviewUrl?.let { extUrl ->
+                                            val outletLabel = p.criticPublication?.trim()?.takeIf { it.isNotEmpty() } ?: p.name
+                                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(CinemaTheme.PurpleAccent.copy(alpha = 0.14f))
+                                                    .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+                                                    .clickable {
+                                                        runCatching {
+                                                            ctx.startActivity(
+                                                                android.content.Intent(
+                                                                    android.content.Intent.ACTION_VIEW,
+                                                                    android.net.Uri.parse(extUrl)
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Read Full Review at $outletLabel",
+                                                    color = CinemaTheme.PurpleAccent,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                    contentDescription = null,
+                                                    tint = CinemaTheme.PurpleAccent,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

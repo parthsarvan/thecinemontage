@@ -57,6 +57,8 @@ data class VerdictCardPayload(
     val roomScore: Double? = null,
     val roomCount: Int = 0,
     val isCriticCard: Boolean = false,
+    val criticPublication: String? = null,
+    val externalReviewHost: String? = null,
 )
 
 data class ShareCardSheetState(
@@ -79,6 +81,7 @@ fun ShareVerdictCardSheet(
     val scope = rememberCoroutineScope()
     var format by remember { mutableStateOf(CardFormat.STORY) }
     var useAlternate by remember { mutableStateOf(false) }
+    var hideScore by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
 
     val activePayload = if (useAlternate && state.alternate != null) state.alternate else state.primary
@@ -170,6 +173,45 @@ fun ShareVerdictCardSheet(
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
+            }
+
+            // Optional Hide Score teaser toggle (defaults to score shown)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CinemaTheme.Surface)
+                    .border(0.8.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(12.dp))
+                    .clickable { hideScore = !hideScore }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = if (hideScore) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = null,
+                        tint = CinemaTheme.GoldText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Hide Score (Teaser Card)",
+                        color = CinemaTheme.TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Switch(
+                    checked = hideScore,
+                    onCheckedChange = { hideScore = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = CinemaTheme.Gold
+                    )
+                )
             }
 
             // Live Dark-Cinema Preview Card (explicit dp dimensions + tight lineHeights so 1:1 is a true crisp square!)
@@ -332,40 +374,62 @@ fun ShareVerdictCardSheet(
                             Column(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(activePayload.verdict.tier.scoreBadgeFill)
+                                    .background(if (hideScore) Color.White.copy(alpha = 0.14f) else activePayload.verdict.tier.scoreBadgeFill)
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Text(
-                                    text = CineScoring.format(activePayload.score),
-                                    color = activePayload.verdict.tier.scoreBadgeText,
+                                    text = if (hideScore) "?" else CineScoring.format(activePayload.score),
+                                    color = if (hideScore) Color.White else activePayload.verdict.tier.scoreBadgeText,
                                     fontSize = 15.sp,
                                     lineHeight = 17.sp,
                                     fontWeight = FontWeight.Black
                                 )
                                 Text(
                                     text = "OUT OF 5",
-                                    color = activePayload.verdict.tier.scoreBadgeText.copy(alpha = 0.85f),
+                                    color = (if (hideScore) Color.White else activePayload.verdict.tier.scoreBadgeText).copy(alpha = 0.85f),
                                     fontSize = 6.5.sp,
                                     lineHeight = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text(
-                                text = activePayload.verdict.message,
-                                color = Color.White,
-                                fontSize = 10.5.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                            if (activePayload.isCriticCard) {
+                                val outletName = activePayload.criticPublication?.takeIf { it.isNotBlank() } ?: activePayload.reviewerName
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = outletName,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Black,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (hideScore) "Tap link to see full verdict" else "★ Approved Critic Review",
+                                        color = CinemaTheme.HeroPurple,
+                                        fontSize = 9.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = if (hideScore) "See full verdict on theCineMontage" else activePayload.verdict.message,
+                                    color = Color.White,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
 
-                        // Option 1 Smart Critics / Room Mini-Pill Strip (only when rated!)
-                        if (!activePayload.isCriticCard && (activePayload.criticScore != null || activePayload.roomScore != null)) {
+                        // Option 1 Smart Critics / Room Mini-Pill Strip (only when rated & score visible!)
+                        if (!hideScore && !activePayload.isCriticCard && (activePayload.criticScore != null || activePayload.roomScore != null)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -400,13 +464,41 @@ fun ShareVerdictCardSheet(
                         }
                     }
 
-                    Text(
-                        text = "thecinemontage.com",
-                        color = accentHex,
-                        fontSize = 9.5.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    if (activePayload.isCriticCard) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "CHECK OUT THE REVIEW",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 7.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            activePayload.externalReviewHost?.takeIf { it.isNotBlank() }?.let { host ->
+                                Text(
+                                    text = "Full review at $host",
+                                    color = CinemaTheme.HeroPurple,
+                                    fontSize = 8.5.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = "Quick scores & verdicts on thecinemontage.com",
+                                color = CinemaTheme.HeroGold,
+                                fontSize = 8.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "thecinemontage.com",
+                            color = accentHex,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
 
@@ -415,19 +507,21 @@ fun ShareVerdictCardSheet(
                     scope.launch {
                         isSharing = true
                         runCatching {
-                            val pngFile = renderAndSaveVerdictCardPng(context, activePayload, format)
+                            val pngFile = renderAndSaveVerdictCardPng(context, activePayload, format, hideScore)
                             val uri = FileProvider.getUriForFile(
                                 context,
                                 "${context.packageName}.fileprovider",
                                 pngFile
                             )
+                            val shareText = if (hideScore) {
+                                "Check out the review for \"${activePayload.title}\" on theCineMontage: https://thecinemontage.com/title/${activePayload.slug}"
+                            } else {
+                                "\"${activePayload.title}\" — ${CineScoring.format(activePayload.score)}/5 on theCineMontage: https://thecinemontage.com/title/${activePayload.slug}"
+                            }
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "image/png"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "\"${activePayload.title}\" — ${CineScoring.format(activePayload.score)}/5 on theCineMontage: https://thecinemontage.com/title/${activePayload.slug}"
-                                )
+                                putExtra(Intent.EXTRA_TEXT, shareText)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Share HD Verdict Card"))
@@ -460,6 +554,7 @@ private suspend fun renderAndSaveVerdictCardPng(
     context: Context,
     payload: VerdictCardPayload,
     format: CardFormat,
+    hideScore: Boolean = false,
 ): File = withContext(Dispatchers.IO) {
     val w = format.width
     val h = format.height
@@ -629,7 +724,7 @@ private suspend fun renderAndSaveVerdictCardPng(
     }
 
     // Verdict Box
-    val hasSecondaryStrip = !payload.isCriticCard && (payload.criticScore != null || payload.roomScore != null)
+    val hasSecondaryStrip = !hideScore && !payload.isCriticCard && (payload.criticScore != null || payload.roomScore != null)
     val boxH = if (hasSecondaryStrip) 320f else 255f
     val boxRect = RectF(80f, boxTop, w - 80f, boxTop + boxH)
     canvas.drawRoundRect(boxRect, 32f, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF131623.toInt() })
@@ -657,44 +752,64 @@ private suspend fun renderAndSaveVerdictCardPng(
         scoreRect,
         24f,
         24f,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = payload.verdict.tier.scoreBadgeFill.toArgb() }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (hideScore) 0xFF23273A.toInt() else payload.verdict.tier.scoreBadgeFill.toArgb()
+        }
     )
+    val scoreTextColor = if (hideScore) android.graphics.Color.WHITE else payload.verdict.tier.scoreBadgeText.toArgb()
     val scoreNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = payload.verdict.tier.scoreBadgeText.toArgb()
+        color = scoreTextColor
         textSize = 62f
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     val scoreSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = payload.verdict.tier.scoreBadgeText.toArgb()
+        color = scoreTextColor
         textSize = 20f
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    canvas.drawText(CineScoring.format(payload.score), scoreRect.centerX(), scoreRect.top + 80f, scoreNumPaint)
+    canvas.drawText(if (hideScore) "?" else CineScoring.format(payload.score), scoreRect.centerX(), scoreRect.top + 80f, scoreNumPaint)
     canvas.drawText("OUT OF 5", scoreRect.centerX(), scoreRect.top + 114f, scoreSubPaint)
 
-    // Verdict Message (2 lines wrapped)
+    // Verdict Message (for Critic cards, hide watch-scale tagline and show outlet name + Approved Critic Review)
     val msgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         textSize = 34f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    val words = payload.verdict.message.split(" ")
-    val line1 = StringBuilder()
-    val line2 = StringBuilder()
-    for (word in words) {
-        if (line1.length + word.length < 28) {
-            if (line1.isNotEmpty()) line1.append(" ")
-            line1.append(word)
-        } else {
-            if (line2.isNotEmpty()) line2.append(" ")
-            line2.append(word)
+    if (payload.isCriticCard) {
+        val outlet = payload.criticPublication?.takeIf { it.isNotBlank() } ?: payload.reviewerName
+        canvas.drawText(outlet.take(28), 325f, boxTop + 135f, msgPaint)
+        val criticSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFC084FC.toInt()
+            textSize = 28f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-    }
-    canvas.drawText(line1.toString(), 325f, boxTop + 135f, msgPaint)
-    if (line2.isNotEmpty()) {
-        canvas.drawText(line2.toString(), 325f, boxTop + 182f, msgPaint)
+        canvas.drawText(
+            if (hideScore) "Tap link to see full verdict" else "★ Approved Critic Review",
+            325f,
+            boxTop + 182f,
+            criticSubPaint
+        )
+    } else {
+        val msgText = if (hideScore) "See full verdict on theCineMontage" else payload.verdict.message
+        val words = msgText.split(" ")
+        val line1 = StringBuilder()
+        val line2 = StringBuilder()
+        for (word in words) {
+            if (line1.length + word.length < 28) {
+                if (line1.isNotEmpty()) line1.append(" ")
+                line1.append(word)
+            } else {
+                if (line2.isNotEmpty()) line2.append(" ")
+                line2.append(word)
+            }
+        }
+        canvas.drawText(line1.toString(), 325f, boxTop + 135f, msgPaint)
+        if (line2.isNotEmpty()) {
+            canvas.drawText(line2.toString(), 325f, boxTop + 182f, msgPaint)
+        }
     }
 
     if (hasSecondaryStrip) {
@@ -710,14 +825,44 @@ private suspend fun renderAndSaveVerdictCardPng(
         canvas.drawText(stripParts, 120f, boxTop + 286f, stripPaint)
     }
 
-    // Footer URL
-    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accentInt
-        textSize = 32f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    // Footer (Co-Branded for Approved Critics!)
+    if (payload.isCriticCard) {
+        val eyebrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x99FFFFFF.toInt()
+            textSize = 22f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val hostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFC084FC.toInt()
+            textSize = 28f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val cmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFF5C518.toInt()
+            textSize = 26f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val host = payload.externalReviewHost?.takeIf { it.isNotBlank() }
+        if (host != null) {
+            canvas.drawText("CHECK OUT THE REVIEW", w / 2f, h - 122f, eyebrowPaint)
+            canvas.drawText("Full review at $host", w / 2f, h - 84f, hostPaint)
+            canvas.drawText("Quick scores & 2–3 line verdicts on thecinemontage.com", w / 2f, h - 46f, cmPaint)
+        } else {
+            canvas.drawText("CHECK OUT THE REVIEW", w / 2f, h - 94f, eyebrowPaint)
+            canvas.drawText("Quick scores & 2–3 line verdicts on thecinemontage.com", w / 2f, h - 54f, cmPaint)
+        }
+    } else {
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentInt
+            textSize = 32f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("thecinemontage.com", w / 2f, h - 68f, footerPaint)
     }
-    canvas.drawText("thecinemontage.com", w / 2f, h - 68f, footerPaint)
 
     val dir = File(context.cacheDir, "verdict_cards").apply { mkdirs() }
     val outFile = File(dir, "cinemontage-${payload.slug}-${format.name.lowercase()}.png")

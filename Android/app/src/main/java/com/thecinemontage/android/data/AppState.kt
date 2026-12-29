@@ -14,16 +14,19 @@ enum class AuthSheetMode { LOGIN, REGISTER }
 
 enum class ExploreReleaseStatus { RELEASED, UPCOMING, ALL }
 
+enum class ExploreScoreSource { FOUNDERS, CRITICS }
+
 enum class ExploreSortOption(val label: String) {
     NEWEST("Newest Release"),
+    CRITICS("Highest Approved Critics"),
     FOUNDERS_CUT("Highest Founder's Cut"),
-    CRITICS("Highest Critics"),
     ROOM("Highest The Room"),
 }
 
 data class ExploreFilterPreset(
     val type: MediaType? = null,
     val status: ExploreReleaseStatus = ExploreReleaseStatus.RELEASED,
+    val source: ExploreScoreSource = ExploreScoreSource.FOUNDERS,
     val tier: VerdictTier? = null,
     val windowDays: Int? = null,
     val sort: ExploreSortOption = ExploreSortOption.NEWEST,

@@ -222,7 +222,7 @@ fun TonightsPickSheet(
                                 onDismiss()
                                 onSelectTitle(it)
                             },
-                            fixedWidth = 166.dp
+                            fixedWidth = 172.dp
                         )
                     }
                 }

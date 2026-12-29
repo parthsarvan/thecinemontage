@@ -23,10 +23,12 @@ import com.thecinemontage.android.data.ApiClient
 import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.data.ExploreFilterPreset
 import com.thecinemontage.android.data.ExploreReleaseStatus
+import com.thecinemontage.android.data.ExploreScoreSource
 import com.thecinemontage.android.data.ExploreSortOption
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.HeroSpotlight
 import com.thecinemontage.android.ui.components.PosterCarousel
+import com.thecinemontage.android.ui.components.PosterCarouselAccent
 import com.thecinemontage.android.ui.components.TonightsPickBanner
 import com.thecinemontage.android.ui.components.TonightsPickSheet
 import com.thecinemontage.android.ui.theme.CinemaTheme
@@ -240,7 +242,106 @@ fun ShowcaseFeedScreen(
                             }
                         }
 
-                        // Row 3: Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles)
+                        // Row 4: Critics' Choice Tier 1 — 4.0 to 5.0 (20 tiles, purple-badged)
+                        if (currentFeed.criticMustWatchList.isNotEmpty()) {
+                            item(key = "critic_premium") {
+                                PosterCarousel(
+                                    heading = when (mode) {
+                                        ShowcaseMode.MOVIES -> "Critics' Must-Watch Movies (4.0 – 5.0)"
+                                        ShowcaseMode.SERIES -> "Critics' Must-Binge TV Series (4.0 – 5.0)"
+                                        ShowcaseMode.ALL -> "Critics' Must-Watches (4.0 – 5.0)"
+                                    },
+                                    subtitle = when (mode) {
+                                        ShowcaseMode.SERIES -> "Top-rated TV series from our Approved Critics panel — ranked by critics' score"
+                                        ShowcaseMode.MOVIES -> "Top-rated movies from our Approved Critics panel — ranked by critics' score"
+                                        ShowcaseMode.ALL -> "Top-rated movies & TV series from our Approved Critics panel — ranked by critics' score"
+                                    },
+                                    titles = currentFeed.criticMustWatchList,
+                                    appState = appState,
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                source = ExploreScoreSource.CRITICS,
+                                                tier = VerdictTier.PREMIUM,
+                                                sort = ExploreSortOption.CRITICS,
+                                            )
+                                        )
+                                    },
+                                    accent = PosterCarouselAccent.CRITIC
+                                )
+                            }
+                        }
+
+                        // Row 5: Critics' Choice Tier 2 — 3.5 to 3.7 (20 tiles, purple-badged)
+                        if (currentFeed.criticBigScreenList.isNotEmpty()) {
+                            item(key = "critic_theater") {
+                                PosterCarousel(
+                                    heading = when (mode) {
+                                        ShowcaseMode.MOVIES -> "Critics' Big Screen Picks (3.5 – 3.7)"
+                                        ShowcaseMode.SERIES -> "Critics' Big-Screen Binge Picks (3.5 – 3.7)"
+                                        ShowcaseMode.ALL -> "Critics' Big Screen & Big TV Picks (3.5 – 3.7)"
+                                    },
+                                    subtitle = when (mode) {
+                                        ShowcaseMode.SERIES -> "Critics' 3.5 – 3.7 big-TV binges ranked by Approved Critics score"
+                                        ShowcaseMode.MOVIES -> "Critics' 3.5 – 3.7 theater-worthy films ranked by Approved Critics score"
+                                        ShowcaseMode.ALL -> "Strong big-screen films & binges championed by Approved Critics"
+                                    },
+                                    titles = currentFeed.criticBigScreenList,
+                                    appState = appState,
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                source = ExploreScoreSource.CRITICS,
+                                                tier = VerdictTier.THEATER,
+                                                sort = ExploreSortOption.CRITICS,
+                                            )
+                                        )
+                                    },
+                                    accent = PosterCarouselAccent.CRITIC
+                                )
+                            }
+                        }
+
+                        // Row 6: Critics' Choice Tier 3 — 3.0 to 3.3 (20 tiles, purple-badged)
+                        if (currentFeed.criticWeekendList.isNotEmpty()) {
+                            item(key = "critic_flex") {
+                                PosterCarousel(
+                                    heading = when (mode) {
+                                        ShowcaseMode.SERIES -> "Critics' Easy Weekend Picks (3.0 – 3.3)"
+                                        ShowcaseMode.MOVIES -> "Critics' Theater or Couch Picks (3.0 – 3.3)"
+                                        ShowcaseMode.ALL -> "Critics' Theater & Weekend Picks (3.0 – 3.3)"
+                                    },
+                                    subtitle = when (mode) {
+                                        ShowcaseMode.SERIES -> "Critics' 3.0 – 3.3 easy weekend shows ranked by Approved Critics score"
+                                        ShowcaseMode.MOVIES -> "Critics' 3.0 – 3.3 solid theater or couch watches ranked by Approved Critics score"
+                                        ShowcaseMode.ALL -> "Solid theater & weekend watches rated 3.0 – 3.3 by Approved Critics"
+                                    },
+                                    titles = currentFeed.criticWeekendList,
+                                    appState = appState,
+                                    onSelect = onSelectTitle,
+                                    onSeeAll = {
+                                        appState.openExplore(
+                                            ExploreFilterPreset(
+                                                type = mode.mediaType,
+                                                status = ExploreReleaseStatus.RELEASED,
+                                                source = ExploreScoreSource.CRITICS,
+                                                tier = VerdictTier.FLEX,
+                                                sort = ExploreSortOption.CRITICS,
+                                            )
+                                        )
+                                    },
+                                    accent = PosterCarouselAccent.CRITIC
+                                )
+                            }
+                        }
+
+                        // Row 7: Founder's Cut Tier 1 — 4.0 to 5.0 (All-Time, 20 tiles)
                         item(key = "tier_premium") {
                             PosterCarousel(
                                 heading = when (mode) {
@@ -265,11 +366,12 @@ fun ShowcaseFeedScreen(
                                             sort = ExploreSortOption.FOUNDERS_CUT,
                                         )
                                     )
-                                }
+                                },
+                                accent = PosterCarouselAccent.FOUNDER
                             )
                         }
 
-                        // Row 4: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles)
+                        // Row 8: Tier 2 — 3.5 to 3.7 (All-Time, 20 tiles)
                         item(key = "tier_theater") {
                             PosterCarousel(
                                 heading = when (mode) {
@@ -294,11 +396,12 @@ fun ShowcaseFeedScreen(
                                             sort = ExploreSortOption.FOUNDERS_CUT,
                                         )
                                     )
-                                }
+                                },
+                                accent = PosterCarouselAccent.FOUNDER
                             )
                         }
 
-                        // Row 5: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles)
+                        // Row 9: Tier 3 — 3.0 to 3.3 (All-Time, 20 tiles)
                         item(key = "tier_flex") {
                             PosterCarousel(
                                 heading = if (mode == ShowcaseMode.SERIES) {
@@ -323,11 +426,12 @@ fun ShowcaseFeedScreen(
                                             sort = ExploreSortOption.FOUNDERS_CUT,
                                         )
                                     )
-                                }
+                                },
+                                accent = PosterCarouselAccent.FOUNDER
                             )
                         }
 
-                        // Row 6: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles)
+                        // Row 10: Tier 4 — 2.0 to 2.7 (All-Time, 20 tiles)
                         item(key = "tier_home") {
                             PosterCarousel(
                                 heading = when (mode) {
@@ -352,11 +456,12 @@ fun ShowcaseFeedScreen(
                                             sort = ExploreSortOption.FOUNDERS_CUT,
                                         )
                                     )
-                                }
+                                },
+                                accent = PosterCarouselAccent.FOUNDER
                             )
                         }
 
-                        // Row 7: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles)
+                        // Row 11: Tier 5 — 0 to 1.7 Hard Passes / Leave It on the Shelf (All-Time, 20 tiles)
                         if (currentFeed.skipList.isNotEmpty()) {
                             item(key = "tier_skip") {
                                 PosterCarousel(
@@ -382,7 +487,8 @@ fun ShowcaseFeedScreen(
                                                 sort = ExploreSortOption.NEWEST,
                                             )
                                         )
-                                    }
+                                    },
+                                    accent = PosterCarouselAccent.FOUNDER
                                 )
                             }
                         }

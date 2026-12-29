@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.thecinemontage.android.data.ApiClient
 import com.thecinemontage.android.data.AppState
 import com.thecinemontage.android.data.ExploreReleaseStatus
+import com.thecinemontage.android.data.ExploreScoreSource
 import com.thecinemontage.android.data.ExploreSortOption
 import com.thecinemontage.android.models.*
 import com.thecinemontage.android.ui.components.PosterCard
@@ -57,6 +58,7 @@ fun ExploreScreen(
     var didInit by remember { mutableStateOf(false) }
 
     var searchText by remember { mutableStateOf("") }
+    var scoreSource by remember { mutableStateOf(ExploreScoreSource.FOUNDERS) }
     var releaseStatus by remember { mutableStateOf(ExploreReleaseStatus.RELEASED) }
     var windowDays by remember { mutableStateOf<Int?>(null) }
     var selectedType by remember { mutableStateOf<MediaType?>(null) }
@@ -67,27 +69,30 @@ fun ExploreScreen(
     var sortOption by remember { mutableStateOf(ExploreSortOption.NEWEST) }
 
     fun sliceSignatureFor(
+        source: ExploreScoreSource,
         status: ExploreReleaseStatus,
         winDays: Int?,
         type: MediaType?,
         tier: VerdictTier?,
-    ): String = "${status.name}|${winDays ?: 0}|${type?.apiValue ?: "ALL"}|${tier?.apiValue ?: "ALL"}"
+    ): String = "${source.name}|${status.name}|${winDays ?: 0}|${type?.apiValue ?: "ALL"}|${tier?.apiValue ?: "ALL"}"
 
-    val currentServerSliceSignature = sliceSignatureFor(releaseStatus, windowDays, selectedType, selectedTier)
+    val currentServerSliceSignature = sliceSignatureFor(scoreSource, releaseStatus, windowDays, selectedType, selectedTier)
 
     suspend fun loadSmartFilteredSlice(
         type: MediaType?,
         status: ExploreReleaseStatus,
+        source: ExploreScoreSource,
         tier: VerdictTier?,
         winDays: Int?,
         fromRefresh: Boolean = false,
     ) {
-        val targetSig = sliceSignatureFor(status, winDays, type, tier)
+        val targetSig = sliceSignatureFor(source, status, winDays, type, tier)
         if (fromRefresh) isRefreshing = true else isLoading = true
         runCatching {
             ApiClient.fetchFilteredTitles(
                 type = type,
                 status = status,
+                source = source,
                 tier = tier,
                 windowDays = winDays,
             )
@@ -128,6 +133,7 @@ fun ExploreScreen(
             val effectiveWindow = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.windowDays
             val effectiveTier = if (preset.status == ExploreReleaseStatus.UPCOMING) null else preset.tier
             searchText = ""
+            scoreSource = preset.source
             releaseStatus = preset.status
             windowDays = effectiveWindow
             selectedType = preset.type
@@ -142,6 +148,7 @@ fun ExploreScreen(
                 loadSmartFilteredSlice(
                     type = preset.type,
                     status = preset.status,
+                    source = preset.source,
                     tier = effectiveTier,
                     winDays = effectiveWindow,
                 )
@@ -177,7 +184,8 @@ fun ExploreScreen(
         if (hasFullCatalog) allTitles.count { it.isUpcomingRelease } else serverUpcomingCount
     }
 
-    val hasActiveFilters = releaseStatus != ExploreReleaseStatus.RELEASED ||
+    val hasActiveFilters = scoreSource != ExploreScoreSource.FOUNDERS ||
+        releaseStatus != ExploreReleaseStatus.RELEASED ||
         windowDays != null ||
         selectedType != null ||
         selectedTier != null ||
@@ -188,6 +196,7 @@ fun ExploreScreen(
 
     fun resetFilters() {
         searchText = ""
+        scoreSource = ExploreScoreSource.FOUNDERS
         releaseStatus = ExploreReleaseStatus.RELEASED
         windowDays = null
         selectedType = null
@@ -195,13 +204,14 @@ fun ExploreScreen(
         selectedGenre = "ALL"
         selectedLanguage = "ALL"
         selectedYear = "ALL"
+        sortOption = ExploreSortOption.NEWEST
         if (!hasFullCatalog) {
             scope.launch { loadFullCatalog() }
         }
     }
 
     val filteredTitles = remember(
-        allTitles, searchText, releaseStatus, windowDays, selectedType,
+        allTitles, searchText, scoreSource, releaseStatus, windowDays, selectedType,
         selectedTier, selectedGenre, selectedLanguage, selectedYear, sortOption
     ) {
         val q = searchText.trim().lowercase()
@@ -214,8 +224,13 @@ fun ExploreScreen(
             if (releaseStatus == ExploreReleaseStatus.RELEASED && item.isUpcomingRelease) continue
             if (releaseStatus == ExploreReleaseStatus.UPCOMING && !item.isUpcomingRelease) continue
             if (selectedType != null && item.type != selectedType) continue
+            if (scoreSource == ExploreScoreSource.CRITICS && item.criticScore == null) continue
             if (releaseStatus != ExploreReleaseStatus.UPCOMING && selectedTier != null) {
-                if (item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier) continue
+                if (scoreSource == ExploreScoreSource.CRITICS) {
+                    if (item.isUpcomingRelease || item.criticVerdict?.tier != selectedTier) continue
+                } else {
+                    if (item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier) continue
+                }
             }
             if (selectedGenre != "ALL" && item.genres.none { it.equals(selectedGenre, ignoreCase = true) }) {
                 continue
@@ -352,6 +367,7 @@ fun ExploreScreen(
                             loadSmartFilteredSlice(
                                 type = selectedType,
                                 status = releaseStatus,
+                                source = scoreSource,
                                 tier = selectedTier,
                                 winDays = windowDays,
                                 fromRefresh = true,
@@ -403,6 +419,21 @@ fun ExploreScreen(
                                 ) { releaseStatus = ExploreReleaseStatus.ALL }
 
                                 if (releaseStatus != ExploreReleaseStatus.UPCOMING) {
+                                    FilterPill(
+                                        label = if (scoreSource == ExploreScoreSource.CRITICS) "★ Critics' Choice ×" else "★ Critics' Choice",
+                                        active = scoreSource == ExploreScoreSource.CRITICS,
+                                        accent = CinemaTheme.PurpleAccent,
+                                        activeTextColor = Color.White,
+                                    ) {
+                                        if (scoreSource == ExploreScoreSource.CRITICS) {
+                                            scoreSource = ExploreScoreSource.FOUNDERS
+                                            if (sortOption == ExploreSortOption.CRITICS) sortOption = ExploreSortOption.NEWEST
+                                        } else {
+                                            scoreSource = ExploreScoreSource.CRITICS
+                                            sortOption = ExploreSortOption.CRITICS
+                                        }
+                                    }
+
                                     val windowTextColor = if (CinemaTheme.isLight) Color.White else Color.Black
                                     FilterPill(
                                         label = if (windowDays == 30) "Last 30 Days ×" else "Last 30 Days",
@@ -591,7 +622,8 @@ fun ExploreScreen(
                             PosterCard(
                                 title = item,
                                 appState = appState,
-                                onSelect = onSelectTitle
+                                onSelect = onSelectTitle,
+                                highlightCritics = scoreSource == ExploreScoreSource.CRITICS
                             )
                         }
                     }

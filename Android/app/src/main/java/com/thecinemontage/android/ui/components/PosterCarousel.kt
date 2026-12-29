@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,6 +24,8 @@ import com.thecinemontage.android.models.PublicTitleDTO
 import com.thecinemontage.android.ui.theme.CinemaTheme
 import com.thecinemontage.android.ui.theme.rememberIsExpandedScreen
 
+enum class PosterCarouselAccent { STANDARD, CRITIC, FOUNDER }
+
 @Composable
 fun PosterCarousel(
     heading: String,
@@ -29,11 +35,13 @@ fun PosterCarousel(
     onSelect: (PublicTitleDTO) -> Unit,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
+    accent: PosterCarouselAccent = PosterCarouselAccent.STANDARD,
 ) {
     if (titles.isEmpty()) return
     val isWide = rememberIsExpandedScreen()
     val horizontalPad = if (isWide) 24.dp else 16.dp
     val cardWidth = if (isWide) 186.dp else 166.dp
+    val isCritic = accent == PosterCarouselAccent.CRITIC
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -48,8 +56,35 @@ fun PosterCarousel(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (accent == PosterCarouselAccent.CRITIC) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(CinemaTheme.PurpleAccent.copy(alpha = 0.16f), CircleShape)
+                            .border(0.8.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = CinemaTheme.PurpleAccent, modifier = Modifier.size(10.dp))
+                        Text("APPROVED CRITICS", color = CinemaTheme.PurpleAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                    }
+                } else if (accent == PosterCarouselAccent.FOUNDER) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(CinemaTheme.Gold.copy(alpha = 0.15f), CircleShape)
+                            .border(0.8.dp, CinemaTheme.GoldText.copy(alpha = 0.42f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(10.dp))
+                        Text("theCineMontage", color = CinemaTheme.GoldText, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
+                }
                 Text(
                     text = heading,
                     color = CinemaTheme.TextPrimary,
@@ -66,15 +101,17 @@ fun PosterCarousel(
             }
 
             if (onSeeAll != null) {
+                val seeAllColor = if (isCritic) CinemaTheme.PurpleAccent else CinemaTheme.GoldText
+                val seeAllBg = if (isCritic) CinemaTheme.PurpleAccent.copy(alpha = 0.14f) else CinemaTheme.Gold.copy(alpha = 0.14f)
                 Text(
                     text = "See All →",
-                    color = CinemaTheme.GoldText,
+                    color = seeAllColor,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(CinemaTheme.Gold.copy(alpha = 0.14f), CircleShape)
-                        .border(0.8.dp, CinemaTheme.GoldText.copy(alpha = 0.34f), CircleShape)
+                        .background(seeAllBg, CircleShape)
+                        .border(0.8.dp, seeAllColor.copy(alpha = 0.36f), CircleShape)
                         .clickable { onSeeAll() }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
@@ -90,7 +127,8 @@ fun PosterCarousel(
                     title = item,
                     appState = appState,
                     onSelect = onSelect,
-                    fixedWidth = cardWidth
+                    fixedWidth = cardWidth,
+                    highlightCritics = isCritic
                 )
             }
         }

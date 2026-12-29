@@ -41,9 +41,11 @@ fun PosterCard(
     onSelect: (PublicTitleDTO) -> Unit,
     modifier: Modifier = Modifier,
     fixedWidth: Dp? = null,
+    highlightCritics: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val isCriticHighlight = highlightCritics && title.criticScore != null && title.criticVerdict != null
     val inWatchlist = appState.watchlistIds.contains(title.id)
     val isNotifying = appState.notifyingIds.contains(title.id)
     val providers = title.watchProvidersList
@@ -66,10 +68,10 @@ fun PosterCard(
     val displayTitle = returningSeason?.second ?: title.title
 
     val cardShape = RoundedCornerShape(16.dp)
-    val borderColor = if (title.isUpcomingRelease) {
-        CinemaTheme.GoldText.copy(alpha = 0.35f)
-    } else {
-        CinemaTheme.SubtleBorder
+    val borderColor = when {
+        title.isUpcomingRelease -> CinemaTheme.GoldText.copy(alpha = 0.35f)
+        isCriticHighlight -> CinemaTheme.PurpleAccent.copy(alpha = 0.45f)
+        else -> CinemaTheme.SubtleBorder
     }
 
     val sizedModifier = if (fixedWidth != null) modifier.width(fixedWidth) else modifier.fillMaxWidth()
@@ -382,30 +384,31 @@ fun PosterCard(
                         modifier = Modifier
                             .weight(1f)
                             .clip(fcShape)
-                            .background(fcTier.scoreBadgeFill, fcShape)
+                            .background(if (isCriticHighlight) fcTier.badgeBackground else fcTier.scoreBadgeFill, fcShape)
                             .then(
-                                if (fcTier == VerdictTier.PREMIUM) {
+                                if (isCriticHighlight || fcTier == VerdictTier.PREMIUM) {
                                     Modifier.border(0.8.dp, fcTier.badgeBorder, fcShape)
                                 } else {
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 4.dp, vertical = 3.5.dp),
+                            .padding(horizontal = 3.dp, vertical = 3.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.5.dp, Alignment.CenterHorizontally)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.WorkspacePremium,
                             contentDescription = "The Founder's Cut",
-                            tint = fcTier.scoreBadgeText,
+                            tint = if (isCriticHighlight) fcTier.badgeForeground else fcTier.scoreBadgeText,
                             modifier = Modifier.size(10.dp)
                         )
                         Text(
                             text = CineScoring.format(title.foundersCutScore),
-                            color = fcTier.scoreBadgeText,
+                            color = if (isCriticHighlight) fcTier.badgeForeground else fcTier.scoreBadgeText,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 1
+                            fontWeight = if (isCriticHighlight) FontWeight.Bold else FontWeight.Black,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -416,30 +419,33 @@ fun PosterCard(
                             .weight(1f)
                             .clip(crShape)
                             .background(
-                                criticVerdict?.tier?.badgeBackground ?: CinemaTheme.PurpleAccent.copy(alpha = 0.12f),
+                                if (isCriticHighlight) CinemaTheme.PurpleAccent
+                                else criticVerdict?.tier?.badgeBackground ?: CinemaTheme.PurpleAccent.copy(alpha = 0.12f),
                                 crShape
                             )
                             .border(
                                 0.8.dp,
-                                criticVerdict?.tier?.badgeBorder ?: CinemaTheme.PurpleAccent.copy(alpha = 0.34f),
+                                if (isCriticHighlight) CinemaTheme.PurpleAccent
+                                else criticVerdict?.tier?.badgeBorder ?: CinemaTheme.PurpleAccent.copy(alpha = 0.34f),
                                 crShape
                             )
-                            .padding(horizontal = 4.dp, vertical = 3.5.dp),
+                            .padding(horizontal = 3.dp, vertical = 3.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = "Approved Critics",
-                            tint = criticVerdict?.tier?.badgeForeground ?: CinemaTheme.PurpleAccent,
+                            tint = if (isCriticHighlight) Color.White else (criticVerdict?.tier?.badgeForeground ?: CinemaTheme.PurpleAccent),
                             modifier = Modifier.size(9.5.dp)
                         )
                         Text(
                             text = criticScore?.let(CineScoring::format) ?: "—",
-                            color = criticVerdict?.tier?.badgeForeground ?: CinemaTheme.PurpleAccent,
+                            color = if (isCriticHighlight) Color.White else (criticVerdict?.tier?.badgeForeground ?: CinemaTheme.PurpleAccent),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            fontWeight = if (isCriticHighlight) FontWeight.Black else FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -458,7 +464,7 @@ fun PosterCard(
                                 roomVerdict?.tier?.badgeBorder ?: CinemaTheme.SubtleBorder,
                                 rvShape
                             )
-                            .padding(horizontal = 4.dp, vertical = 3.5.dp),
+                            .padding(horizontal = 3.dp, vertical = 3.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
                     ) {
@@ -473,28 +479,47 @@ fun PosterCard(
                             color = roomVerdict?.tier?.badgeForeground ?: CinemaTheme.TextMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
 
                 // Centered 5-Tier Verdict Pill
                 val tagShape = RoundedCornerShape(8.dp)
-                Text(
-                    text = title.foundersCutVerdict.shortTag,
-                    color = fcTier.badgeForeground,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(tagShape)
-                        .background(fcTier.badgeBackground, tagShape)
-                        .border(0.9.dp, fcTier.badgeBorder, tagShape)
-                        .padding(horizontal = 6.dp, vertical = 5.dp)
-                )
+                if (isCriticHighlight && criticVerdict != null) {
+                    Text(
+                        text = "★ ${criticVerdict.shortTag}",
+                        color = CinemaTheme.PurpleAccent,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(tagShape)
+                            .background(CinemaTheme.PurpleAccent.copy(alpha = 0.16f), tagShape)
+                            .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.45f), tagShape)
+                            .padding(horizontal = 6.dp, vertical = 5.dp)
+                    )
+                } else {
+                    Text(
+                        text = title.foundersCutVerdict.shortTag,
+                        color = fcTier.badgeForeground,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(tagShape)
+                            .background(fcTier.badgeBackground, tagShape)
+                            .border(0.9.dp, fcTier.badgeBorder, tagShape)
+                            .padding(horizontal = 6.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
     }

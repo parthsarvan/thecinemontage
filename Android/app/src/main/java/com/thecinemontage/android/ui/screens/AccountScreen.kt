@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -714,7 +715,26 @@ fun AccountScreen(
                                         criticPublicationName?.takeIf { it.isNotBlank() }?.let { pub ->
                                             Text("Publication / Outlet: $pub", color = CinemaTheme.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                                         }
-                                        Text("Your ratings automatically power the Approved Critics score across every movie & TV series and unlock the purple Critic Verdict Card.", color = CinemaTheme.TextSecondary, fontSize = 12.5.sp, lineHeight = 18.sp)
+                                        Text("Your ratings automatically power the Approved Critics score across every movie & TV series and unlock co-branded Critic Verdict Cards.", color = CinemaTheme.TextSecondary, fontSize = 12.5.sp, lineHeight = 18.sp)
+                                        Button(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.content.Intent.ACTION_VIEW,
+                                                            android.net.Uri.parse("https://thecinemontage.com/account#critic-import")
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = CinemaTheme.PurpleAccent, contentColor = Color.White),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Filled.RssFeed, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(7.dp))
+                                            Text("Import Reviews from Your Website ↗", fontSize = 12.5.sp, fontWeight = FontWeight.Black)
+                                        }
                                     }
                                     !isVerifiedMember -> {
                                         Text("Publish film & TV critiques on YouTube, Rotten Tomatoes, IGN, Letterboxd, Substack, or your own outlet? Apply for free to power the Approved Critics score.", color = CinemaTheme.TextSecondary, fontSize = 12.5.sp, lineHeight = 18.sp)
@@ -812,6 +832,65 @@ fun AccountScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        // 3b. Universal Bulk Ratings & Reviews Importer (Routes to Browser on theCineMontage Web)
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(CinemaTheme.Surface)
+                                    .border(1.dp, CinemaTheme.SubtleBorder, RoundedCornerShape(20.dp))
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Icon(Icons.Filled.UploadFile, contentDescription = null, tint = CinemaTheme.GoldText, modifier = Modifier.size(18.dp))
+                                        Text("Import Your Ratings", color = CinemaTheme.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = "Letterboxd · IMDb · CSV",
+                                        color = CinemaTheme.GoldText,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CinemaTheme.Gold.copy(alpha = 0.14f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Transfer your existing ratings & reviews in bulk from Letterboxd (.zip / CSV), IMDb (ratings.csv), or our Excel/CSV template on theCineMontage Web. Imported scores sync straight back to this app automatically.",
+                                    color = CinemaTheme.TextSecondary,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp
+                                )
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse("https://thecinemontage.com/account#import-ratings")
+                                                )
+                                            )
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CinemaTheme.Gold, contentColor = Color.Black),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(7.dp))
+                                    Text("Open Bulk Importer in Browser", fontSize = 13.sp, fontWeight = FontWeight.Black)
                                 }
                             }
                         }

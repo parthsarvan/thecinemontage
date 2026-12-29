@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -221,7 +222,9 @@ fun TitleDetailScreen(
                 },
                 reviewerName = rev.userName,
                 quote = rev.comment,
-                isCriticCard = rev.isApprovedCritic
+                isCriticCard = rev.isApprovedCritic,
+                criticPublication = rev.userCriticPublication,
+                externalReviewHost = rev.externalHostLabel
             )
         }
         shareCardState = ShareCardSheetState(primary = founderCard, alternate = mine)
@@ -246,7 +249,9 @@ fun TitleDetailScreen(
                 },
                 reviewerName = rev.userName,
                 quote = rev.comment,
-                isCriticCard = rev.isApprovedCritic
+                isCriticCard = rev.isApprovedCritic,
+                criticPublication = rev.userCriticPublication,
+                externalReviewHost = rev.externalHostLabel
             )
         )
     }
@@ -2135,7 +2140,7 @@ private fun HeroScorePanelCritics(title: PublicTitleDTO, modifier: Modifier = Mo
         icon = Icons.Filled.Star,
         label = "CRITICS",
         labelColor = purple,
-        subtitle = if (title.criticCount > 0) "${title.criticCount} ${if (title.criticCount == 1) "critic" else "critics"}" else "No critic reviews",
+        subtitle = if (title.criticCount > 0) "${title.criticCount} ${if (title.criticCount == 1) "review" else "reviews"}" else "No critic reviews",
         subtitleColor = Color.White.copy(alpha = 0.88f),
         progressFraction = ((title.criticScore ?: 0.0) / 5.0).toFloat(),
         progressColor = tier?.barFill ?: purple.copy(alpha = 0.3f),
@@ -2360,34 +2365,38 @@ private fun ReviewCardItem(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        if (!rev.isApprovedCritic || title.isMultiSeasonSeries) {
             Row(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .clip(CircleShape)
-                    .background(CinemaTheme.SubtleFill)
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(v.tier.barFill))
-                Text(v.message, color = v.tier.accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (title.isMultiSeasonSeries) {
-                val badgeColor = if (rev.isApprovedCritic) CinemaTheme.PurpleAccent else CinemaTheme.GoldText
-                Text(
-                    text = if (rev.seasonNum > 0) "S${rev.seasonNum}" else "Overall",
-                    color = badgeColor,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(badgeColor.copy(alpha = 0.15f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                if (!rev.isApprovedCritic) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(CircleShape)
+                            .background(CinemaTheme.SubtleFill)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(v.tier.barFill))
+                        Text(v.message, color = v.tier.accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (title.isMultiSeasonSeries) {
+                    val badgeColor = if (rev.isApprovedCritic) CinemaTheme.PurpleAccent else CinemaTheme.GoldText
+                    Text(
+                        text = if (rev.seasonNum > 0) "S${rev.seasonNum}" else "Overall",
+                        color = badgeColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(badgeColor.copy(alpha = 0.15f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
 
@@ -2399,6 +2408,44 @@ private fun ReviewCardItem(
                 Text(trimmed, color = CinemaTheme.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, maxLines = if (isCarousel) 4 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 if (isCarousel && isLong) {
                     Text("Read Full Review →", color = CinemaTheme.GoldText, fontSize = 11.5.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        }
+
+        if (rev.isApprovedCritic) {
+            rev.safeExternalReviewUrl?.let { extUrl ->
+                val outletLabel = rev.userCriticPublication?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: rev.externalHostLabel
+                    ?: rev.userName
+                val ctx = LocalContext.current
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CinemaTheme.PurpleAccent.copy(alpha = 0.14f))
+                        .border(0.9.dp, CinemaTheme.PurpleAccent.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            runCatching {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(extUrl)))
+                            }
+                        }
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Read Full Review at $outletLabel",
+                        color = CinemaTheme.PurpleAccent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = CinemaTheme.PurpleAccent,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
             }
         }
