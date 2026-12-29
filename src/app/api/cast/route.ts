@@ -131,9 +131,7 @@ export async function GET(request: Request) {
           isDeceased: Boolean(profile.deathday),
           ageAtRelease,
           placeOfBirth: profile.placeOfBirth,
-          biography: profile.biography
-            ? profile.biography.slice(0, 520)
-            : null,
+          biography: profile.biography?.trim() || null,
           profileUrl: profile.profileUrl,
         }
       : null,

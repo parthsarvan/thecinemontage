@@ -75,6 +75,7 @@ export function CastCarouselWithProfile({
   const [selectedActor, setSelectedActor] = useState<CastDetailDTO | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalData, setModalData] = useState<ActorProfileResponse | null>(null);
+  const [bioExpanded, setBioExpanded] = useState(false);
 
   const actorKey = (actor: CastDetailDTO) =>
     actor.tmdbPersonId ? `id:${actor.tmdbPersonId}` : `name:${actor.name.toLowerCase()}`;
@@ -122,6 +123,7 @@ export function CastCarouselWithProfile({
     setSelectedActor(actor);
     setModalLoading(true);
     setModalData(null);
+    setBioExpanded(false);
 
     try {
       const qs = new URLSearchParams();
@@ -362,12 +364,38 @@ export function CastCarouselWithProfile({
                     </div>
                   )}
 
-                  {modalData?.person?.biography && (
-                    <p className="text-xs sm:text-sm leading-relaxed text-zinc-300">
-                      {modalData.person.biography}
-                      {modalData.person.biography.length >= 515 ? "…" : ""}
-                    </p>
-                  )}
+                  {modalData?.person?.biography && (() => {
+                    const bio = modalData.person.biography.trim();
+                    const paragraphs = bio
+                      .split(/\n+/)
+                      .map((p) => p.trim())
+                      .filter(Boolean);
+                    const isLong = bio.length > 360 || paragraphs.length > 1;
+                    return (
+                      <div className="space-y-2">
+                        {bioExpanded || !isLong ? (
+                          <div className="space-y-2.5 text-xs sm:text-sm leading-relaxed text-zinc-300">
+                            {paragraphs.map((para, idx) => (
+                              <p key={idx}>{para}</p>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs sm:text-sm leading-relaxed text-zinc-300 line-clamp-5">
+                            {paragraphs.join(" ")}
+                          </p>
+                        )}
+                        {isLong && (
+                          <button
+                            type="button"
+                            onClick={() => setBioExpanded((prev) => !prev)}
+                            className="inline-flex items-center gap-1 text-xs font-extrabold text-yellow-400 hover:text-yellow-300 transition cursor-pointer"
+                          >
+                            {bioExpanded ? "Show less ↑" : "Read more ↓"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Also on theCineMontage */}
                   <div className="space-y-3 pt-2 border-t border-white/10">
