@@ -24,12 +24,18 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
+enum ExploreScoreSource: String, Equatable {
+    case founders
+    case critics
+}
+
 struct ExploreFilterPreset: Equatable {
     let id = UUID()
     var type: MediaType? = nil
     var status: ExploreReleaseStatus = .released
     var tier: VerdictTier? = nil
     var windowDays: Int? = nil
+    var source: ExploreScoreSource = .founders
     var sort: ExploreSortOption = .newest
 }
 
@@ -155,7 +161,17 @@ final class AppState {
 
     func presentAuth(_ mode: AuthSheetMode = .login) {
         authSheetInitialMode = mode
-        showAuthSheet = true
+        if showAccountSheet || showNotificationsSheet || showWrappedSheet {
+            showAccountSheet = false
+            showNotificationsSheet = false
+            showWrappedSheet = false
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(320))
+                showAuthSheet = true
+            }
+        } else {
+            showAuthSheet = true
+        }
     }
 
     func signIn(email: String, password: String) async throws {

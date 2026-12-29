@@ -9,6 +9,7 @@ struct TitleDetailView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
 
     enum StageTab: String, CaseIterable, Identifiable {
         case overview = "Overview & Cast"
@@ -40,6 +41,7 @@ struct TitleDetailView: View {
     // Composer & Sheets
     @State private var draftScore: Double = 3.5
     @State private var draftComment = ""
+    @State private var draftExternalUrl = ""
     @State private var selectedReviewSeason: Int = 0
     @State private var activeSeasonFilter: Int? = nil
     @State private var isSavingReview = false
@@ -170,9 +172,11 @@ struct TitleDetailView: View {
         if let existing = myReview(forSeason: target) {
             draftScore = existing.score
             draftComment = existing.comment ?? ""
+            draftExternalUrl = existing.externalReviewUrl ?? ""
         } else {
             draftScore = 3.5
             draftComment = ""
+            draftExternalUrl = ""
         }
         reviewError = nil
         reviewMessage = nil
@@ -933,13 +937,35 @@ struct TitleDetailView: View {
                 let fcTier = title.foundersCutVerdict.tier
 
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Label(
-                            isMultiSeasonTV ? "THE FOUNDER'S CUT · OVERALL SERIES VERDICT" : "THE FOUNDER'S CUT · OFFICIAL REVIEW",
-                            systemImage: "rosette"
+                    HStack(spacing: 12) {
+                        CachedAsyncImage(
+                            urlString: "https://thecinemontage.com/images/founders-sarvan-brothers.jpg",
+                            maxPixelSize: 200
+                        ) {
+                            Text("SB")
+                                .font(.caption.weight(.black))
+                                .foregroundStyle(.black)
+                                .frame(width: 40, height: 40)
+                                .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        }
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(CinemaTheme.gold.opacity(0.55), lineWidth: 1)
                         )
-                        .font(.caption.weight(.black))
-                        .foregroundStyle(CinemaTheme.goldText)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(
+                                isMultiSeasonTV ? "THE FOUNDER'S CUT · OVERALL SERIES VERDICT" : "THE FOUNDER'S CUT · OFFICIAL REVIEW",
+                                systemImage: "rosette"
+                            )
+                            .font(.caption.weight(.black))
+                            .foregroundStyle(CinemaTheme.goldText)
+                            Text("The Sarvan Brothers")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.textMuted)
+                        }
                         Spacer()
                         Button {
                             openHeroShareCard()
@@ -1343,6 +1369,34 @@ struct TitleDetailView: View {
                     .lineSpacing(3)
             }
 
+            if isCritic, let extURL = review.resolvedExternalReviewURL {
+                let outletLabel = (review.userCriticPublication?.isEmpty == false ? review.userCriticPublication! : nil)
+                    ?? review.externalHostLabel
+                    ?? "Critic Website"
+                Button {
+                    Haptics.light()
+                    openURL(extURL)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Read Full Review at \(outletLabel)")
+                            .font(.caption.weight(.bold))
+                            .lineLimit(1)
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(CinemaTheme.purpleAccent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.purpleAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(CinemaTheme.purpleAccent.opacity(0.4), lineWidth: 0.9)
+                    )
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+            }
+
             HStack(spacing: 12) {
                 if isOwn {
                     Button {
@@ -1384,10 +1438,13 @@ struct TitleDetailView: View {
     private var moreLikeThisStage: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 186), spacing: 18)], spacing: 20) {
             ForEach(similarTitles) { item in
-                PosterCardView(title: item)
-                    .onTapGesture {
-                        nextSelectedTitle = item
-                    }
+                Button {
+                    Haptics.light()
+                    nextSelectedTitle = item
+                } label: {
+                    PosterCardView(title: item)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -1431,6 +1488,19 @@ struct TitleDetailView: View {
                             .frame(minHeight: 110)
                             .padding(10)
                             .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    }
+
+                    if appState.user?.isApprovedCritic == true {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("LINK TO FULL REVIEW ON YOUR SITE (OPTIONAL)")
+                                .font(.caption2.weight(.black))
+                                .foregroundStyle(CinemaTheme.purpleAccent)
+                            TextField("https://yourpublication.com/review-url", text: $draftExternalUrl)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .padding(12)
+                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        }
                     }
 
                     if let reviewError {
@@ -1508,6 +1578,32 @@ struct TitleDetailView: View {
                     Text(review.comment ?? "")
                         .font(.body)
                         .lineSpacing(5)
+                    if review.isApprovedCritic, let extURL = review.resolvedExternalReviewURL {
+                        let outletLabel = (review.userCriticPublication?.isEmpty == false ? review.userCriticPublication! : nil)
+                            ?? review.externalHostLabel
+                            ?? "Critic Website"
+                        Button {
+                            Haptics.light()
+                            openURL(extURL)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("Read Full Review at \(outletLabel)")
+                                    .font(.subheadline.weight(.bold))
+                                Image(systemName: "arrow.up.right.square")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(CinemaTheme.purpleAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(CinemaTheme.purpleAccent.opacity(0.45), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 6)
+                    }
                 }
                 .padding(24)
             }
@@ -1539,9 +1635,11 @@ struct TitleDetailView: View {
         if let existing = myReview(forSeason: target) {
             draftScore = existing.score
             draftComment = existing.comment ?? ""
+            draftExternalUrl = existing.externalReviewUrl ?? ""
         } else {
             draftScore = 3.5
             draftComment = ""
+            draftExternalUrl = ""
         }
     }
 
@@ -1584,7 +1682,10 @@ struct TitleDetailView: View {
                 : "My Verdict\(seasonTag)",
             reviewerName: rev.userName,
             quote: rev.comment,
-            isCriticCard: rev.isApprovedCritic
+            isCriticCard: rev.isApprovedCritic,
+            publicationName: rev.userCriticPublication,
+            externalReviewUrl: rev.externalReviewUrl,
+            externalHostLabel: rev.externalHostLabel
         )
         shareCardPayload = ShareCardSheetState(primary: card, alternate: nil)
     }
@@ -1609,11 +1710,13 @@ struct TitleDetailView: View {
         reviewError = nil
         defer { isSavingReview = false }
         do {
+            let trimmedExt = draftExternalUrl.trimmingCharacters(in: .whitespacesAndNewlines)
             let res = try await APIClient.shared.submitReview(
                 slug: title.slug,
                 score: draftScore,
                 comment: draftComment.trimmingCharacters(in: .whitespacesAndNewlines),
-                seasonNumber: isMultiSeasonTV ? selectedReviewSeason : 0
+                seasonNumber: isMultiSeasonTV ? selectedReviewSeason : 0,
+                externalReviewUrl: appState.user?.isApprovedCritic == true ? trimmedExt : nil
             )
             self.title = res.title
             appState.broadcastUpdatedTitle(res.title)

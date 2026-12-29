@@ -4,6 +4,7 @@ struct MemberProfileView: View {
     let memberId: String
 
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
 
     @State private var profile: MemberPublicProfileDTO?
     @State private var isLoading = true
@@ -14,6 +15,7 @@ struct MemberProfileView: View {
     @State private var selectedTitle: PublicTitleDTO?
     @State private var isOpeningTitle = false
     @State private var showBlockConfirm = false
+    @State private var visibleReviewLimit = 30
 
     enum ConnectionsTab: String, Identifiable {
         case followers
@@ -62,7 +64,7 @@ struct MemberProfileView: View {
                                 Image(systemName: "film")
                                     .font(.title2)
                                     .foregroundStyle(CinemaTheme.textMuted)
-                                Text("No reviews in The Room yet")
+                                Text(profile.isApprovedCritic ? "No critic reviews yet" : "No reviews in The Room yet")
                                     .font(.headline.weight(.bold))
                                     .foregroundStyle(CinemaTheme.textPrimary)
                                 Text("Ratings posted by \(profile.name) will appear here.")
@@ -73,13 +75,38 @@ struct MemberProfileView: View {
                             .padding(28)
                             .cinemaCard(cornerRadius: 20)
                         } else {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Reviews in The Room (\(profile.reviewCount))")
+                            let displayedReviews = Array(profile.reviews.prefix(visibleReviewLimit))
+                            LazyVStack(alignment: .leading, spacing: 12) {
+                                Text(
+                                    profile.isApprovedCritic
+                                        ? "Approved Critic Reviews (\(profile.reviewCount))"
+                                        : "Reviews in The Room (\(profile.reviewCount))"
+                                )
                                     .font(.title3.weight(.black))
                                     .foregroundStyle(CinemaTheme.textPrimary)
 
-                                ForEach(profile.reviews) { review in
-                                    reviewRow(review)
+                                ForEach(displayedReviews) { review in
+                                    reviewRow(review, isCritic: profile.isApprovedCritic, publication: profile.criticPublication)
+                                }
+
+                                if profile.reviews.count > visibleReviewLimit {
+                                    Button {
+                                        Haptics.light()
+                                        visibleReviewLimit += 40
+                                    } label: {
+                                        Text("Show More Reviews (\(profile.reviews.count - visibleReviewLimit) remaining)")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.goldText)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 12)
+                                            .background(CinemaTheme.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.9)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.top, 4)
                                 }
                             }
                         }
@@ -336,67 +363,99 @@ struct MemberProfileView: View {
         .cinemaCard(cornerRadius: 20)
     }
 
-    private func reviewRow(_ review: MemberPublicReviewDTO) -> some View {
-        Button {
-            Haptics.light()
-            Task { await openTitle(slug: review.title.slug) }
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    CachedAsyncImage(urlString: review.title.posterUrl) {
-                        RoundedRectangle(cornerRadius: 10).fill(CinemaTheme.elevated)
-                    }
-                    .frame(width: 54, height: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(review.title.title)
-                            .font(.subheadline.weight(.black))
-                            .foregroundStyle(CinemaTheme.textPrimary)
-                            .multilineTextAlignment(.leading)
-
-                        Text("\(review.title.type.displayName) • \(review.title.releaseYear) • \(review.title.language)")
-                            .font(.caption2)
-                            .foregroundStyle(CinemaTheme.textMuted)
-
-                        HStack(spacing: 6) {
-                            Text("\(CineScoring.format(review.score)) / 5")
-                                .font(.caption.weight(.black).monospacedDigit())
-                                .foregroundStyle(review.verdict.tier.scoreBadgeText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(
-                                    review.verdict.tier.scoreBadgeFill,
-                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                )
-
-                            Text(review.verdict.shortTag)
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(review.verdict.tier.accentColor)
+    private func reviewRow(_ review: MemberPublicReviewDTO, isCritic: Bool, publication: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                Haptics.light()
+                Task { await openTitle(slug: review.title.slug) }
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
+                        CachedAsyncImage(urlString: review.title.posterUrl) {
+                            RoundedRectangle(cornerRadius: 10).fill(CinemaTheme.elevated)
                         }
+                        .frame(width: 54, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(review.title.title)
+                                .font(.subheadline.weight(.black))
+                                .foregroundStyle(CinemaTheme.textPrimary)
+                                .multilineTextAlignment(.leading)
+
+                            Text("\(review.title.type.displayName) • \(String(review.title.releaseYear)) • \(review.title.language)")
+                                .font(.caption2)
+                                .foregroundStyle(CinemaTheme.textMuted)
+
+                            HStack(spacing: 6) {
+                                Text("\(CineScoring.format(review.score)) / 5")
+                                    .font(.caption.weight(.black).monospacedDigit())
+                                    .foregroundStyle(review.verdict.tier.scoreBadgeText)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        review.verdict.tier.scoreBadgeFill,
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    )
+
+                                if !isCritic {
+                                    Text(review.verdict.shortTag)
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(review.verdict.tier.accentColor)
+                                }
+                            }
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textMuted)
                     }
 
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CinemaTheme.textMuted)
-                }
-
-                if let comment = review.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
-                    Text(comment)
-                        .font(.subheadline)
-                        .foregroundStyle(CinemaTheme.textSecondary)
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let comment = review.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
+                        Text(comment)
+                            .font(.subheadline)
+                            .foregroundStyle(CinemaTheme.textSecondary)
+                            .multilineTextAlignment(.leading)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .cinemaCard(cornerRadius: 16)
+            .buttonStyle(.plain)
+
+            if isCritic, let extURL = review.resolvedExternalReviewURL {
+                let outletLabel = (publication?.isEmpty == false ? publication! : nil)
+                    ?? review.externalHostLabel
+                    ?? "Critic Website"
+                Button {
+                    Haptics.light()
+                    openURL(extURL)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Read Full Review at \(outletLabel)")
+                            .font(.caption.weight(.bold))
+                            .lineLimit(1)
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(CinemaTheme.purpleAccent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.purpleAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(CinemaTheme.purpleAccent.opacity(0.4), lineWidth: 0.9)
+                    )
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cinemaCard(cornerRadius: 16)
     }
 
     private func loadProfile() async {

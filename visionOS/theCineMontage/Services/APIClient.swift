@@ -116,6 +116,53 @@ actor APIClient {
         return res.titles
     }
 
+    func fetchFilteredTitles(
+        type: MediaType? = nil,
+        status: ExploreReleaseStatus = .released,
+        tier: VerdictTier? = nil,
+        windowDays: Int? = nil,
+        source: ExploreScoreSource = .founders,
+        sort: ExploreSortOption = .newest
+    ) async throws -> [PublicTitleDTO] {
+        var items: [URLQueryItem] = []
+        if let type {
+            items.append(URLQueryItem(name: "type", value: type.rawValue))
+        }
+        switch status {
+        case .released:
+            items.append(URLQueryItem(name: "status", value: "released"))
+        case .upcoming:
+            items.append(URLQueryItem(name: "status", value: "upcoming"))
+        case .all:
+            items.append(URLQueryItem(name: "includeUpcoming", value: "true"))
+        }
+        if status != .upcoming, let tier {
+            items.append(URLQueryItem(name: "tier", value: tier.rawValue))
+        }
+        if status != .upcoming, let windowDays, windowDays > 0 {
+            items.append(URLQueryItem(name: "windowDays", value: String(windowDays)))
+        }
+        if source == .critics {
+            items.append(URLQueryItem(name: "source", value: "critics"))
+        }
+        switch sort {
+        case .newest:
+            items.append(URLQueryItem(name: "sort", value: "newest"))
+        case .foundersCut:
+            items.append(URLQueryItem(name: "sort", value: "founders"))
+        case .critics:
+            items.append(URLQueryItem(name: "sort", value: "critics"))
+        case .room:
+            items.append(URLQueryItem(name: "sort", value: "room"))
+        }
+        var comps = URLComponents()
+        comps.path = "/api/titles"
+        comps.queryItems = items
+        let req = try makeRequest(path: comps.string ?? "/api/titles")
+        let res: TitlesResponse = try await send(req)
+        return res.titles
+    }
+
     func fetchTitleDetail(slug: String) async throws -> TitleDetailResponse {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
         let req = try makeRequest(path: "/api/titles/\(encoded)")
@@ -152,13 +199,18 @@ actor APIClient {
         slug: String,
         score: Double,
         comment: String,
-        seasonNumber: Int = 0
+        seasonNumber: Int = 0,
+        externalReviewUrl: String? = nil
     ) async throws -> ReviewSaveResponse {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+        var payload: [String: Any] = ["score": score, "comment": comment, "seasonNumber": seasonNumber]
+        if let externalReviewUrl {
+            payload["externalReviewUrl"] = externalReviewUrl
+        }
         let req = try makeRequest(
             path: "/api/titles/\(encoded)/reviews",
             method: "POST",
-            body: ["score": score, "comment": comment, "seasonNumber": seasonNumber],
+            body: payload,
             requiresAuth: true
         )
         return try await send(req)

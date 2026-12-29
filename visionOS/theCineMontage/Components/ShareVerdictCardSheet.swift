@@ -14,6 +14,9 @@ struct VerdictCardPayload: Identifiable, Hashable {
     let reviewerName: String?
     let quote: String?
     var isCriticCard: Bool = false
+    var publicationName: String? = nil
+    var externalReviewUrl: String? = nil
+    var externalHostLabel: String? = nil
     var criticScore: Double? = nil
     var criticCount: Int = 0
     var roomScore: Double? = nil
@@ -43,6 +46,7 @@ struct ShareVerdictCardSheet: View {
 
     @State private var useAlternate = false
     @State private var aspect: VerdictCardAspect = .story
+    @State private var hideScore = false
     @State private var posterUIImage: UIImage?
     @State private var renderedUIImage: UIImage?
     @State private var isRendering = false
@@ -123,6 +127,20 @@ struct ShareVerdictCardSheet: View {
                         )
                     }
 
+                    Toggle(isOn: $hideScore) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hide Score (Teaser Card)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CinemaTheme.textPrimary)
+                            Text("Drive readers to your full review before revealing the rating")
+                                .font(.caption2)
+                                .foregroundStyle(CinemaTheme.textMuted)
+                        }
+                    }
+                    .tint(activeCard.isCriticCard ? CinemaTheme.purpleAccent : CinemaTheme.gold)
+                    .padding(12)
+                    .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
                     Spacer(minLength: 0)
 
                     if let renderedUIImage {
@@ -179,6 +197,9 @@ struct ShareVerdictCardSheet: View {
         .onChange(of: useAlternate) { _, _ in
             renderCard()
         }
+        .onChange(of: hideScore) { _, _ in
+            renderCard()
+        }
     }
 
     private func loadPosterImage() async {
@@ -203,7 +224,8 @@ struct ShareVerdictCardSheet: View {
         let canvas = VerdictCardCanvasView(
             card: activeCard,
             aspect: aspect,
-            poster: posterUIImage
+            poster: posterUIImage,
+            hideScore: hideScore
         )
         .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: canvas)
@@ -216,6 +238,7 @@ private struct VerdictCardCanvasView: View {
     let card: VerdictCardPayload
     let aspect: VerdictCardAspect
     let poster: UIImage?
+    let hideScore: Bool
 
     var body: some View {
         let size = aspect.renderSize
@@ -284,7 +307,7 @@ private struct VerdictCardCanvasView: View {
                     }
 
                     VStack(spacing: 8) {
-                        Text("\(card.mediaType.displayName.uppercased()) • \(card.releaseYear) • \(card.language.uppercased())")
+                        Text("\(card.mediaType.displayName.uppercased()) • \(String(card.releaseYear)) • \(card.language.uppercased())")
                             .font(.system(size: 11, weight: .heavy))
                             .foregroundStyle(.white.opacity(0.62))
 
@@ -324,7 +347,7 @@ private struct VerdictCardCanvasView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("\(card.mediaType.displayName.uppercased()) • \(card.releaseYear)")
+                            Text("\(card.mediaType.displayName.uppercased()) • \(String(card.releaseYear))")
                                 .font(.system(size: 11, weight: .heavy))
                                 .foregroundStyle(.white.opacity(0.62))
 
@@ -350,18 +373,51 @@ private struct VerdictCardCanvasView: View {
                 }
 
                 // Footer
-                HStack {
-                    Text(card.reviewerName.map { "Rated by \($0)" } ?? card.sourceLabel)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.7))
-                    Spacer()
-                    Text("thecinemontage.com")
-                        .font(.system(size: 12, weight: .heavy))
-                        .foregroundStyle(CinemaTheme.gold)
-                }
-                .padding(.top, 8)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                if card.isCriticCard {
+                    let criticPurple = Color(red: 0.753, green: 0.518, blue: 0.988)
+                    let hostText = card.externalHostLabel ?? card.publicationName
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("CHECK OUT THE REVIEW")
+                            .font(.system(size: 9.5, weight: .black))
+                            .foregroundStyle(.white.opacity(0.5))
+                        if let hostText, !hostText.isEmpty {
+                            HStack(spacing: 4) {
+                                Text("Full review at")
+                                    .foregroundStyle(.white.opacity(0.75))
+                                Text(hostText)
+                                    .foregroundStyle(criticPurple)
+                                    .fontWeight(.heavy)
+                            }
+                            .font(.system(size: 12, weight: .bold))
+                        }
+                        HStack(spacing: 4) {
+                            Text("Quick scores & 2–3 line verdicts on")
+                                .foregroundStyle(.white.opacity(0.68))
+                            Text("thecinemontage.com")
+                                .foregroundStyle(CinemaTheme.gold)
+                                .fontWeight(.heavy)
+                        }
+                        .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Color.white.opacity(0.14)).frame(height: 1)
+                    }
+                } else {
+                    HStack {
+                        Text(card.reviewerName.map { "Rated by \($0)" } ?? card.sourceLabel)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Spacer()
+                        Text("thecinemontage.com")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(CinemaTheme.gold)
+                    }
+                    .padding(.top, 8)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                    }
                 }
             }
             .padding(isStory ? 34 : 28)
@@ -378,22 +434,41 @@ private struct VerdictCardCanvasView: View {
                 .font(.system(size: 11, weight: .black))
                 .foregroundStyle(card.isCriticCard ? criticPurple : CinemaTheme.gold)
 
-            HStack(spacing: 12) {
-                Text("\(CineScoring.format(card.score))")
-                    .font(.system(size: compact ? 34 : 44, weight: .black).monospacedDigit())
-                    .foregroundStyle(tier.scoreBadgeText)
-                    .padding(.horizontal, compact ? 14 : 18)
-                    .padding(.vertical, compact ? 8 : 10)
-                    .background(tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if hideScore {
+                VStack(alignment: compact ? .leading : .center, spacing: 4) {
+                    Text("CHECK OUT MY REVIEW")
+                        .font(.system(size: compact ? 15 : 18, weight: .black))
+                        .foregroundStyle(.white)
+                    Text(card.isCriticCard ? "Read the full critique & see the score live" : "See the full verdict on theCineMontage")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                }
+                .padding(.vertical, 6)
+            } else {
+                HStack(spacing: 12) {
+                    Text("\(CineScoring.format(card.score))")
+                        .font(.system(size: compact ? 34 : 44, weight: .black).monospacedDigit())
+                        .foregroundStyle(tier.scoreBadgeText)
+                        .padding(.horizontal, compact ? 14 : 18)
+                        .padding(.vertical, compact ? 8 : 10)
+                        .background(tier.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("OUT OF 5")
-                        .font(.system(size: 10, weight: .heavy))
-                        .foregroundStyle(.white.opacity(0.55))
-                    Text(card.verdict.message)
-                        .font(.system(size: compact ? 13 : 15, weight: .bold))
-                        .foregroundStyle(tier.badgeForeground)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("OUT OF 5")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(.white.opacity(0.55))
+                        if !card.isCriticCard {
+                            Text(card.verdict.message)
+                                .font(.system(size: compact ? 13 : 15, weight: .bold))
+                                .foregroundStyle(tier.badgeForeground)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if let pub = card.publicationName ?? card.reviewerName {
+                            Text(pub)
+                                .font(.system(size: compact ? 13 : 15, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(2)
+                        }
+                    }
                 }
             }
 

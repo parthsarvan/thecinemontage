@@ -3,6 +3,7 @@ import SwiftUI
 enum ExploreSortOption: String, CaseIterable, Identifiable {
     case newest = "Newest Release"
     case foundersCut = "Highest Founder's Cut"
+    case critics = "Highest Approved Critics"
     case room = "Highest The Room"
 
     var id: String { rawValue }
@@ -31,6 +32,7 @@ struct ExploreView: View {
 
     @State private var searchText = ""
     @State private var releaseStatus: ExploreReleaseStatus = .released
+    @State private var scoreSource: ExploreScoreSource = .founders
     @State private var windowDays: Int? = nil
     @State private var selectedType: MediaType? = nil
     @State private var selectedTier: VerdictTier? = nil
@@ -38,11 +40,13 @@ struct ExploreView: View {
     @State private var selectedLanguage: String = "ALL"
     @State private var selectedYear: String = "ALL"
     @State private var sortOption: ExploreSortOption = .newest
+    @State private var hasFullCatalogLoaded = false
 
     @State private var selectedTitle: PublicTitleDTO?
 
     private var hasActiveFilters: Bool {
         releaseStatus != .released ||
+        scoreSource != .founders ||
         windowDays != nil ||
         selectedType != nil ||
         selectedTier != nil ||
@@ -53,7 +57,7 @@ struct ExploreView: View {
     }
 
     private var filterSignature: String {
-        "\(allTitles.count)|\(releaseStatus.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")|\(selectedGenre)|\(selectedLanguage)|\(selectedYear)|\(sortOption.rawValue)|\(searchText)"
+        "\(allTitles.count)|\(releaseStatus.rawValue)|\(scoreSource.rawValue)|\(windowDays ?? 0)|\(selectedType?.rawValue ?? "ALL")|\(selectedTier?.rawValue ?? "ALL")|\(selectedGenre)|\(selectedLanguage)|\(selectedYear)|\(sortOption.rawValue)|\(searchText)"
     }
 
     private func rebuildFilterMetadata() {
@@ -78,7 +82,10 @@ struct ExploreView: View {
             if releaseStatus == .released && item.isUpcomingRelease { continue }
             if releaseStatus == .upcoming && !item.isUpcomingRelease { continue }
             if let selectedType, item.type != selectedType { continue }
-            if releaseStatus != .upcoming, let selectedTier {
+            if scoreSource == .critics {
+                guard let cv = item.criticVerdict, item.criticScore != nil else { continue }
+                if releaseStatus != .upcoming, let selectedTier, cv.tier != selectedTier { continue }
+            } else if releaseStatus != .upcoming, let selectedTier {
                 if item.isUpcomingRelease || item.foundersCutVerdict.tier != selectedTier { continue }
             }
             if selectedGenre != "ALL", !item.genres.contains(where: { $0.caseInsensitiveCompare(selectedGenre) == .orderedSame }) {
@@ -123,6 +130,16 @@ struct ExploreView: View {
                 keyed.sort {
                     if abs($0.item.foundersCutScore - $1.item.foundersCutScore) > 1e-6 {
                         return $0.item.foundersCutScore > $1.item.foundersCutScore
+                    }
+                    return $0.ts > $1.ts
+                }
+            case .critics:
+                keyed.sort {
+                    let c0 = $0.item.criticScore ?? -1
+                    let c1 = $1.item.criticScore ?? -1
+                    if abs(c0 - c1) > 1e-6 { return c0 > c1 }
+                    if $0.item.criticCount != $1.item.criticCount {
+                        return $0.item.criticCount > $1.item.criticCount
                     }
                     return $0.ts > $1.ts
                 }
@@ -184,12 +201,16 @@ struct ExploreView: View {
                             } else {
                                 LazyVGrid(columns: gridColumns, spacing: 16) {
                                     ForEach(cachedFilteredTitles) { item in
-                                        PosterCardView(title: item)
-                                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                            .onTapGesture {
-                                                Haptics.light()
-                                                selectedTitle = item
-                                            }
+                                        Button {
+                                            Haptics.light()
+                                            selectedTitle = item
+                                        } label: {
+                                            PosterCardView(
+                                                title: item,
+                                                highlightCritics: scoreSource == .critics
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
                                     }
                                 }
                             }
@@ -237,6 +258,33 @@ struct ExploreView: View {
                     releaseStatus = .all
                 }
                 if releaseStatus != .upcoming {
+                    Button {
+                        Haptics.selection()
+                        if scoreSource == .critics {
+                            scoreSource = .founders
+                            if sortOption == .critics { sortOption = .newest }
+                        } else {
+                            scoreSource = .critics
+                            sortOption = .critics
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text("Critics' Choice")
+                                .font(.caption.weight(scoreSource == .critics ? .black : .semibold))
+                        }
+                        .foregroundStyle(scoreSource == .critics ? .white : CinemaTheme.purpleAccent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            scoreSource == .critics ? CinemaTheme.purpleAccent : CinemaTheme.purpleAccent.opacity(0.14),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+
                     ornamentChip(
                         windowDays == 30 ? "Last 30 Days ×" : "Last 30 Days",
                         active: windowDays == 30
@@ -267,19 +315,27 @@ struct ExploreView: View {
             .glassBackgroundEffect(in: Capsule())
         }
         .task {
-            consumePendingPresetIfNeeded()
-            if allTitles.isEmpty {
-                await loadTitles()
+            let appliedPreset = consumePendingPresetIfNeeded()
+            if !appliedPreset && allTitles.isEmpty {
+                await loadTitles(forceFull: true)
             }
         }
         .onAppear {
-            consumePendingPresetIfNeeded()
+            _ = consumePendingPresetIfNeeded()
         }
         .onChange(of: appState.pendingExplorePreset) { _, _ in
-            consumePendingPresetIfNeeded()
+            _ = consumePendingPresetIfNeeded()
         }
         .onChange(of: filterSignature) { _, _ in
             recomputeFilteredTitles()
+            if !hasFullCatalogLoaded && !isLoading && allTitles.isEmpty == false && (
+                !searchText.trimmingCharacters(in: .whitespaces).isEmpty ||
+                selectedGenre != "ALL" ||
+                selectedLanguage != "ALL" ||
+                selectedYear != "ALL"
+            ) {
+                Task { await loadTitles(forceFull: true) }
+            }
         }
         .onChange(of: appState.lastUpdatedTimestamp) { _, _ in
             if let updated = appState.lastUpdatedTitle,
@@ -451,10 +507,12 @@ struct ExploreView: View {
         .liquidGlassPill(borderTint: active ? CinemaTheme.goldText : nil, interactive: true)
     }
 
-    private func consumePendingPresetIfNeeded() {
-        guard let preset = appState.pendingExplorePreset else { return }
+    @discardableResult
+    private func consumePendingPresetIfNeeded() -> Bool {
+        guard let preset = appState.pendingExplorePreset else { return false }
         searchText = ""
         releaseStatus = preset.status
+        scoreSource = preset.source
         selectedType = preset.type
         selectedTier = preset.tier
         windowDays = preset.windowDays
@@ -463,25 +521,59 @@ struct ExploreView: View {
         selectedYear = "ALL"
         sortOption = preset.sort
         appState.pendingExplorePreset = nil
+        if !hasFullCatalogLoaded {
+            Task { await loadFilteredSlice(for: preset) }
+            return true
+        }
+        recomputeFilteredTitles()
+        return false
     }
 
     private func resetFilters() {
         searchText = ""
         releaseStatus = .released
+        scoreSource = .founders
         windowDays = nil
         selectedType = nil
         selectedTier = nil
         selectedGenre = "ALL"
         selectedLanguage = "ALL"
         selectedYear = "ALL"
+        sortOption = .newest
+        if !hasFullCatalogLoaded {
+            Task { await loadTitles(forceFull: true) }
+        }
     }
 
-    private func loadTitles() async {
+    private func loadFilteredSlice(for preset: ExploreFilterPreset) async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let slice = try await APIClient.shared.fetchFilteredTitles(
+                type: preset.type,
+                status: preset.status,
+                tier: preset.tier,
+                windowDays: preset.windowDays,
+                source: preset.source,
+                sort: preset.sort
+            )
+            allTitles = slice
+            hasFullCatalogLoaded = false
+            rebuildFilterMetadata()
+            recomputeFilteredTitles()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadTitles(forceFull: Bool = false) async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
             allTitles = try await APIClient.shared.fetchAllTitles()
+            hasFullCatalogLoaded = true
             rebuildFilterMetadata()
             recomputeFilteredTitles()
         } catch {

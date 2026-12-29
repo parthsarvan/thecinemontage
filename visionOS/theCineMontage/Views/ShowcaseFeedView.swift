@@ -71,13 +71,13 @@ struct ShowcaseFeedView: View {
                     }
                 } else if let feed {
                     ScrollView {
-                        LazyVStack(spacing: 28) {
-                            // Full-bleed Hero Spotlight
+                        VStack(spacing: 28) {
+                            // 1. Full-bleed Hero Spotlight
                             HeroSpotlightView(titles: feed.heroTitles) { title in
                                 selectedTitle = title
                             }
 
-                            // Row 1: Real Latest (Last 30 Days & Current Year)
+                            // 2. Latest on theCineMontage (Last 30 Days & Current Year)
                             let latestSubtitle: String = {
                                 if feed.latest30DayCount > feed.latestTitles.count {
                                     return "Showing \(feed.latestTitles.count) of \(feed.latest30DayCount) from the last 30 days · See All →"
@@ -107,7 +107,7 @@ struct ShowcaseFeedView: View {
                                 }
                             )
 
-                            // Coming Soon Carousel — Tap Notify Me to get alerted when reviewed
+                            // 3. Coming Soon Carousel — Tap Notify Me to get alerted when reviewed
                             if !feed.upcomingList.isEmpty {
                                 PosterCarouselView(
                                     heading: mode == .movies
@@ -127,12 +127,6 @@ struct ShowcaseFeedView: View {
                                 )
                             }
 
-                            // Tonight's Pick — 10-Second Platform + Cinema + Mood Finder
-                            TonightsPickView(defaultType: mode.mediaType) { picked in
-                                selectedTitle = picked
-                            }
-                            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
-
                             // Member Watchlist (filtered automatically by mode)
                             let saved = appState.watchlist(for: mode.mediaType)
                             if !saved.isEmpty {
@@ -148,37 +142,86 @@ struct ShowcaseFeedView: View {
                                 )
                             }
 
-                            // Row 2: IMAX, Dolby & 4K Must-Watches (Last 60 Days, Newest -> Oldest)
-                            PosterCarouselView(
-                                heading: mode == .movies
-                                    ? "IMAX, Dolby, 3D & 4DX Must-Watches"
-                                    : mode == .series
-                                        ? "4K Big-TV Must-Binges"
-                                        : "IMAX, Dolby & 4K Must-Watches",
-                                subtitle: feed.premium60DayCount > 0
-                                    ? "4.0 – 5.0 standouts from the last 60 days — newest to oldest"
-                                    : "Newest 4.0 – 5.0 standouts — newest to oldest",
-                                titles: feed.premiumRecentTitles,
-                                onSelect: { selectedTitle = $0 },
-                                onSeeAll: {
-                                    appState.openExplore(preset: ExploreFilterPreset(
-                                        type: mode.mediaType,
-                                        status: .released,
-                                        tier: .premium,
-                                        windowDays: feed.premium60DayCount > 0 ? 60 : nil,
-                                        sort: .newest
-                                    ))
-                                }
-                            )
+                            // 4. Approved Critics' Choice: 4.0 – 5.0
+                            if !feed.criticMustWatchList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Critics' Must-Watch Movies (4.0 – 5.0)"
+                                        : mode == .series
+                                            ? "Critics' Must-Binge Series (4.0 – 5.0)"
+                                            : "Critics' Must-Watches (4.0 – 5.0)",
+                                    subtitle: "Top-rated by our accredited Approved Critics panel",
+                                    titles: feed.criticMustWatchList,
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            tier: .premium,
+                                            source: .critics,
+                                            sort: .critics
+                                        ))
+                                    },
+                                    accent: .critic
+                                )
+                            }
 
-                            // Row 3: Top Rated by Stars (4.0 - 5.0)
+                            // 5. Approved Critics' Choice: 3.5 – 3.7
+                            if !feed.criticBigScreenList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Critics' Big Screen Picks (3.5 – 3.7)"
+                                        : mode == .series
+                                            ? "Critics' Binge-Worthy Series (3.5 – 3.7)"
+                                            : "Critics' Big Screen & Big TV Picks (3.5 – 3.7)",
+                                    subtitle: "Strong critical recommendations rated 3.5 – 3.7",
+                                    titles: feed.criticBigScreenList,
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            tier: .theater,
+                                            source: .critics,
+                                            sort: .critics
+                                        ))
+                                    },
+                                    accent: .critic
+                                )
+                            }
+
+                            // 6. Approved Critics' Choice: 3.0 – 3.3
+                            if !feed.criticWeekendList.isEmpty {
+                                PosterCarouselView(
+                                    heading: mode == .movies
+                                        ? "Critics' Theater or Couch Picks (3.0 – 3.3)"
+                                        : mode == .series
+                                            ? "Critics' Easy Weekend Watches (3.0 – 3.3)"
+                                            : "Critics' Theater & Weekend Picks (3.0 – 3.3)",
+                                    subtitle: "Solid theater & weekend watches rated 3.0 – 3.3 by Approved Critics",
+                                    titles: feed.criticWeekendList,
+                                    onSelect: { selectedTitle = $0 },
+                                    onSeeAll: {
+                                        appState.openExplore(preset: ExploreFilterPreset(
+                                            type: mode.mediaType,
+                                            status: .released,
+                                            tier: .flex,
+                                            source: .critics,
+                                            sort: .critics
+                                        ))
+                                    },
+                                    accent: .critic
+                                )
+                            }
+
+                            // 7. theCineMontage Founder's Cut Tier 1: 4.0 – 5.0
                             PosterCarouselView(
                                 heading: mode == .movies
-                                    ? "Top Rated Movies by Stars (4.0 – 5.0)"
+                                    ? "IMAX, Dolby, 3D & 4DX Must-Watches (4.0 – 5.0)"
                                     : mode == .series
-                                        ? "Top Rated TV Series by Stars (4.0 – 5.0)"
-                                        : "Top Rated by Stars (4.0 – 5.0)",
-                                subtitle: "Highest-scored releases across the catalog",
+                                        ? "4K Big-TV Must-Binges (4.0 – 5.0)"
+                                        : "IMAX, Dolby & 4K Must-Watches (4.0 – 5.0)",
+                                subtitle: "Highest-scored releases across the catalog — ranked by stars",
                                 titles: feed.topRatedTitles,
                                 onSelect: { selectedTitle = $0 },
                                 onSeeAll: {
@@ -188,10 +231,11 @@ struct ShowcaseFeedView: View {
                                         tier: .premium,
                                         sort: .foundersCut
                                     ))
-                                }
+                                },
+                                accent: .founder
                             )
 
-                            // Row 4: Big Screen & Big TV Picks (3.5 - 3.7)
+                            // 8. theCineMontage Founder's Cut Tier 2: 3.5 – 3.7
                             PosterCarouselView(
                                 heading: mode == .movies
                                     ? "Big Screen Recommended (3.5 – 3.7)"
@@ -208,87 +252,78 @@ struct ShowcaseFeedView: View {
                                         tier: .theater,
                                         sort: .foundersCut
                                     ))
-                                }
+                                },
+                                accent: .founder
                             )
 
-                            if mode == .all {
-                                PosterCarouselView(
-                                    heading: "Movies",
-                                    subtitle: "Newest theatrical & streaming films",
-                                    titles: feed.movies,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: .movie,
-                                            status: .released,
-                                            sort: .newest
-                                        ))
-                                    }
-                                )
-
-                                PosterCarouselView(
-                                    heading: "TV Series",
-                                    subtitle: "Newest series & binge verdicts",
-                                    titles: feed.tvSeries,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: .tvSeries,
-                                            status: .released,
-                                            sort: .newest
-                                        ))
-                                    }
-                                )
-
-                                PosterCarouselView(
-                                    heading: "Couch Night & Weekend Watches (2.0 – 3.3)",
-                                    subtitle: "Easy home & weekend watches ranked by stars",
-                                    titles: feed.couchAndWeekend,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: nil,
-                                            status: .released,
-                                            tier: .flex,
-                                            sort: .foundersCut
-                                        ))
-                                    }
-                                )
-                            } else {
-                                PosterCarouselView(
-                                    heading: mode == .series
-                                        ? "Easy Weekend Watches (3.0 – 3.3)"
+                            // 9. theCineMontage Founder's Cut Tier 3: 3.0 – 3.3
+                            PosterCarouselView(
+                                heading: mode == .series
+                                    ? "Easy Weekend Watches (3.0 – 3.3)"
+                                    : mode == .movies
+                                        ? "Theater or Couch Picks (3.0 – 3.3)"
                                         : "Theater or Couch Picks (3.0 – 3.3)",
-                                    subtitle: "Ranked by stars",
-                                    titles: feed.flexPicks,
-                                    onSelect: { selectedTitle = $0 },
-                                    onSeeAll: {
-                                        appState.openExplore(preset: ExploreFilterPreset(
-                                            type: mode.mediaType,
-                                            status: .released,
-                                            tier: .flex,
-                                            sort: .foundersCut
-                                        ))
-                                    }
-                                )
+                                subtitle: "Works great in theaters or on your couch — ranked by stars",
+                                titles: feed.flexPicks,
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .flex,
+                                        sort: .foundersCut
+                                    ))
+                                },
+                                accent: .founder
+                            )
 
+                            // 10. theCineMontage Founder's Cut Tier 4: 2.0 – 2.7
+                            PosterCarouselView(
+                                heading: mode == .series
+                                    ? "Optional Watches (2.0 – 2.7)"
+                                    : mode == .movies
+                                        ? "Couch Night Watches (2.0 – 2.7)"
+                                        : "Couch Night & Optional Watches (2.0 – 2.7)",
+                                subtitle: "Save the ticket — stream at home — ranked by stars",
+                                titles: feed.homeOnlyPicks,
+                                onSelect: { selectedTitle = $0 },
+                                onSeeAll: {
+                                    appState.openExplore(preset: ExploreFilterPreset(
+                                        type: mode.mediaType,
+                                        status: .released,
+                                        tier: .home,
+                                        sort: .foundersCut
+                                    ))
+                                },
+                                accent: .founder
+                            )
+
+                            // 11. theCineMontage Founder's Cut Tier 5: 0 – 1.7
+                            if !feed.hardPassList.isEmpty {
                                 PosterCarouselView(
                                     heading: mode == .series
-                                        ? "Optional Watches (2.0 – 2.7)"
-                                        : "Couch Night Watches (2.0 – 2.7)",
-                                    subtitle: "Ranked by stars",
-                                    titles: feed.homeOnlyPicks,
+                                        ? "Leave It on the Shelf (0 – 1.7)"
+                                        : "Hard Passes — Skip These (0 – 1.7)",
+                                    subtitle: "Protect your hours — ranked by stars",
+                                    titles: feed.hardPassList,
                                     onSelect: { selectedTitle = $0 },
                                     onSeeAll: {
                                         appState.openExplore(preset: ExploreFilterPreset(
                                             type: mode.mediaType,
                                             status: .released,
-                                            tier: .home,
+                                            tier: .skip,
                                             sort: .foundersCut
                                         ))
-                                    }
+                                    },
+                                    accent: .founder
                                 )
                             }
+
+                            // 12. Tonight's Pick — 10-Second Finder (Clean closer above Guide!)
+                            TonightsPickView(defaultType: mode.mediaType) { picked in
+                                selectedTitle = picked
+                            }
+                            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
 
                             // Verdict Guide Card
                             verdictGuideSection

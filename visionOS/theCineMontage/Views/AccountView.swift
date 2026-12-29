@@ -5,6 +5,7 @@ struct AccountView: View {
     var onDismiss: (() -> Void)? = nil
 
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
 
     @State private var account: AccountDetailsDTO?
     @State private var isLoading = false
@@ -421,6 +422,9 @@ struct AccountView: View {
                 // Approved Critics Program Application
                 approvedCriticsCard
 
+                // Universal Bulk Review Importer (Safari)
+                bulkImportCard
+
                 // Appearance (Dark Default / Optional Cool Slate Light)
                 appearanceCard
 
@@ -784,6 +788,56 @@ struct AccountView: View {
         )
     }
 
+    // MARK: - Universal Bulk Review Importer Card (Opens in Safari)
+    private var bulkImportCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Import Your Ratings & Reviews", systemImage: "square.and.arrow.down.on.square")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.textPrimary)
+                Spacer()
+                Text("LETTERBOXD · IMDB · EXCEL")
+                    .font(.system(size: 9.5, weight: .black))
+                    .foregroundStyle(CinemaTheme.goldText)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
+            }
+
+            Text("Transfer your existing movie & TV ratings in bulk from Letterboxd (.zip / CSV), IMDb (ratings.csv), or our Excel/CSV template on theCineMontage Web. Imported scores sync straight back to Apple Vision Pro automatically.")
+                .font(.caption)
+                .foregroundStyle(CinemaTheme.textSecondary)
+                .lineSpacing(3)
+
+            Button {
+                Haptics.light()
+                if let url = URL(string: "https://thecinemontage.com/account#import-ratings") {
+                    openURL(url)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "safari")
+                        .font(.caption.weight(.bold))
+                    Text("Open Bulk Importer in Safari")
+                        .font(.caption.weight(.black))
+                }
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(CinemaTheme.goldText.opacity(0.32), lineWidth: 1)
+        )
+    }
+
     // MARK: - Approved Critics Program Card
     private var approvedCriticsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -800,7 +854,7 @@ struct AccountView: View {
             }
 
             if isApprovedCritic {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 10) {
                     if let pub = criticPublicationName, !pub.isEmpty {
                         Text("Publication / Outlet: \(pub)")
                             .font(.subheadline.weight(.bold))
@@ -810,6 +864,26 @@ struct AccountView: View {
                         .font(.caption)
                         .foregroundStyle(CinemaTheme.textSecondary)
                         .lineSpacing(3)
+
+                    Button {
+                        Haptics.light()
+                        if let url = URL(string: "https://thecinemontage.com/account#critic-import") {
+                            openURL(url)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.caption.weight(.bold))
+                            Text("Import Reviews from Your Website")
+                                .font(.caption.weight(.black))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(CinemaTheme.purpleAccent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
                 }
             } else if !isVerifiedMember {
                 Text("Publish film & TV critiques on YouTube, Rotten Tomatoes, IGN, Letterboxd, Substack, or your own outlet? Apply for free to power the Approved Critics score.")

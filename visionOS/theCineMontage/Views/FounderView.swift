@@ -12,29 +12,46 @@ struct FounderView: View {
                         .padding(.vertical, 5)
                         .liquidGlassPill(borderTint: CinemaTheme.goldText, interactive: false)
 
-                    HStack(spacing: 14) {
-                        Text("SB")
-                            .font(.title2.weight(.black))
-                            .foregroundStyle(.black)
-                            .frame(width: 58, height: 58)
-                            .background(
-                                LinearGradient(
-                                    colors: [CinemaTheme.gold, Color.orange],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
+                    // Large Cinema-Framed Founders Portrait (synced live from thecinemontage.com)
+                    ZStack(alignment: .bottomLeading) {
+                        CachedAsyncImage(
+                            urlString: "https://thecinemontage.com/images/founders-sarvan-brothers.jpg",
+                            maxPixelSize: 1200
+                        ) {
+                            Rectangle()
+                                .fill(CinemaTheme.heroSurface)
+                                .overlay(
+                                    Text("SB")
+                                        .font(.largeTitle.weight(.black))
+                                        .foregroundStyle(CinemaTheme.gold)
+                                )
+                        }
+                        .aspectRatio(3.0 / 4.0, contentMode: .fill)
+                        .frame(maxWidth: 420)
+                        .clipped()
 
-                        VStack(alignment: .leading, spacing: 3) {
+                        LinearGradient(
+                            colors: [.clear, Color.black.opacity(0.45), Color.black.opacity(0.86)],
+                            startPoint: .center,
+                            endPoint: .bottom
+                        )
+
+                        VStack(alignment: .leading, spacing: 2) {
                             Text("The Sarvan Brothers")
                                 .font(.title2.weight(.black))
-                                .foregroundStyle(CinemaTheme.textPrimary)
-                            Text("Founders & Creators of theCineMontage")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(CinemaTheme.goldText)
+                                .foregroundStyle(.white)
+                            Text("Parth & Raj Sarvan · Founders & Creators")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.gold)
                         }
+                        .padding(16)
                     }
+                    .frame(maxWidth: 420)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(CinemaTheme.gold.opacity(0.35), lineWidth: 1)
+                    )
 
                     Text("theCineMontage was born from a simple frustration: deciding what to watch shouldn't mean dodging pop-ups, auto-playing video ads, or bouncing between multiple review apps. We built it to feel like cinema itself — calm, fast, and brutally honest about where a movie or series deserves to be watched.")
                         .font(.subheadline)
