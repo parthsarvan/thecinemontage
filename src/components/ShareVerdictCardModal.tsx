@@ -355,6 +355,7 @@ export function ShareVerdictCardModal({
 
         // Verdict Scorecard Panel
         const hasExtraPillars =
+          showScore &&
           !activeData.quote &&
           ((activeData.criticScore !== null &&
             activeData.criticScore !== undefined) ||
@@ -699,9 +700,10 @@ export function ShareVerdictCardModal({
             qy += 36;
           }
         } else if (
-          (activeData.criticScore !== null &&
+          showScore &&
+          ((activeData.criticScore !== null &&
             activeData.criticScore !== undefined) ||
-          (activeData.roomScore !== null && activeData.roomScore !== undefined)
+            (activeData.roomScore !== null && activeData.roomScore !== undefined))
         ) {
           const stripY = 760;
           const parts: Array<{ text: string; color: string; bg: string; border: string }> = [];
