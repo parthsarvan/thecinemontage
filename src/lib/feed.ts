@@ -1,4 +1,5 @@
-import type { PublicTitleDTO } from "./serializers";
+import { UPCOMING_VERDICT, type PublicTitleDTO } from "./serializers";
+import { getVerdict } from "./scoring";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -133,6 +134,12 @@ export function buildHomeFeed(
       .sort((a, b) => (a.airDate || "").localeCompare(b.airDate || ""))[0];
     if (!nextSeason || !nextSeason.airDate) continue;
 
+    const seasonCriticCount = nextSeason.criticReviewCount ?? 0;
+    const seasonCriticScore =
+      typeof nextSeason.criticScore === "number" && seasonCriticCount > 0
+        ? nextSeason.criticScore
+        : null;
+
     returningSeasonUpcoming.push({
       ...t,
       title: `S${nextSeason.seasonNumber} · ${t.title}`,
@@ -140,6 +147,18 @@ export function buildHomeFeed(
       releaseYear: Number(nextSeason.airDate.slice(0, 4)) || t.releaseYear,
       posterUrl: nextSeason.posterUrl || t.posterUrl,
       isUpcoming: true,
+      foundersCutScore: 0,
+      foundersCutVerdict: UPCOMING_VERDICT,
+      foundersCutReview: null,
+      criticScore: seasonCriticScore,
+      criticVerdict:
+        seasonCriticScore !== null
+          ? getVerdict(seasonCriticScore, "TV_SERIES")
+          : null,
+      criticReviewCount: seasonCriticScore !== null ? seasonCriticCount : 0,
+      roomScore: null,
+      roomVerdict: null,
+      roomReviewCount: 0,
     });
   }
 

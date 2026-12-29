@@ -264,7 +264,7 @@ function normalizeWatchProviders(raw: unknown): WatchProviderDTO[] {
     .filter((item) => Boolean(item.name));
 }
 
-const UPCOMING_VERDICT: VerdictInfo = {
+export const UPCOMING_VERDICT: VerdictInfo = {
   tier: "flex",
   message: "Coming Soon — Verdict Pending",
   shortTag: "Coming Soon",
