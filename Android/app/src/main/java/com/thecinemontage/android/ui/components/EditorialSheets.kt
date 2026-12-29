@@ -199,21 +199,25 @@ fun FoundersCutPreviewCard(
                     Text(
                         text = if (title.isMultiSeasonSeries) "OVERALL SERIES VERDICT" else "THE FOUNDER'S CUT",
                         color = CinemaTheme.GoldText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text(
-                    text = if (title.isMultiSeasonSeries) "By The Sarvan Brothers • All seasons" else "By The Sarvan Brothers • 1 min read",
+                    text = if (title.isMultiSeasonSeries) "The Sarvan Brothers • All seasons" else "The Sarvan Brothers • 1 min read",
                     color = CinemaTheme.TextMuted,
-                    fontSize = 11.sp
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(fcTier.scoreBadgeFill),
                 contentAlignment = Alignment.Center
             ) {
@@ -222,29 +226,6 @@ fun FoundersCutPreviewCard(
                     color = fcTier.scoreBadgeText,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Black
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(CinemaTheme.Gold.copy(alpha = 0.16f))
-                    .border(0.9.dp, CinemaTheme.GoldText.copy(alpha = 0.42f), CircleShape)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "Read Review",
-                    color = CinemaTheme.GoldText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = CinemaTheme.GoldText,
-                    modifier = Modifier.size(12.dp)
                 )
             }
         }
@@ -268,6 +249,47 @@ fun FoundersCutPreviewCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        HorizontalDivider(color = CinemaTheme.SubtleBorder)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title.foundersCutVerdict.shortTag,
+                color = fcTier.accentColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
+            )
+
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(CinemaTheme.Gold.copy(alpha = 0.16f))
+                    .border(0.9.dp, CinemaTheme.GoldText.copy(alpha = 0.42f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Read Full Review",
+                    color = CinemaTheme.GoldText,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = CinemaTheme.GoldText,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
         }
     }
 }
@@ -329,9 +351,11 @@ fun FoundersCutReaderSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "By The Sarvan Brothers • 1 min read",
+                        text = "The Sarvan Brothers • 1 min read",
                         color = CinemaTheme.TextMuted,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
