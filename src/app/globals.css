@@ -238,6 +238,7 @@ html[data-theme="light"] .hover\:text-white:hover:not([data-cinema-hero="true"] 
 /* High-Contrast WCAG-AA Verdict & Accent Colors on Light Paper (all pale 100/200/300/400 tints covered) */
 html[data-theme="light"] .text-yellow-400:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
 html[data-theme="light"] .text-yellow-300:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-yellow-300\/95:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
 html[data-theme="light"] .text-yellow-300\/90:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
 html[data-theme="light"] .text-yellow-200:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
 html[data-theme="light"] .text-yellow-100:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *) {

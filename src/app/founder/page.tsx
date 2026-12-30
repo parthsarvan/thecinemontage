@@ -88,6 +88,7 @@ export default async function FounderPage() {
               />
               <div
                 data-keep-dark="true"
+                data-overlay="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pt-12 pb-3.5"
               >
                 <p className="text-xs font-extrabold tracking-wide text-white">
