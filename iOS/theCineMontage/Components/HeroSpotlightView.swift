@@ -115,72 +115,83 @@ struct HeroSpotlightView: View {
                 foundersScoreCard(item)
             }
 
-            LiquidGlassGroup(spacing: 10) {
-                HStack(spacing: 10) {
-                    Button {
-                        Haptics.light()
-                        onSelect(item)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("Open Review")
-                                .font(.subheadline.weight(.bold))
-                            Image(systemName: "arrow.right")
-                                .font(.caption.weight(.bold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LiquidGlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button {
+                            Haptics.light()
+                            onSelect(item)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("Open Review")
+                                    .font(.subheadline.weight(.bold))
+                                    .lineLimit(1)
+                                Image(systemName: "arrow.right")
+                                    .font(.caption.weight(.bold))
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(Color.white, in: Capsule())
                         }
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .background(Color.white, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+                        .buttonStyle(.plain)
 
-                    Button {
-                        Haptics.light()
-                        Task { _ = await appState.toggleWatchlist(for: item) }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
-                                .foregroundStyle(inWatchlist ? CinemaTheme.gold : .white)
-                            Text(inWatchlist ? "Saved" : "Watchlist")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
+                        Button {
+                            Haptics.light()
+                            Task { _ = await appState.toggleWatchlist(for: item) }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
+                                    .foregroundStyle(inWatchlist ? CinemaTheme.gold : .white)
+                                Text(inWatchlist ? "Saved" : "Watchlist")
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .liquidGlassPill(
+                                borderTint: inWatchlist ? CinemaTheme.gold : nil,
+                                interactive: true
+                            )
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 11)
-                        .liquidGlassPill(
-                            borderTint: inWatchlist ? CinemaTheme.gold : nil,
-                            interactive: true
-                        )
-                    }
-                    .buttonStyle(.plain)
+                        .buttonStyle(.plain)
 
-                    if !isWide, let critic = item.criticScore {
-                        HStack(spacing: 4) {
-                            Image(systemName: "star.fill")
-                                .font(.caption2)
-                                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
-                            Text(CineScoring.format(critic))
-                                .font(.caption.weight(.black).monospacedDigit())
-                                .foregroundStyle(.white)
+                        if !isWide, let critic = item.criticScore {
+                            HStack(spacing: 4) {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                                Text(CineScoring.format(critic))
+                                    .font(.caption.weight(.black).monospacedDigit())
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .liquidGlassPill(borderTint: Color(red: 0.753, green: 0.518, blue: 0.988), interactive: false)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 11)
-                        .liquidGlassPill(borderTint: Color(red: 0.753, green: 0.518, blue: 0.988), interactive: false)
-                    }
 
-                    if !isWide, let room = item.roomScore {
-                        HStack(spacing: 4) {
-                            Image(systemName: "person.2.fill")
-                                .font(.caption2)
-                                .foregroundStyle(CinemaTheme.indigo)
-                            Text(CineScoring.format(room))
-                                .font(.caption.weight(.black).monospacedDigit())
-                                .foregroundStyle(.white)
+                        if !isWide, let room = item.roomScore {
+                            HStack(spacing: 4) {
+                                Image(systemName: "person.2.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(CinemaTheme.indigo)
+                                Text(CineScoring.format(room))
+                                    .font(.caption.weight(.black).monospacedDigit())
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .liquidGlassPill(borderTint: CinemaTheme.indigo, interactive: false)
                         }
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 11)
-                        .liquidGlassPill(borderTint: CinemaTheme.indigo, interactive: false)
                     }
+                    .padding(.vertical, 2)
                 }
             }
         }

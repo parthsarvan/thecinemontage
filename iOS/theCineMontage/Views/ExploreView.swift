@@ -29,8 +29,10 @@ struct ExploreView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var allTitles: [PublicTitleDTO] = []
+    @State private var searchIndex: [String: CineSearchIndexEntry] = [:]
     @State private var cachedFilteredTitles: [PublicTitleDTO] = []
     @State private var closestMatches: [PublicTitleDTO] = []
+    @FocusState private var isSearchFocused: Bool
     @State private var availableGenres: [String] = []
     @State private var availableLanguages: [String] = []
     @State private var availableYears: [Int] = []
@@ -76,6 +78,7 @@ struct ExploreView: View {
     }
 
     private func rebuildFilterMetadata(serverTotal: Int? = nil, serverUpcoming: Int? = nil) {
+        searchIndex = CineSearchMatcher.buildIndex(for: allTitles)
         availableGenres = Array(Set(allTitles.flatMap { $0.genres })).sorted()
         availableLanguages = Array(Set(allTitles.map { $0.language })).sorted()
         availableYears = Array(Set(allTitles.map { $0.releaseYear })).sorted(by: >)
@@ -96,6 +99,9 @@ struct ExploreView: View {
     private func recomputeFilteredTitles() {
         let trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasQuery = !trimmedQuery.isEmpty
+        let normQuery = hasQuery ? CineSearchMatcher.normalize(trimmedQuery) : ""
+        let compactQuery = hasQuery ? CineSearchMatcher.compact(normQuery) : ""
+        let queryTokens = hasQuery ? normQuery.split(separator: " ").map(String.init) : []
         let nowTs = Date().timeIntervalSince1970
         let maxFutureTs = nowTs + 7 * 86_400
         let minWindowTs: TimeInterval? = windowDays.map { nowTs - Double($0) * 86_400 }
@@ -126,7 +132,13 @@ struct ExploreView: View {
             }
             var relevance = 0
             if hasQuery {
-                relevance = CineSearchMatcher.scoreMatch(item: item, query: trimmedQuery)
+                relevance = CineSearchMatcher.scoreMatch(
+                    item: item,
+                    entry: searchIndex[item.id],
+                    normQuery: normQuery,
+                    compactQuery: compactQuery,
+                    tokens: queryTokens
+                )
                 if relevance == 0 { continue }
             }
             let ts = item.releaseTimestamp
@@ -193,6 +205,7 @@ struct ExploreView: View {
         if cachedFilteredTitles.isEmpty && hasQuery {
             closestMatches = CineSearchMatcher.findClosestMatches(
                 items: allTitles,
+                index: searchIndex,
                 query: trimmedQuery,
                 limit: 8
             )
@@ -218,6 +231,7 @@ struct ExploreView: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
+                            inlineSearchBar
                             filterToolbar
                             resultCountBar
 
@@ -289,6 +303,7 @@ struct ExploreView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 32)
                     }
+                    .scrollDismissesKeyboard(.interactively)
                     .refreshable {
                         if hasFullCatalog {
                             await loadFullCatalog()
@@ -305,7 +320,6 @@ struct ExploreView: View {
                     QuickActionsToolbarMenu()
                 }
             }
-            .searchable(text: $searchText, prompt: "Title, actor, genre, language…")
             .navigationDestination(item: $selectedTitle) { title in
                 TitleDetailView(initialTitle: title)
             }
@@ -350,6 +364,44 @@ struct ExploreView: View {
                 recomputeFilteredTitles()
             }
         }
+    }
+
+    private var inlineSearchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isSearchFocused ? CinemaTheme.goldText : CinemaTheme.textMuted)
+
+            TextField("Title, actor, genre, language…", text: $searchText)
+                .font(.subheadline)
+                .foregroundStyle(CinemaTheme.textPrimary)
+                .focused($isSearchFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+
+            if !searchText.isEmpty {
+                Button {
+                    Haptics.selection()
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(CinemaTheme.textMuted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(CinemaTheme.surface, in: Capsule())
+        .overlay(
+            Capsule().strokeBorder(
+                isSearchFocused ? CinemaTheme.goldText.opacity(0.65) : CinemaTheme.subtleBorder,
+                lineWidth: isSearchFocused ? 1.2 : 1
+            )
+        )
     }
 
     private var filterToolbar: some View {

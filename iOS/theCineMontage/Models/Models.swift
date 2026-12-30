@@ -919,10 +919,50 @@ struct BasicOkResponse: Codable {
 }
 struct APIErrorBody: Codable { let error: String? }
 
+/// Pre-normalized per-title search index entry built once on catalog load so
+/// live typing across 1,200+ titles stays < 1ms on MainActor.
+struct CineSearchIndexEntry {
+    let normTitle: String
+    let compactTitle: String
+    let titleWords: [String]
+    let castNorm: String
+    let primaryHay: String
+    let fullHay: String
+    let fullCompact: String
+
+    init(item: PublicTitleDTO) {
+        let nt = CineSearchMatcher.normalize(item.title)
+        let ct = CineSearchMatcher.compact(nt)
+        let cn = item.castMembers.map(CineSearchMatcher.normalize).joined(separator: " ")
+        let dn = item.directorOrCreator.map(CineSearchMatcher.normalize) ?? ""
+        let gn = item.genres.map(CineSearchMatcher.normalize).joined(separator: " ")
+        let ln = CineSearchMatcher.normalize(item.language)
+        let yr = String(item.releaseYear)
+        let introNorm = CineSearchMatcher.normalize(item.intro)
+
+        self.normTitle = nt
+        self.compactTitle = ct
+        self.titleWords = nt.split(separator: " ").map(String.init)
+        self.castNorm = cn
+        self.primaryHay = "\(nt) \(cn) \(dn) \(gn) \(ln) \(yr)"
+        self.fullHay = "\(self.primaryHay) \(introNorm)"
+        self.fullCompact = CineSearchMatcher.compact("\(nt) \(cn)")
+    }
+}
+
 /// Punctuation-insensitive, token-aware search scorer + closest-match recommender
 /// (1:1 parity with Web `src/lib/search.ts`: handles "Dune Part Two" -> "Dune: Part Two",
 /// "Spiderman" -> "Spider-Man", typos via Dice bigrams, etc.).
 enum CineSearchMatcher {
+    static func buildIndex(for items: [PublicTitleDTO]) -> [String: CineSearchIndexEntry] {
+        var dict: [String: CineSearchIndexEntry] = [:]
+        dict.reserveCapacity(items.count)
+        for item in items {
+            dict[item.id] = CineSearchIndexEntry(item: item)
+        }
+        return dict
+    }
+
     static func normalize(_ input: String) -> String {
         let folded = input
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
@@ -972,57 +1012,45 @@ enum CineSearchMatcher {
         return Double(2 * overlap) / Double(setA.count + setB.count)
     }
 
-    static func scoreMatch(item: PublicTitleDTO, query rawQuery: String) -> Int {
-        let normQuery = normalize(rawQuery)
-        if normQuery.isEmpty { return 1 }
-        let tokens = normQuery.split(separator: " ").map(String.init)
-        if tokens.isEmpty { return 1 }
-
-        let normTitle = normalize(item.title)
-        let compactQuery = compact(normQuery)
-        let compactTitle = compact(normTitle)
+    static func scoreMatch(
+        item: PublicTitleDTO,
+        entry: CineSearchIndexEntry?,
+        normQuery: String,
+        compactQuery: String,
+        tokens: [String]
+    ) -> Int {
+        if normQuery.isEmpty || tokens.isEmpty { return 1 }
+        let idx = entry ?? CineSearchIndexEntry(item: item)
 
         // 1. Strongest title-only matches
-        if normTitle == normQuery || (compactQuery.count >= 3 && compactTitle == compactQuery) {
+        if idx.normTitle == normQuery || (compactQuery.count >= 3 && idx.compactTitle == compactQuery) {
             return 1000
         }
-        if normTitle.hasPrefix(normQuery) || (compactQuery.count >= 4 && compactTitle.hasPrefix(compactQuery)) {
+        if idx.normTitle.hasPrefix(normQuery) || (compactQuery.count >= 4 && idx.compactTitle.hasPrefix(compactQuery)) {
             return 750
         }
-        if normTitle.contains(normQuery) || (compactQuery.count >= 4 && compactTitle.contains(compactQuery)) {
+        if idx.normTitle.contains(normQuery) || (compactQuery.count >= 4 && idx.compactTitle.contains(compactQuery)) {
             return 550
         }
 
         // 2. All tokens present in title (any order, ignoring colons/hyphens/punctuation)
-        let titleWords = normTitle.split(separator: " ").map(String.init)
         let allTokensInTitle = tokens.allSatisfy { tok in
-            normTitle.contains(tok) || (tok.count >= 4 && compactTitle.contains(tok))
+            idx.normTitle.contains(tok) || (tok.count >= 4 && idx.compactTitle.contains(tok))
         }
         if allTokensInTitle {
             let prefixHits = tokens.filter { tok in
-                titleWords.contains(where: { $0.hasPrefix(tok) })
+                idx.titleWords.contains(where: { $0.hasPrefix(tok) })
             }.count
             return 380 + prefixHits * 20
         }
 
-        // 3. All tokens present across full metadata (title + cast + director + genres + language + year + intro)
-        let castNorm = item.castMembers.map(normalize).joined(separator: " ")
-        let dirNorm = item.directorOrCreator.map(normalize) ?? ""
-        let genresNorm = item.genres.map(normalize).joined(separator: " ")
-        let langNorm = normalize(item.language)
-        let yearStr = String(item.releaseYear)
-        let introNorm = normalize(item.intro)
-
-        let primaryHay = "\(normTitle) \(castNorm) \(dirNorm) \(genresNorm) \(langNorm) \(yearStr)"
-        let fullHay = "\(primaryHay) \(introNorm)"
-        let fullCompact = compact("\(normTitle) \(castNorm)")
-
+        // 3. All tokens present across full metadata
         let allTokensInMeta = tokens.allSatisfy { tok in
-            fullHay.contains(tok) || (tok.count >= 4 && fullCompact.contains(tok))
+            idx.fullHay.contains(tok) || (tok.count >= 4 && idx.fullCompact.contains(tok))
         }
         if allTokensInMeta {
             let inPrimary = tokens.allSatisfy { tok in
-                primaryHay.contains(tok) || (tok.count >= 4 && fullCompact.contains(tok))
+                idx.primaryHay.contains(tok) || (tok.count >= 4 && idx.fullCompact.contains(tok))
             }
             return inPrimary ? 220 : 120
         }
@@ -1032,6 +1060,7 @@ enum CineSearchMatcher {
 
     static func findClosestMatches(
         items: [PublicTitleDTO],
+        index: [String: CineSearchIndexEntry],
         query rawQuery: String,
         limit: Int = 8
     ) -> [PublicTitleDTO] {
@@ -1041,16 +1070,15 @@ enum CineSearchMatcher {
 
         var scored: [(item: PublicTitleDTO, score: Double)] = []
         for item in items {
-            let normTitle = normalize(item.title)
-            let castNorm = item.castMembers.map(normalize).joined(separator: " ")
+            let idx = index[item.id] ?? CineSearchIndexEntry(item: item)
             var score = 0.0
 
             if !tokens.isEmpty {
                 var titleHits = 0
                 var castHits = 0
                 for tok in tokens {
-                    if normTitle.contains(tok) { titleHits += 1 }
-                    else if castNorm.contains(tok) { castHits += 1 }
+                    if idx.normTitle.contains(tok) { titleHits += 1 }
+                    else if idx.castNorm.contains(tok) { castHits += 1 }
                 }
                 if titleHits > 0 {
                     score += (Double(titleHits) / Double(tokens.count)) * 0.65
@@ -1060,7 +1088,7 @@ enum CineSearchMatcher {
                 }
             }
 
-            score += diceSimilarity(normQuery, normTitle) * 0.85
+            score += diceSimilarity(normQuery, idx.normTitle) * 0.85
 
             if score >= 0.36 {
                 scored.append((item, score))
