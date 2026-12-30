@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_CARD_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { isMovieInTheatersNow, getReleaseTimestamp } from "@/lib/feed";
+import { getServerTicketRegion } from "@/lib/serverRegion";
 import { BookTicketsClient } from "@/components/BookTicketsClient";
 
 export const dynamic = "force-dynamic";
@@ -15,14 +16,17 @@ export const metadata: Metadata = {
 };
 
 export default async function BookTicketsPage() {
-  const dbMovies = await prisma.title.findMany({
-    where: {
-      type: "MOVIE",
-      isUpcoming: false,
-    },
-    select: PUBLIC_CARD_SELECT,
-    orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
-  });
+  const [dbMovies, initialRegion] = await Promise.all([
+    prisma.title.findMany({
+      where: {
+        type: "MOVIE",
+        isUpcoming: false,
+      },
+      select: PUBLIC_CARD_SELECT,
+      orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
+    }),
+    getServerTicketRegion(),
+  ]);
 
   const now = new Date();
   const inTheatersMovies = dbMovies
@@ -35,5 +39,10 @@ export default async function BookTicketsPage() {
       return getReleaseTimestamp(b) - getReleaseTimestamp(a);
     });
 
-  return <BookTicketsClient movies={inTheatersMovies} />;
+  return (
+    <BookTicketsClient
+      movies={inTheatersMovies}
+      initialRegion={initialRegion}
+    />
+  );
 }

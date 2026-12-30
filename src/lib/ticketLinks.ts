@@ -25,8 +25,24 @@ export const TICKET_REGION_OPTIONS: Array<{
   },
 ];
 
+function readRegionCookie(): TicketRegionCode | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)cm_region=([^;]+)/);
+    const val = match?.[1]?.trim().toUpperCase();
+    if (val === "US" || val === "IN" || val === "GB" || val === "GLOBAL") {
+      return val;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export function detectDefaultTicketRegion(): TicketRegionCode {
-  if (typeof window === "undefined") return "US";
+  if (typeof window === "undefined") return "GLOBAL";
+  const fromCookie = readRegionCookie();
+  if (fromCookie) return fromCookie;
   try {
     const saved = window.localStorage.getItem("cm_ticket_region");
     if (saved === "US" || saved === "IN" || saved === "GB" || saved === "GLOBAL") {
@@ -56,11 +72,16 @@ export function saveTicketRegion(region: TicketRegionCode) {
   } catch {
     // ignore
   }
+  try {
+    document.cookie = `cm_region=${region}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // ignore
+  }
 }
 
 /**
- * Generates clean, direct, zero-scraping outbound showtime & ticket booking links
- * for official cinema/ticketing partners by region (ready for 1-line affiliate swap later).
+ * Generates clean, natural Google showtime & official cinema partner links by region
+ * (triggers Google's rich ticket/venue cards without Cloudflare WAF blocks or stale site: misses).
  */
 export function buildTicketLinks(
   title: string,
@@ -68,29 +89,40 @@ export function buildTicketLinks(
   region: TicketRegionCode
 ): TicketPartnerLink[] {
   const cleanTitle = title.trim();
-  const qSimple = encodeURIComponent(cleanTitle);
   const qShowtimes = encodeURIComponent(`${cleanTitle} ${releaseYear} showtimes tickets`);
 
   if (region === "US") {
     return [
       {
-        id: "fandango",
-        label: "Book on Fandango",
-        shortLabel: "Fandango",
-        url: `https://www.fandango.com/search?q=${qSimple}`,
+        id: "google-us",
+        label: "Find US Showtimes",
+        shortLabel: "Showtimes",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" ${releaseYear} US movie showtimes tickets`)}`,
         primary: true,
       },
       {
-        id: "atom",
-        label: "Atom Tickets",
-        shortLabel: "Atom",
-        url: `https://www.atomtickets.com/search?q=${qSimple}`,
+        id: "fandango",
+        label: "Fandango",
+        shortLabel: "Fandango",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Fandango movie tickets`)}`,
       },
       {
-        id: "google-showtimes",
-        label: "Local Showtimes",
-        shortLabel: "Showtimes",
-        url: `https://www.google.com/search?q=${qShowtimes}`,
+        id: "amc",
+        label: "AMC Theatres",
+        shortLabel: "AMC",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" AMC Theatres showtimes tickets`)}`,
+      },
+      {
+        id: "regal",
+        label: "Regal Cinemas",
+        shortLabel: "Regal",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Regal Cinemas showtimes tickets`)}`,
+      },
+      {
+        id: "cinemark",
+        label: "Cinemark",
+        shortLabel: "Cinemark",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Cinemark showtimes tickets`)}`,
       },
     ];
   }
@@ -98,23 +130,29 @@ export function buildTicketLinks(
   if (region === "IN") {
     return [
       {
-        id: "bookmyshow",
-        label: "Book on BookMyShow",
-        shortLabel: "BookMyShow",
-        url: `https://in.bookmyshow.com/explore/movies?q=${qSimple}`,
+        id: "google-in",
+        label: "Find India Showtimes",
+        shortLabel: "Showtimes",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" ${releaseYear} India movie showtimes tickets`)}`,
         primary: true,
       },
       {
-        id: "district",
-        label: "Google / District",
-        shortLabel: "District",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`${cleanTitle} tickets bookmyshow district pvr`)}`,
+        id: "bookmyshow",
+        label: "BookMyShow",
+        shortLabel: "BookMyShow",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" BookMyShow movie tickets India`)}`,
       },
       {
-        id: "google-showtimes",
-        label: "Local Showtimes",
-        shortLabel: "Showtimes",
-        url: `https://www.google.com/search?q=${qShowtimes}`,
+        id: "pvr",
+        label: "PVR Cinemas",
+        shortLabel: "PVR",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" PVR Cinemas movie tickets India`)}`,
+      },
+      {
+        id: "inox",
+        label: "INOX",
+        shortLabel: "INOX",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" INOX movie tickets India`)}`,
       },
     ];
   }
@@ -124,21 +162,27 @@ export function buildTicketLinks(
       {
         id: "google-uk",
         label: "Find UK Showtimes",
-        shortLabel: "Showtimes",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`${cleanTitle} UK cinema showtimes tickets`)}`,
+        shortLabel: "UK Showtimes",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" UK cinema showtimes tickets`)}`,
         primary: true,
       },
       {
         id: "odeon",
         label: "ODEON",
         shortLabel: "ODEON",
-        url: `https://www.odeon.co.uk/films/?search=${qSimple}`,
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" ODEON cinema UK tickets`)}`,
       },
       {
         id: "vue",
         label: "Vue Cinemas",
         shortLabel: "Vue",
-        url: `https://www.myvue.com/search?q=${qSimple}`,
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Vue cinema UK tickets`)}`,
+      },
+      {
+        id: "cineworld",
+        label: "Cineworld",
+        shortLabel: "Cineworld",
+        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Cineworld UK tickets`)}`,
       },
     ];
   }
@@ -155,13 +199,13 @@ export function buildTicketLinks(
       id: "fandango",
       label: "Fandango (US)",
       shortLabel: "Fandango",
-      url: `https://www.fandango.com/search?q=${qSimple}`,
+      url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Fandango movie tickets`)}`,
     },
     {
       id: "bookmyshow",
       label: "BookMyShow (IN)",
       shortLabel: "BookMyShow",
-      url: `https://in.bookmyshow.com/explore/movies?q=${qSimple}`,
+      url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" BookMyShow movie tickets India`)}`,
     },
   ];
 }

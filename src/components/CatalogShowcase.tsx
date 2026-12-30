@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType } from "@/lib/scoring";
 import { buildHomeFeed } from "@/lib/feed";
-import { HeroBanner } from "./HeroBanner";
+import { getServerTicketRegion } from "@/lib/serverRegion";
+import { InTheatersSpotlightGrid } from "./InTheatersSpotlightGrid";
 import { PosterRow } from "./PosterRow";
 import { HomeWatchlistRow } from "./HomeWatchlistRow";
 import { TonightsPickWidget } from "./TonightsPickWidget";
@@ -16,11 +17,14 @@ interface CatalogShowcaseProps {
 
 export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
   const where = mode === "ALL" ? {} : { type: mode };
-  const allDbTitles = await prisma.title.findMany({
-    where,
-    select: PUBLIC_FEED_SELECT,
-    orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
-  });
+  const [allDbTitles, initialRegion] = await Promise.all([
+    prisma.title.findMany({
+      where,
+      select: PUBLIC_FEED_SELECT,
+      orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
+    }),
+    getServerTicketRegion(),
+  ]);
 
   const titles = allDbTitles.map((row) =>
     toPublicCardTitle(row, { includeCompactSeasons: true })
@@ -86,29 +90,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
   return (
     <div className="pb-12">
-      {feed.heroTitles.length > 0 ? (
-        <>
-          <HeroBanner featured={feed.heroTitles} />
-          {/* Static SEO H1 & Crisp Value Proposition Strip */}
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0e111b]/80 px-4 py-2.5">
-              <h1 className="text-xs sm:text-sm font-extrabold tracking-tight text-zinc-100">
-                {isMovieOnly
-                  ? "100% Ad-Free Movie Verdicts — Know if it’s IMAX, Big Screen, Couch Night, or a Hard Pass in 10 seconds."
-                  : isSeriesOnly
-                    ? "100% Ad-Free TV Series Verdicts — 4K Must-Binges, Weekend Watches & Per-Season Scores."
-                    : "100% Ad-Free Movie & TV Verdicts in 10 Seconds — Three Perspectives, One Honest 0–5 Scale."}
-              </h1>
-              <Link
-                href="/why-cinemontage"
-                className="shrink-0 text-[11px] font-bold text-yellow-300 hover:text-yellow-200 transition whitespace-nowrap"
-              >
-                How our 0–5 scale works →
-              </Link>
-            </div>
-          </div>
-        </>
-      ) : (
+      {titles.length === 0 ? (
         <section className="pt-32 pb-20 px-6 text-center max-w-2xl mx-auto">
           <h1 className="text-4xl font-black text-white">
             {isMovieOnly
@@ -128,26 +110,36 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
             Open Admin Studio
           </Link>
         </section>
+      ) : !isSeriesOnly && feed.inTheatersTitles.length > 0 ? (
+        /* Home & Movies: Replace rotating Hero Banner with 2-row Movies in Theaters (Highest -> Lowest Founder's Cut) */
+        <InTheatersSpotlightGrid
+          movies={feed.inTheatersTitles}
+          isMovieOnly={isMovieOnly}
+          initialRegion={initialRegion}
+        />
+      ) : (
+        /* TV Series (or fallback if no theatrical titles): Clean compact SEO H1 strip directly into Latest */
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0e111b]/80 px-4 py-2.5">
+            <h1 className="text-xs sm:text-sm font-extrabold tracking-tight text-zinc-100">
+              {isSeriesOnly
+                ? "100% Ad-Free TV Series Verdicts — 4K Must-Binges, Weekend Watches & Per-Season Scores."
+                : isMovieOnly
+                  ? "100% Ad-Free Movie Verdicts — Know if it’s IMAX, Big Screen, Couch Night, or a Hard Pass in 10 seconds."
+                  : "100% Ad-Free Movie & TV Verdicts in 10 Seconds — Three Perspectives, One Honest 0–5 Scale."}
+            </h1>
+            <Link
+              href="/why-cinemontage"
+              className="shrink-0 text-[11px] font-bold text-yellow-300 hover:text-yellow-200 transition whitespace-nowrap"
+            >
+              How our 0–5 scale works →
+            </Link>
+          </div>
+        </div>
       )}
 
       {/* Clean Non-Overlapping Carousels across Home, Movies & TV Series */}
-      <div className="space-y-11 mt-6">
-        {/* Row 0 (Home & Movies): Movies in Theaters — Live Cinema Releases + Book Tickets */}
-        {!isSeriesOnly && feed.inTheatersTitles.length > 0 && (
-          <PosterRow
-            heading="Movies in Theaters"
-            subtitle={
-              feed.inTheatersTotalCount > feed.inTheatersTitles.length
-                ? `Showing ${feed.inTheatersTitles.length} of ${feed.inTheatersTotalCount} playing in cinemas now · Book Tickets & Showtimes →`
-                : `${feed.inTheatersTitles.length} movies playing in cinemas right now — see what’s worth a ticket`
-            }
-            titles={feed.inTheatersTitles}
-            seeAllHref="/book-tickets"
-            seeAllLabel="Book Tickets →"
-            accent="theater"
-          />
-        )}
-
+      <div className="space-y-11 mt-8">
         {/* Row 1: Latest on theCineMontage (deduped against Movies in Theaters above) */}
         <PosterRow
           heading={latestHeading}

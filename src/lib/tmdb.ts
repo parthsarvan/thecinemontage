@@ -1510,8 +1510,11 @@ export async function fetchNowPlayingByRegions(): Promise<
     { region: "IN", page: 1 },
     { region: "IN", page: 2 },
     { region: "GB", page: 1 },
+    { region: "GB", page: 2 },
     { region: "KR", page: 1 },
+    { region: "KR", page: 2 },
     { region: "JP", page: 1 },
+    { region: "JP", page: 2 },
   ];
 
   const results = await Promise.allSettled(

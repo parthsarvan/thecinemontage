@@ -94,7 +94,8 @@ export interface HomeFeed {
 
 /**
  * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with Option A fallback
- * (released movie <= 50 days old, tagged THEATER in watchProviders, not yet on STREAM/digital).
+ * (released movie <= 42 days old, tagged THEATER in watchProviders, not yet on STREAM/RENT/digital).
+ * Excludes old classic one-night re-releases (older than ~15 months / 450 days).
  */
 export function isMovieInTheatersNow(
   title: PublicTitleDTO,
@@ -102,29 +103,44 @@ export function isMovieInTheatersNow(
 ): boolean {
   if (title.type !== "MOVIE" || title.isUpcoming) return false;
 
+  const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
+  // Exclude classic / archival one-night re-screenings (e.g. 1946 / 2006 classics)
+  if (ageDays > 450) return false;
+
   const todayIso = now.toISOString().slice(0, 10);
-  const hasStreamProvider = (title.watchProviders ?? []).some(
-    (p) => p.type === "STREAM"
-  );
+  const providers = title.watchProviders ?? [];
+  const hasStreamProvider = providers.some((p) => p.type === "STREAM");
+  // Any movie already streaming on Netflix, Prime Video, Disney+, Max, etc. is NOT a theater-only ticket pick
+  if (hasStreamProvider) return false;
+
+  const hasRentProvider = providers.some((p) => p.type === "RENT");
   const digitalAlreadyOut = Boolean(
     title.digitalReleaseDate && title.digitalReleaseDate <= todayIso
   );
 
   // Option B: Confirmed active theatrical run from TMDB now_playing
   if (title.inTheaters) {
-    // Drop if already wide-released on subscription streaming > 60 days after theatrical debut
-    const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
-    if (hasStreamProvider && ageDays > 60) return false;
     return true;
   }
 
-  // Option A fallback: Recently released movie tagged THEATER without streaming/digital release yet
-  const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
-  if (ageDays < -7 || ageDays > 50) return false;
-  const hasTheaterProvider = (title.watchProviders ?? []).some(
-    (p) => p.type === "THEATER"
-  );
-  return hasTheaterProvider && !hasStreamProvider && !digitalAlreadyOut;
+  // Option A fallback: Recently released movie tagged THEATER without streaming/rent/digital release yet
+  if (ageDays < -7 || ageDays > 42) return false;
+  const hasTheaterProvider = providers.some((p) => p.type === "THEATER");
+  return hasTheaterProvider && !hasRentProvider && !digitalAlreadyOut;
+}
+
+/**
+ * Returns watch providers with stale "In Theaters" pills stripped out once a released
+ * movie has left cinemas, so cards & title pages immediately surface its real OTT/Rent platforms.
+ */
+export function getDisplayWatchProviders(
+  title: PublicTitleDTO,
+  now: Date = new Date()
+) {
+  const providers = title.watchProviders ?? [];
+  if (title.isUpcoming || title.type !== "MOVIE") return providers;
+  if (isMovieInTheatersNow(title, now)) return providers;
+  return providers.filter((p) => p.type !== "THEATER");
 }
 
 /**
@@ -227,21 +243,23 @@ export function buildHomeFeed(
   );
   const pool = released.length > 0 ? released : scoredTitles;
 
-  // 0. Movies Currently in Theaters (Row 1 on Home & Movies; empty on TV Series)
+  // 0. Movies Currently in Theaters (Top 2-row spotlight on Home & Movies; sorted Highest -> Lowest Founder's Cut!)
   const allInTheaters = pool
     .filter((t) => isMovieInTheatersNow(t, now))
-    .sort(sortByNewestThenStars);
-  const inTheatersTitles = allInTheaters.slice(0, 30);
+    .sort(sortByStarsThenNewest);
+  const inTheatersTitles = allInTheaters.slice(0, 60);
   const inTheatersIds = new Set(inTheatersTitles.map((t) => t.id));
 
-  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, excluding movies already shown in Row 1!)
-  const latestPool = pool.filter((t) => !inTheatersIds.has(t.id));
-  const last30Days = latestPool
+  // Deduplicate ALL lower showcase rows against Movies in Theaters so cinema titles never repeat down the page
+  const nonTheaterPool = pool.filter((t) => !inTheatersIds.has(t.id));
+
+  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, excluding Movies in Theaters)
+  const last30Days = nonTheaterPool
     .filter((t) => getReleaseTimestamp(t) >= thirtyDaysAgoMs)
     .sort(sortByNewestThenStars);
 
   const latestIds = new Set(last30Days.map((t) => t.id));
-  const latestPadding = latestPool
+  const latestPadding = nonTheaterPool
     .filter((t) => !latestIds.has(t.id))
     .sort(sortByNewestThenStars);
 
@@ -310,8 +328,8 @@ export function buildHomeFeed(
   const heroPool = withBackdrop.length >= 5 ? withBackdrop : allCandidates;
   const heroTitles = shuffleArray(heroPool).slice(0, 5);
 
-  // 3b. Three Approved Critics' Choice Tiers (4.0-5.0, 3.5-3.7, 3.0-3.3 — 20 tiles each)
-  const criticRatedPool = pool.filter((t) => t.criticScore !== null);
+  // 3b. Three Approved Critics' Choice Tiers (4.0-5.0, 3.5-3.7, 3.0-3.3 — 20 tiles each, deduped against In Theaters)
+  const criticRatedPool = nonTheaterPool.filter((t) => t.criticScore !== null);
 
   const criticMustWatchPicks = criticRatedPool
     .filter((t) => (t.criticScore ?? 0) >= 4)
@@ -328,26 +346,29 @@ export function buildHomeFeed(
     .sort(sortByCriticStarsThenNewest)
     .slice(0, 20);
 
-  // 4. Five Non-Overlapping All-Time Verdict Tiers (20 tiles each)
-  const topRatedTitles = [...allPremium].sort(sortByStarsThenNewest).slice(0, 20);
+  // 4. Five Non-Overlapping All-Time Verdict Tiers (20 tiles each, deduped against In Theaters)
+  const topRatedTitles = nonTheaterPool
+    .filter((t) => t.foundersCutScore >= 4)
+    .sort(sortByStarsThenNewest)
+    .slice(0, 20);
 
-  const bigScreenPicks = pool
+  const bigScreenPicks = nonTheaterPool
     .filter((t) => t.foundersCutScore >= 3.5 && t.foundersCutScore <= 3.7)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
-  const flexPicks = pool
+  const flexPicks = nonTheaterPool
     .filter((t) => t.foundersCutScore >= 3 && t.foundersCutScore <= 3.3)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
-  const homeOnlyPicks = pool
+  const homeOnlyPicks = nonTheaterPool
     .filter((t) => t.foundersCutScore >= 2 && t.foundersCutScore <= 2.7)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
   // Hard Passes / Leave It on the Shelf (0 - 1.7): Newest -> Lowest score
-  const skipPicks = pool
+  const skipPicks = nonTheaterPool
     .filter((t) => t.foundersCutScore <= 1.7)
     .sort((a, b) => {
       const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);

@@ -28,6 +28,7 @@ import {
 
 interface BookTicketsClientProps {
   movies: PublicTitleDTO[];
+  initialRegion?: TicketRegionCode | null;
 }
 
 type VerdictBandKey = "all" | "premium" | "theater" | "flex" | "skip";
@@ -91,51 +92,64 @@ function formatShortDate(iso: string | null, year: number): string {
   });
 }
 
-export function BookTicketsClient({ movies }: BookTicketsClientProps) {
-  const [region, setRegion] = useState<TicketRegionCode>("US");
-  const [filterByRegionOnly, setFilterByRegionOnly] = useState(false);
+export function BookTicketsClient({
+  movies,
+  initialRegion = null,
+}: BookTicketsClientProps) {
+  const [region, setRegion] = useState<TicketRegionCode>(
+    initialRegion ?? "GLOBAL"
+  );
   const [selectedLang, setSelectedLang] = useState<string>("ALL");
   const [selectedBand, setSelectedBand] = useState<VerdictBandKey>("all");
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    setRegion(detectDefaultTicketRegion());
-  }, []);
+    if (!initialRegion) {
+      setRegion(detectDefaultTicketRegion());
+    }
+  }, [initialRegion]);
 
   const handleRegionChange = (next: TicketRegionCode) => {
     setRegion(next);
     saveTicketRegion(next);
-    if (next === "GLOBAL") {
-      setFilterByRegionOnly(false);
-    }
   };
+
+  // Strictly filter by selected market (`US` / `IN` / `GB`) when synced regional movies exist,
+  // so UK visitors only see movies actually playing in UK cinemas (never unshown regional titles).
+  const regionMovies = useMemo(() => {
+    if (region === "GLOBAL") return movies;
+    const matched = movies.filter((m) => m.nowPlayingRegions.includes(region));
+    return matched.length > 0 ? matched : movies;
+  }, [movies, region]);
+
+  const regionCounts = useMemo(() => {
+    const map: Record<TicketRegionCode, number> = {
+      US: 0,
+      IN: 0,
+      GB: 0,
+      GLOBAL: movies.length,
+    };
+    for (const m of movies) {
+      if (m.nowPlayingRegions.includes("US")) map.US += 1;
+      if (m.nowPlayingRegions.includes("IN")) map.IN += 1;
+      if (m.nowPlayingRegions.includes("GB")) map.GB += 1;
+    }
+    return map;
+  }, [movies]);
 
   const languages = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const m of movies) {
+    for (const m of regionMovies) {
       counts.set(m.language, (counts.get(m.language) ?? 0) + 1);
     }
     return Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([lang]) => lang);
-  }, [movies]);
-
-  const regionHasSyncedMatches = useMemo(() => {
-    if (region === "GLOBAL") return false;
-    return movies.some((m) => m.nowPlayingRegions.includes(region));
-  }, [movies, region]);
+  }, [regionMovies]);
 
   const filteredMovies = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return movies.filter((m) => {
-      if (
-        filterByRegionOnly &&
-        region !== "GLOBAL" &&
-        m.nowPlayingRegions.length > 0 &&
-        !m.nowPlayingRegions.includes(region)
-      ) {
-        return false;
-      }
+    return regionMovies.filter((m) => {
       if (selectedLang !== "ALL" && m.language !== selectedLang) return false;
       if (selectedBand !== "all") {
         const group = VERDICT_GROUPS.find((g) => g.key === selectedBand);
@@ -147,7 +161,7 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
       }
       return true;
     });
-  }, [movies, filterByRegionOnly, region, selectedLang, selectedBand, query]);
+  }, [regionMovies, selectedLang, selectedBand, query]);
 
   const groupedSections = useMemo(() => {
     return VERDICT_GROUPS.map((group) => ({
@@ -170,8 +184,8 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
     TICKET_REGION_OPTIONS[0];
 
   const worthTicketCount = useMemo(
-    () => movies.filter((m) => m.foundersCutScore >= 3.5).length,
-    [movies]
+    () => regionMovies.filter((m) => m.foundersCutScore >= 3.5).length,
+    [regionMovies]
   );
 
   return (
@@ -181,7 +195,8 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-emerald-300">
             <Ticket className="h-3.5 w-3.5" />
-            Now Playing in Cinemas · {movies.length} Active Movies
+            Now Playing in {activeRegionMeta.label} · {regionMovies.length}{" "}
+            {regionMovies.length === 1 ? "Movie" : "Movies"}
           </span>
           {worthTicketCount > 0 && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-[11px] font-bold text-yellow-300">
@@ -214,6 +229,7 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
             </span>
             {TICKET_REGION_OPTIONS.map((opt) => {
               const active = region === opt.code;
+              const count = regionCounts[opt.code];
               return (
                 <button
                   key={opt.code}
@@ -226,24 +242,10 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
                   }`}
                 >
                   {opt.label}
+                  {count > 0 ? ` (${count})` : ""}
                 </button>
               );
             })}
-            {regionHasSyncedMatches && region !== "GLOBAL" && (
-              <button
-                type="button"
-                onClick={() => setFilterByRegionOnly((v) => !v)}
-                className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                  filterByRegionOnly
-                    ? "border border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
-                    : "border border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white"
-                }`}
-              >
-                {filterByRegionOnly
-                  ? `Showing ${activeRegionMeta.shortLabel} Cinemas Only ✓`
-                  : `Filter to ${activeRegionMeta.shortLabel} Cinemas`}
-              </button>
-            )}
           </div>
 
           <div className="relative w-full lg:w-72">
@@ -281,10 +283,10 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
                 : "border border-white/12 bg-white/[0.04] text-zinc-300 hover:border-white/30 hover:text-white"
             }`}
           >
-            All Verdicts ({movies.length})
+            All Verdicts ({regionMovies.length})
           </button>
           {VERDICT_GROUPS.map((g) => {
-            const count = movies.filter((m) => g.match(m.foundersCutScore)).length;
+            const count = regionMovies.filter((m) => g.match(m.foundersCutScore)).length;
             if (count === 0) return null;
             const active = selectedBand === g.key;
             return (
@@ -353,7 +355,6 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
             onClick={() => {
               setSelectedBand("all");
               setSelectedLang("ALL");
-              setFilterByRegionOnly(false);
               setQuery("");
             }}
             className="rounded-full bg-yellow-400 px-5 py-2 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
@@ -554,9 +555,9 @@ export function BookTicketsClient({ movies }: BookTicketsClientProps) {
         <p>
           <strong className="text-zinc-200">Official Ticketing Partners:</strong>{" "}
           Tickets and local showtimes are booked directly through external
-          cinema and ticketing providers (such as Fandango, Atom Tickets,
-          BookMyShow, ODEON, Vue, and Google Showtimes). Active theatrical
-          listings are synced daily via TMDB.
+          cinema and ticketing providers (such as Fandango, AMC, Regal,
+          Cinemark, BookMyShow, PVR, INOX, ODEON, Vue, Cineworld, and Google
+          Showtimes). Active theatrical listings are synced daily via TMDB.
         </p>
         <Link
           href="/explore?status=upcoming&type=MOVIE"

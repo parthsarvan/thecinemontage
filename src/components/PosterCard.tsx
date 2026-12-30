@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
+import { getDisplayWatchProviders } from "@/lib/feed";
 import { formatScore } from "@/lib/scoring";
 import { useAuth } from "./AuthProvider";
 
@@ -70,7 +71,7 @@ export function PosterCard({
 
   const inWatchlist = watchlistIds.has(title.id);
   const isNotifying = notifyingIds.has(title.id);
-  const providers = title.watchProviders ?? [];
+  const providers = getDisplayWatchProviders(title);
   const primaryProvider = providers[0] ?? null;
   const extraProviderCount = Math.max(0, providers.length - 1);
 

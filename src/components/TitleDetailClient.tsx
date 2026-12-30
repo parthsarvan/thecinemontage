@@ -41,7 +41,7 @@ import {
   Star,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
-import { isMovieInTheatersNow } from "@/lib/feed";
+import { getDisplayWatchProviders, isMovieInTheatersNow } from "@/lib/feed";
 import {
   buildTicketLinks,
   detectDefaultTicketRegion,
@@ -68,6 +68,7 @@ interface TitleDetailClientProps {
   similarTitles: PublicTitleDTO[];
   initialInWatchlist: boolean;
   initialIsNotifying?: boolean;
+  initialTicketRegion?: TicketRegionCode | null;
 }
 
 function formatReleaseFull(releaseDate: string | null, year: number): string {
@@ -104,6 +105,7 @@ export function TitleDetailClient({
   similarTitles,
   initialInWatchlist,
   initialIsNotifying = false,
+  initialTicketRegion = null,
 }: TitleDetailClientProps) {
   const router = useRouter();
   const {
@@ -562,12 +564,17 @@ export function TitleDetailClient({
     });
   };
 
-  const [ticketRegion, setTicketRegion] = useState<TicketRegionCode>("US");
+  const [ticketRegion, setTicketRegion] = useState<TicketRegionCode>(
+    initialTicketRegion ?? "GLOBAL"
+  );
   useEffect(() => {
-    setTicketRegion(detectDefaultTicketRegion());
-  }, []);
+    if (!initialTicketRegion) {
+      setTicketRegion(detectDefaultTicketRegion());
+    }
+  }, [initialTicketRegion]);
 
   const inTheatersNow = isMovieInTheatersNow(title);
+  const displayWatchProviders = getDisplayWatchProviders(title);
   const directTicketLinks = inTheatersNow
     ? buildTicketLinks(title.title, title.releaseYear, ticketRegion)
     : [];
@@ -831,8 +838,9 @@ export function TitleDetailClient({
               </div>
 
               {/* Where to Watch (Platform-Only — Clean Pills + Digital Release Date) */}
-              {((title.watchProviders && title.watchProviders.length > 0) ||
-                title.digitalReleaseDate) && (
+              {(displayWatchProviders.length > 0 ||
+                title.digitalReleaseDate ||
+                inTheatersNow) && (
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">
@@ -844,7 +852,7 @@ export function TitleDetailClient({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {(title.watchProviders ?? []).map((provider, idx) => (
+                    {displayWatchProviders.map((provider, idx) => (
                       <div
                         key={`${provider.name}-${provider.type}-${idx}`}
                         className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${

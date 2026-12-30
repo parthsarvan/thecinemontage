@@ -10,6 +10,7 @@ import {
   toRoomReviewDTO,
 } from "@/lib/serializers";
 import { findSimilarTitles } from "@/lib/feed";
+import { getServerTicketRegion } from "@/lib/serverRegion";
 import { TitleDetailClient } from "@/components/TitleDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -228,6 +229,8 @@ export default async function TitleDetailPage({
     }
   }
 
+  const initialTicketRegion = await getServerTicketRegion();
+
   return (
     <>
       <script
@@ -242,6 +245,7 @@ export default async function TitleDetailPage({
         similarTitles={similarTitles}
         initialInWatchlist={initialInWatchlist}
         initialIsNotifying={initialIsNotifying}
+        initialTicketRegion={initialTicketRegion}
       />
     </>
   );
