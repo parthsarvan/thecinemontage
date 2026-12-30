@@ -106,6 +106,8 @@ model Title {
   backdropUrl           String?
   trailerKey            String?
   watchProviders        Json?
+  inTheaters            Boolean      @default(false)
+  nowPlayingRegions     String[]     @default([])
   isFeatured            Boolean      @default(false)
   isUpcoming            Boolean      @default(false)
   notifyCount           Int          @default(0)

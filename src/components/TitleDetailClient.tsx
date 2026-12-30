@@ -26,6 +26,7 @@ import {
   CalendarClock,
   Tv,
   Ticket,
+  ExternalLink,
   X,
   ChevronLeft,
   ChevronRight,
@@ -40,6 +41,12 @@ import {
   Star,
 } from "lucide-react";
 import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
+import { isMovieInTheatersNow } from "@/lib/feed";
+import {
+  buildTicketLinks,
+  detectDefaultTicketRegion,
+  type TicketRegionCode,
+} from "@/lib/ticketLinks";
 import { formatScore, getVerdict } from "@/lib/scoring";
 import { countAiredSeasons, isSeasonUpcoming } from "@/lib/seasons";
 import { useAuth, type WatchVenue } from "./AuthProvider";
@@ -555,6 +562,16 @@ export function TitleDetailClient({
     });
   };
 
+  const [ticketRegion, setTicketRegion] = useState<TicketRegionCode>("US");
+  useEffect(() => {
+    setTicketRegion(detectDefaultTicketRegion());
+  }, []);
+
+  const inTheatersNow = isMovieInTheatersNow(title);
+  const directTicketLinks = inTheatersNow
+    ? buildTicketLinks(title.title, title.releaseYear, ticketRegion)
+    : [];
+
   const backdrop = title.backdropUrl || title.posterUrl;
 
   return (
@@ -871,6 +888,39 @@ export function TitleDetailClient({
                       </div>
                     )}
                   </div>
+
+                  {inTheatersNow && directTicketLinks.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                      <a
+                        href={directTicketLinks[0].url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3.5 py-1.5 text-xs font-black text-black hover:bg-yellow-300 transition shadow-sm"
+                      >
+                        <Ticket className="h-3.5 w-3.5" />
+                        {directTicketLinks[0].label}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      {directTicketLinks.slice(1).map((partner) => (
+                        <a
+                          key={partner.id}
+                          href={partner.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/45 hover:text-yellow-200 transition"
+                        >
+                          {partner.shortLabel}
+                          <ExternalLink className="h-2.5 w-2.5 opacity-75" />
+                        </a>
+                      ))}
+                      <Link
+                        href="/book-tickets"
+                        className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 transition ml-auto"
+                      >
+                        All Movies in Theaters →
+                      </Link>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -613,16 +613,16 @@ export function Navbar() {
               TV Series
             </Link>
             <Link
+              href="/book-tickets"
+              className={navLinkClass(pathname === "/book-tickets")}
+            >
+              Book Tickets
+            </Link>
+            <Link
               href="/critics"
               className={navLinkClass(pathname === "/critics")}
             >
               Critics
-            </Link>
-            <Link
-              href="/explore"
-              className={navLinkClass(pathname === "/explore")}
-            >
-              Explore
             </Link>
             <Link
               href="/why-cinemontage"
@@ -926,9 +926,10 @@ export function Navbar() {
               { href: "/", label: "Home" },
               { href: "/movies", label: "Movies" },
               { href: "/series", label: "TV Series" },
+              { href: "/book-tickets", label: "Book Tickets" },
               { href: "/critics", label: "Approved Critics" },
-              { href: "/explore", label: "Explore All" },
               { href: "/why-cinemontage", label: "Why CineMontage" },
+              { href: "/explore", label: "Explore All" },
               { href: "/wrapped", label: "Diary & Wrapped" },
               { href: "/founder", label: "The Founders" },
               { href: "/privacy", label: "Privacy Policy" },

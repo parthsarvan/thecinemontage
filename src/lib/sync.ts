@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import {
   discoverTmdbRecentWindow,
   discoverTmdbUpcoming,
+  fetchNowPlayingByRegions,
   fetchOmdbRatings,
   getTmdbFullDetails,
   INDUSTRY_LANGUAGE_NAMES,
@@ -966,6 +967,11 @@ export async function runCatalogRefresh(
     const todayGmtIso = getTodayGmtIso();
     const todayGmtEnd = new Date(`${todayGmtIso}T23:59:59.999Z`);
 
+    // Tier 00: Refresh live "Now Playing in Theaters" flags via TMDB (7 free calls/day)
+    await syncNowPlayingTheaters().catch((err) => {
+      console.warn("syncNowPlayingTheaters warning:", err);
+    });
+
     // Tier 0: Upcoming titles whose release date has arrived (strictly releaseDate <= today GMT — never early!)
     const dueUpcoming = await prisma.title.findMany({
       where: {
@@ -1706,4 +1712,76 @@ export async function runUpcomingSync(
       errorMessage: message,
     };
   }
+}
+
+/**
+ * Syncs live theatrical status (`inTheaters` + `nowPlayingRegions`) for movies in our DB
+ * using TMDB's free official `/3/movie/now_playing` endpoint across US, IN, GB, KR, and JP
+ * (~7 free TMDB calls total, 0 MDBList/OMDb/Gemini calls).
+ */
+export async function syncNowPlayingTheaters(): Promise<{
+  tmdbActiveCount: number;
+  markedInTheaters: number;
+  clearedOld: number;
+}> {
+  if (!isTmdbConfigured()) {
+    return { tmdbActiveCount: 0, markedInTheaters: 0, clearedOld: 0 };
+  }
+
+  const regionMap = await fetchNowPlayingByRegions();
+  if (regionMap.size === 0) {
+    return { tmdbActiveCount: 0, markedInTheaters: 0, clearedOld: 0 };
+  }
+
+  const activeTmdbIds = Array.from(regionMap.keys());
+  const matchingMovies = await prisma.title.findMany({
+    where: {
+      type: "MOVIE",
+      isUpcoming: false,
+      tmdbId: { in: activeTmdbIds },
+    },
+    select: { id: true, tmdbId: true, inTheaters: true, nowPlayingRegions: true },
+  });
+
+  let markedInTheaters = 0;
+  const activeDbIds: string[] = [];
+
+  for (const movie of matchingMovies) {
+    if (!movie.tmdbId) continue;
+    const regions = regionMap.get(movie.tmdbId) ?? [];
+    activeDbIds.push(movie.id);
+
+    const sameRegions =
+      movie.inTheaters &&
+      movie.nowPlayingRegions.length === regions.length &&
+      regions.every((r) => movie.nowPlayingRegions.includes(r));
+
+    if (!sameRegions) {
+      await prisma.title.update({
+        where: { id: movie.id },
+        data: {
+          inTheaters: true,
+          nowPlayingRegions: regions,
+        },
+      });
+    }
+    markedInTheaters += 1;
+  }
+
+  const cleared = await prisma.title.updateMany({
+    where: {
+      inTheaters: true,
+      id: { notIn: activeDbIds },
+    },
+    data: {
+      inTheaters: false,
+      nowPlayingRegions: [],
+    },
+  });
+
+  return {
+    tmdbActiveCount: regionMap.size,
+    markedInTheaters,
+    clearedOld: cleared.count,
+  };
 }

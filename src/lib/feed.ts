@@ -71,6 +71,8 @@ function shuffleArray<T>(items: T[]): T[] {
 
 export interface HomeFeed {
   heroTitles: PublicTitleDTO[];
+  inTheatersTitles: PublicTitleDTO[];
+  inTheatersTotalCount: number;
   upcomingTitles: PublicTitleDTO[];
   upcoming60DayCount: number;
   latestTitles: PublicTitleDTO[];
@@ -88,6 +90,41 @@ export interface HomeFeed {
   movies: PublicTitleDTO[];
   tvSeries: PublicTitleDTO[];
   couchAndWeekend: PublicTitleDTO[];
+}
+
+/**
+ * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with Option A fallback
+ * (released movie <= 50 days old, tagged THEATER in watchProviders, not yet on STREAM/digital).
+ */
+export function isMovieInTheatersNow(
+  title: PublicTitleDTO,
+  now: Date = new Date()
+): boolean {
+  if (title.type !== "MOVIE" || title.isUpcoming) return false;
+
+  const todayIso = now.toISOString().slice(0, 10);
+  const hasStreamProvider = (title.watchProviders ?? []).some(
+    (p) => p.type === "STREAM"
+  );
+  const digitalAlreadyOut = Boolean(
+    title.digitalReleaseDate && title.digitalReleaseDate <= todayIso
+  );
+
+  // Option B: Confirmed active theatrical run from TMDB now_playing
+  if (title.inTheaters) {
+    // Drop if already wide-released on subscription streaming > 60 days after theatrical debut
+    const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
+    if (hasStreamProvider && ageDays > 60) return false;
+    return true;
+  }
+
+  // Option A fallback: Recently released movie tagged THEATER without streaming/digital release yet
+  const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
+  if (ageDays < -7 || ageDays > 50) return false;
+  const hasTheaterProvider = (title.watchProviders ?? []).some(
+    (p) => p.type === "THEATER"
+  );
+  return hasTheaterProvider && !hasStreamProvider && !digitalAlreadyOut;
 }
 
 /**
@@ -190,13 +227,21 @@ export function buildHomeFeed(
   );
   const pool = released.length > 0 ? released : scoredTitles;
 
-  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, up to 30 tiles; padded to 14 if quiet month)
-  const last30Days = pool
+  // 0. Movies Currently in Theaters (Row 1 on Home & Movies; empty on TV Series)
+  const allInTheaters = pool
+    .filter((t) => isMovieInTheatersNow(t, now))
+    .sort(sortByNewestThenStars);
+  const inTheatersTitles = allInTheaters.slice(0, 30);
+  const inTheatersIds = new Set(inTheatersTitles.map((t) => t.id));
+
+  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, excluding movies already shown in Row 1!)
+  const latestPool = pool.filter((t) => !inTheatersIds.has(t.id));
+  const last30Days = latestPool
     .filter((t) => getReleaseTimestamp(t) >= thirtyDaysAgoMs)
     .sort(sortByNewestThenStars);
 
   const latestIds = new Set(last30Days.map((t) => t.id));
-  const latestPadding = pool
+  const latestPadding = latestPool
     .filter((t) => !latestIds.has(t.id))
     .sort(sortByNewestThenStars);
 
@@ -329,6 +374,8 @@ export function buildHomeFeed(
 
   return {
     heroTitles,
+    inTheatersTitles,
+    inTheatersTotalCount: allInTheaters.length,
     upcomingTitles,
     upcoming60DayCount,
     latestTitles,

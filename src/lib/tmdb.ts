@@ -1490,3 +1490,59 @@ export async function discoverTmdbUpcoming(params: {
     page,
   });
 }
+
+export const NOW_PLAYING_REGIONS = ["US", "IN", "GB", "KR", "JP"] as const;
+
+/**
+ * Fetches TMDB's official free `/3/movie/now_playing` list across key global markets
+ * (US, IN, GB, KR, JP — 7 lightweight free calls total) and returns a map of
+ * `tmdbId -> array of region codes` currently playing in theaters.
+ */
+export async function fetchNowPlayingByRegions(): Promise<
+  Map<number, string[]>
+> {
+  const regionMap = new Map<number, Set<string>>();
+  if (!isTmdbConfigured()) return new Map();
+
+  const tasks: Array<{ region: string; page: number }> = [
+    { region: "US", page: 1 },
+    { region: "US", page: 2 },
+    { region: "IN", page: 1 },
+    { region: "IN", page: 2 },
+    { region: "GB", page: 1 },
+    { region: "KR", page: 1 },
+    { region: "JP", page: 1 },
+  ];
+
+  const results = await Promise.allSettled(
+    tasks.map(async ({ region, page }) => {
+      const data = await tmdbFetch<{
+        results?: Array<{ id?: number }>;
+      }>("/movie/now_playing", {
+        region,
+        language: "en-US",
+        page,
+      });
+      return { region, ids: (data.results ?? []).map((r) => r.id).filter((id): id is number => typeof id === "number" && id > 0) };
+    })
+  );
+
+  for (const res of results) {
+    if (res.status !== "fulfilled") continue;
+    const { region, ids } = res.value;
+    for (const id of ids) {
+      let set = regionMap.get(id);
+      if (!set) {
+        set = new Set<string>();
+        regionMap.set(id, set);
+      }
+      set.add(region);
+    }
+  }
+
+  const out = new Map<number, string[]>();
+  for (const [id, set] of regionMap.entries()) {
+    out.set(id, Array.from(set));
+  }
+  return out;
+}

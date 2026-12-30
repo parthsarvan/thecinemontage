@@ -2,7 +2,7 @@
 
 import React, { useRef } from "react";
 import Link from "next/link";
-import { Award, ChevronLeft, ChevronRight, Star } from "lucide-react";
+import { Award, ChevronLeft, ChevronRight, Star, Ticket } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import { PosterCard } from "./PosterCard";
 
@@ -11,7 +11,8 @@ interface PosterRowProps {
   subtitle?: string;
   titles: PublicTitleDTO[];
   seeAllHref?: string;
-  accent?: "default" | "critic" | "founder";
+  seeAllLabel?: string;
+  accent?: "default" | "critic" | "founder" | "theater";
 }
 
 export function PosterRow({
@@ -19,11 +20,13 @@ export function PosterRow({
   subtitle,
   titles,
   seeAllHref,
+  seeAllLabel = "See All →",
   accent = "default",
 }: PosterRowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const isCritic = accent === "critic";
   const isFounder = accent === "founder";
+  const isTheater = accent === "theater";
 
   if (titles.length === 0) return null;
 
@@ -53,6 +56,12 @@ export function PosterRow({
                 theCineMontage
               </span>
             )}
+            {isTheater && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                <Ticket className="h-2.5 w-2.5" />
+                In Cinemas Now
+              </span>
+            )}
             <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
               {heading}
             </h2>
@@ -66,13 +75,15 @@ export function PosterRow({
           {seeAllHref && (
             <Link
               href={seeAllHref}
-              className={`text-xs font-semibold transition mr-1 ${
+              className={`text-xs font-semibold transition mr-1 whitespace-nowrap ${
                 isCritic
                   ? "text-purple-300 hover:text-purple-200"
-                  : "text-yellow-400 hover:text-yellow-300"
+                  : isTheater
+                    ? "text-emerald-300 hover:text-emerald-200"
+                    : "text-yellow-400 hover:text-yellow-300"
               }`}
             >
-              See All →
+              {seeAllLabel}
             </Link>
           )}
           <button

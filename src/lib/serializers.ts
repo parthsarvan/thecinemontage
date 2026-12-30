@@ -63,6 +63,8 @@ export interface PublicTitleDTO {
   backdropUrl: string | null;
   trailerKey: string | null;
   watchProviders: WatchProviderDTO[];
+  inTheaters: boolean;
+  nowPlayingRegions: string[];
   isFeatured: boolean;
   isUpcoming: boolean;
   notifyCount: number;
@@ -303,6 +305,8 @@ export const PUBLIC_CARD_SELECT = {
   backdropUrl: true,
   trailerKey: true,
   watchProviders: true,
+  inTheaters: true,
+  nowPlayingRegions: true,
   isFeatured: true,
   isUpcoming: true,
   notifyCount: true,
@@ -385,6 +389,10 @@ export function toPublicCardTitle(
     backdropUrl: title.backdropUrl,
     trailerKey: title.trailerKey,
     watchProviders: normalizeWatchProviders(title.watchProviders),
+    inTheaters: Boolean(title.inTheaters),
+    nowPlayingRegions: Array.isArray(title.nowPlayingRegions)
+      ? title.nowPlayingRegions
+      : [],
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,
@@ -441,6 +449,10 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     backdropUrl: title.backdropUrl,
     trailerKey: title.trailerKey,
     watchProviders: normalizeWatchProviders(title.watchProviders),
+    inTheaters: Boolean(title.inTheaters),
+    nowPlayingRegions: Array.isArray(title.nowPlayingRegions)
+      ? title.nowPlayingRegions
+      : [],
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,

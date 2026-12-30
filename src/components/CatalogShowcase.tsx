@@ -132,7 +132,23 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
       {/* Clean Non-Overlapping Carousels across Home, Movies & TV Series */}
       <div className="space-y-11 mt-6">
-        {/* Row 1: Latest (Last 30 Days, up to 30 tiles) */}
+        {/* Row 0 (Home & Movies): Movies in Theaters — Live Cinema Releases + Book Tickets */}
+        {!isSeriesOnly && feed.inTheatersTitles.length > 0 && (
+          <PosterRow
+            heading="Movies in Theaters"
+            subtitle={
+              feed.inTheatersTotalCount > feed.inTheatersTitles.length
+                ? `Showing ${feed.inTheatersTitles.length} of ${feed.inTheatersTotalCount} playing in cinemas now · Book Tickets & Showtimes →`
+                : `${feed.inTheatersTitles.length} movies playing in cinemas right now — see what’s worth a ticket`
+            }
+            titles={feed.inTheatersTitles}
+            seeAllHref="/book-tickets"
+            seeAllLabel="Book Tickets →"
+            accent="theater"
+          />
+        )}
+
+        {/* Row 1: Latest on theCineMontage (deduped against Movies in Theaters above) */}
         <PosterRow
           heading={latestHeading}
           subtitle={
@@ -142,7 +158,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
                 ? `${feed.latest30DayCount} new releases from the last 30 days`
                 : feed.latest30DayCount > 0
                   ? `Real latest releases — ${feed.latest30DayCount} from the last 30 days & this year`
-                  : `Newest ${isSeriesOnly ? "TV Series" : isMovieOnly ? "Movies" : "Movies & TV Series"} sorted by release date`
+                  : `Newest ${isSeriesOnly ? "TV Series" : isMovieOnly ? "Streaming & Digital Movies" : "Movies & TV Series"} sorted by release date`
           }
           titles={feed.latestTitles}
           seeAllHref={exploreLatestHref}
