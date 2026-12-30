@@ -47,7 +47,7 @@ import {
   resolveClientTicketRegion,
   type TicketRegionCode,
 } from "@/lib/ticketLinks";
-import { formatScore, getVerdict } from "@/lib/scoring";
+import { formatScore, getVerdict, isCatalogClassicMovie } from "@/lib/scoring";
 import { countAiredSeasons, isSeasonUpcoming } from "@/lib/seasons";
 import { useAuth, type WatchVenue } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
@@ -572,6 +572,11 @@ export function TitleDetailClient({
   }, [initialTicketRegion]);
 
   const inTheatersNow = isMovieInTheatersNow(title);
+  const isClassicMovie = isCatalogClassicMovie(
+    title.type,
+    title.releaseYear,
+    Boolean(title.inTheaters)
+  );
   const displayWatchProviders = getDisplayWatchProviders(title);
   const directTicketLinks = inTheatersNow
     ? buildTicketLinks(title.title, title.releaseYear, ticketRegion)
@@ -1370,6 +1375,7 @@ export function TitleDetailClient({
               score={title.foundersCutScore}
               mediaType={title.type}
               titleName={title.title}
+              isClassic={isClassicMovie}
               isOverallSeriesVerdict={isMultiSeasonSeries}
               updatedAt={title.updatedAt ?? title.createdAt}
             />
@@ -1534,6 +1540,7 @@ export function TitleDetailClient({
                   key={rev.id}
                   review={rev}
                   mediaType={title.type}
+                  isClassic={isClassicMovie}
                   isCurrentUser={user?.userId === rev.userId}
                   isFollowedReviewer={followingIds.has(rev.userId)}
                   canAdminDelete={user?.role === "ADMIN"}
@@ -1755,6 +1762,7 @@ export function TitleDetailClient({
                     key={rev.id}
                     review={rev}
                     mediaType={title.type}
+                    isClassic={isClassicMovie}
                     isCurrentUser={user?.userId === rev.userId}
                     isFollowedReviewer={followingIds.has(rev.userId)}
                     canAdminDelete={user?.role === "ADMIN"}
@@ -2109,6 +2117,7 @@ export function TitleDetailClient({
                   key={rev.id}
                   review={rev}
                   mediaType={title.type}
+                  isClassic={isClassicMovie}
                   isCurrentUser={user?.userId === rev.userId}
                   isFollowedReviewer={followingIds.has(rev.userId)}
                   canAdminDelete={user?.role === "ADMIN"}
@@ -2149,6 +2158,7 @@ export function TitleDetailClient({
             <RoomReviewCard
               review={expandedRoomReview}
               mediaType={title.type}
+              isClassic={isClassicMovie}
               isCurrentUser={user?.userId === expandedRoomReview.userId}
               canAdminDelete={user?.role === "ADMIN"}
               onDelete={(id) => {
@@ -2171,7 +2181,9 @@ export function TitleDetailClient({
 
       {/* Confirmation Modal before posting/updating Room Score */}
       {showConfirmModal && (() => {
-        const chosenVerdict = getVerdict(score, title.type);
+        const chosenVerdict = getVerdict(score, title.type, {
+          isClassic: isClassicMovie,
+        });
         const trimmedComment = comment.trim();
         return (
           <div

@@ -29,7 +29,12 @@ import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import { UserAvatar } from "./UserAvatar";
 import { CriticReviewImporter } from "./CriticReviewImporter";
 import { UserReviewImporter } from "./UserReviewImporter";
-import { formatScore, getVerdict, type MediaType } from "@/lib/scoring";
+import {
+  formatScore,
+  getVerdict,
+  isCatalogClassicMovie,
+  type MediaType,
+} from "@/lib/scoring";
 import type { PublicTitleDTO } from "@/lib/serializers";
 
 interface AccountReview {
@@ -1190,7 +1195,12 @@ export function AccountClient() {
         ) : (
           <div className="space-y-3">
             {account.reviews.map((rev) => {
-              const v = getVerdict(rev.score, rev.title.type);
+              const v = getVerdict(rev.score, rev.title.type, {
+                isClassic: isCatalogClassicMovie(
+                  rev.title.type,
+                  rev.title.releaseYear
+                ),
+              });
               return (
                 <Link
                   key={rev.id}

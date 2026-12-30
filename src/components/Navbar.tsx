@@ -20,6 +20,7 @@ import {
   Bell,
   CheckCheck,
   Star,
+  Users,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { useTheme } from "./ThemeProvider";
@@ -66,6 +67,7 @@ export function Navbar() {
   const [suggestions, setSuggestions] = useState<PublicTitleDTO[]>([]);
   const [closestSuggestions, setClosestSuggestions] = useState<PublicTitleDTO[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState("");
   const desktopSearchRef = useRef<HTMLDivElement>(null);
   const mobileSearchRef = useRef<HTMLDivElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
@@ -147,12 +149,14 @@ export function Navbar() {
       setSuggestions([]);
       setClosestSuggestions([]);
       setLoadingSuggestions(false);
+      setSearchedQuery("");
       return;
     }
 
+    // Mark loading immediately so we never flash "No matches" during the 180ms debounce window
+    setLoadingSuggestions(true);
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setLoadingSuggestions(true);
       try {
         const res = await fetch(
           `/api/titles?q=${encodeURIComponent(trimmed)}&includeUpcoming=true&limit=6`,
@@ -160,10 +164,12 @@ export function Navbar() {
         );
         if (!res.ok) return;
         const data = await res.json();
+        if (controller.signal.aborted) return;
         setSuggestions(Array.isArray(data.titles) ? data.titles : []);
         setClosestSuggestions(
           Array.isArray(data.closestMatches) ? data.closestMatches.slice(0, 5) : []
         );
+        setSearchedQuery(trimmed);
       } catch {
         // aborted or network error
       } finally {
@@ -283,6 +289,7 @@ export function Navbar() {
   const renderSearchSuggestions = (fullWidth = false) => {
     const trimmed = query.trim();
     if (!searchFocused || trimmed.length < 2) return null;
+    const isPending = loadingSuggestions || searchedQuery !== trimmed;
     const list = suggestions.length > 0 ? suggestions : closestSuggestions;
     const isClosest = suggestions.length === 0 && closestSuggestions.length > 0;
 
@@ -292,11 +299,11 @@ export function Navbar() {
           fullWidth ? "left-0 right-0" : "right-0 w-80 sm:w-96"
         } mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[#0e111b]/98 shadow-2xl shadow-black/85 backdrop-blur-xl z-50`}
       >
-        {loadingSuggestions && list.length === 0 ? (
+        {isPending && list.length === 0 ? (
           <div className="px-4 py-3.5 text-xs text-zinc-400">
             Searching catalog…
           </div>
-        ) : list.length === 0 ? (
+        ) : !isPending && list.length === 0 ? (
           <div className="px-4 py-3.5 text-xs text-zinc-400">
             No matches for &ldquo;{trimmed}&rdquo; — press Enter to explore all titles.
           </div>
@@ -333,7 +340,7 @@ export function Navbar() {
                       {item.releaseYear} · {item.language}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     {item.isUpcoming ? (
                       <span className="rounded-md border border-amber-400/35 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
                         Soon
@@ -341,14 +348,37 @@ export function Navbar() {
                     ) : (
                       <>
                         <span
+                          title="The Founder's Cut"
                           className={`rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${item.foundersCutVerdict.scoreBgClass}`}
                         >
                           {formatScore(item.foundersCutScore)}
                         </span>
                         {item.criticScore !== null && (
-                          <span className="inline-flex items-center gap-0.5 rounded-md border border-purple-400/35 bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-purple-200 tabular-nums">
+                          <span
+                            title={`Approved Critics (${item.criticReviewCount} ${item.criticReviewCount === 1 ? "verdict" : "verdicts"})`}
+                            className="inline-flex items-center gap-0.5 rounded-md border border-purple-400/35 bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-purple-200 tabular-nums"
+                          >
                             <Star className="h-2.5 w-2.5 fill-current" />
-                            {formatScore(item.criticScore)}
+                            <span>{formatScore(item.criticScore)}</span>
+                            {item.criticReviewCount > 0 && (
+                              <span className="text-[9px] opacity-80">
+                                ({item.criticReviewCount})
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {item.roomScore !== null && item.roomVerdict && (
+                          <span
+                            title={`The Room (${item.roomReviewCount} ${item.roomReviewCount === 1 ? "review" : "reviews"})`}
+                            className={`hidden sm:inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${item.roomVerdict.badgeClass}`}
+                          >
+                            <Users className="h-2.5 w-2.5" />
+                            <span>{formatScore(item.roomScore)}</span>
+                            {item.roomReviewCount > 0 && (
+                              <span className="text-[9px] opacity-80">
+                                ({item.roomReviewCount})
+                              </span>
+                            )}
                           </span>
                         )}
                       </>

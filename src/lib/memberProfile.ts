@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { getCurrentUser } from "./auth";
 import {
   getVerdict,
+  isCatalogClassicMovie,
   snapToSteppedScale,
   type MediaType,
   type VerdictInfo,
@@ -99,6 +100,7 @@ export async function loadPublicMemberProfile(
                 language: true,
                 foundersCutScore: true,
                 isUpcoming: true,
+                inTheaters: true,
               },
             },
           },
@@ -172,10 +174,17 @@ export async function loadPublicMemberProfile(
     .filter((r) => !r.title.isUpcoming || member.isCritic)
     .map((r) => {
       const mediaType = r.title.type as MediaType;
+      const verdictOpts = {
+        isClassic: isCatalogClassicMovie(
+          mediaType,
+          r.title.releaseYear,
+          Boolean(r.title.inTheaters)
+        ),
+      };
       return {
         id: r.id,
         score: r.score,
-        verdict: getVerdict(r.score, mediaType),
+        verdict: getVerdict(r.score, mediaType, verdictOpts),
         comment: r.comment,
         externalReviewUrl: r.externalReviewUrl ?? null,
         createdAt: r.createdAt.toISOString(),
@@ -189,7 +198,11 @@ export async function loadPublicMemberProfile(
           posterUrl: r.title.posterUrl,
           language: r.title.language,
           foundersCutScore: r.title.foundersCutScore,
-          foundersCutVerdict: getVerdict(r.title.foundersCutScore, mediaType),
+          foundersCutVerdict: getVerdict(
+            r.title.foundersCutScore,
+            mediaType,
+            verdictOpts
+          ),
         },
       };
     });

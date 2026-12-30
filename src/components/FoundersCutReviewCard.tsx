@@ -122,6 +122,7 @@ interface FoundersCutReviewCardProps {
   score: number;
   mediaType: MediaType;
   titleName: string;
+  isClassic?: boolean;
   isOverallSeriesVerdict?: boolean;
   updatedAt?: string;
 }
@@ -143,6 +144,7 @@ export function FoundersCutReviewCard({
   score,
   mediaType,
   titleName,
+  isClassic = false,
   isOverallSeriesVerdict = false,
   updatedAt,
 }: FoundersCutReviewCardProps) {
@@ -150,7 +152,7 @@ export function FoundersCutReviewCard({
   const formattedUpdated = formatEditorialDate(updatedAt);
 
   const parsed = parseEditorialReview(reviewText);
-  const verdict = getVerdict(score, mediaType);
+  const verdict = getVerdict(score, mediaType, { isClassic });
   const hasVerdictBreakdown = Boolean(
     parsed.whatWorks || parsed.whatDoesnt || parsed.finalCall
   );
@@ -164,9 +166,13 @@ export function FoundersCutReviewCard({
   // Never show a stale scale tagline from a different score tier!
   const KNOWN_SCALE_TAGLINES = new Set([
     "Go All Out — IMAX, Dolby, 3D or 4DX Only",
+    "All-Time Must-Watch — Play It on Your Biggest Screen",
     "Grab Your Popcorn — Built for the Big Screen",
+    "Grab Your Popcorn — Essential Big-TV Watch",
     "Theater or Couch — Works Great Either Way",
+    "Solid Movie Night — Great on Any Screen",
     "Skip the Ticket — Save It for Couch Night",
+    "Casual Couch Watch — Fine Background Pick",
     "Hard Pass — Protect Your Two Hours",
     "Drop Everything — Binge in 4K on Your Biggest TV",
     "Clear Your Schedule — Big-Screen Binge Worthy",

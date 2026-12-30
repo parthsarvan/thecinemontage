@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { getVerdict, type MediaType } from "@/lib/scoring";
+import { getVerdict, isCatalogClassicMovie, type MediaType } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
 
@@ -154,7 +154,13 @@ export async function GET(req: NextRequest) {
         score: topRatedReview.score,
         verdict: getVerdict(
           topRatedReview.score,
-          topRatedReview.title.type as MediaType
+          topRatedReview.title.type as MediaType,
+          {
+            isClassic: isCatalogClassicMovie(
+              topRatedReview.title.type as MediaType,
+              topRatedReview.title.releaseYear
+            ),
+          }
         ),
       }
     : items[0]
@@ -168,7 +174,13 @@ export async function GET(req: NextRequest) {
           score: items[0].title.foundersCutScore,
           verdict: getVerdict(
             items[0].title.foundersCutScore,
-            items[0].title.type as MediaType
+            items[0].title.type as MediaType,
+            {
+              isClassic: isCatalogClassicMovie(
+                items[0].title.type as MediaType,
+                items[0].title.releaseYear
+              ),
+            }
           ),
         }
       : null;
@@ -196,7 +208,11 @@ export async function GET(req: NextRequest) {
       venue: d.venue as "IMAX" | "THEATER" | "COUCH",
       watchedOn: d.watchedOn.toISOString(),
       myScore: rev ? rev.score : null,
-      myVerdict: rev ? getVerdict(rev.score, mediaType) : null,
+      myVerdict: rev
+        ? getVerdict(rev.score, mediaType, {
+            isClassic: isCatalogClassicMovie(mediaType, d.title.releaseYear),
+          })
+        : null,
       title: {
         id: d.title.id,
         slug: d.title.slug,

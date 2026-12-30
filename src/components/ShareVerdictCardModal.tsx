@@ -5,6 +5,7 @@ import { Download, Share2, X, Loader2, Sparkles, Check, Eye, EyeOff } from "luci
 import {
   formatScore,
   getVerdict,
+  isCatalogClassicMovie,
   type MediaType,
   type VerdictTier,
 } from "@/lib/scoring";
@@ -202,7 +203,12 @@ export function ShareVerdictCardModal({
 
   const activeData =
     sourceMode === "alternate" && alternateData ? alternateData : data;
-  const verdict = getVerdict(activeData.score, activeData.mediaType);
+  const verdict = getVerdict(activeData.score, activeData.mediaType, {
+    isClassic: isCatalogClassicMovie(
+      activeData.mediaType,
+      activeData.releaseYear
+    ),
+  });
   const palette = tierPalette(verdict.tier);
   const externalDomain = activeData.isCriticCard
     ? extractShortDomain(activeData.externalReviewUrl)

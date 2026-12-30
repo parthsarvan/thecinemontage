@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Sparkles, Shuffle, Tv, Loader2, Film } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import { PosterCard } from "./PosterCard";
@@ -41,9 +41,14 @@ const MIN_SCORES = [
 
 export function TonightsPickWidget({
   defaultType = "ALL",
+  initialPicks,
+  initialTotalMatches,
 }: {
   defaultType?: "ALL" | "MOVIE" | "TV_SERIES";
+  initialPicks?: PublicTitleDTO[];
+  initialTotalMatches?: number;
 }) {
+  const hasServerInitial = Boolean(initialPicks && initialPicks.length > 0);
   const [platform, setPlatform] = useState("all");
   const [mediaType, setMediaType] = useState<"ALL" | "MOVIE" | "TV_SERIES">(
     defaultType
@@ -52,10 +57,15 @@ export function TonightsPickWidget({
   const [genre, setGenre] = useState("all");
   const [minScore, setMinScore] = useState("3.5");
 
-  const [allPicks, setAllPicks] = useState<PublicTitleDTO[]>([]);
-  const [totalMatches, setTotalMatches] = useState(0);
+  const [allPicks, setAllPicks] = useState<PublicTitleDTO[]>(
+    initialPicks ?? []
+  );
+  const [totalMatches, setTotalMatches] = useState(
+    initialTotalMatches ?? initialPicks?.length ?? 0
+  );
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasServerInitial);
+  const skipInitialFetchRef = useRef(hasServerInitial);
 
   const fetchPicks = useCallback(async () => {
     setLoading(true);
@@ -82,6 +92,10 @@ export function TonightsPickWidget({
   }, [platform, mediaType, lang, genre, minScore]);
 
   useEffect(() => {
+    if (skipInitialFetchRef.current) {
+      skipInitialFetchRef.current = false;
+      return;
+    }
     fetchPicks();
   }, [fetchPicks]);
 

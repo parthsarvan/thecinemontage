@@ -4,7 +4,7 @@ import { Award, Film, Tv, Users, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType } from "@/lib/scoring";
-import { buildHomeFeed } from "@/lib/feed";
+import { buildHomeFeed, getReleaseTimestamp } from "@/lib/feed";
 import { getServerTicketRegion } from "@/lib/serverRegion";
 import { InTheatersSpotlightGrid } from "./InTheatersSpotlightGrid";
 import { PosterRow } from "./PosterRow";
@@ -30,6 +30,22 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
     toPublicCardTitle(row, { includeCompactSeasons: true })
   );
   const feed = buildHomeFeed(titles);
+
+  // Server-precompute default Tonight's Pick (minScore >= 3.5, any platform/mood)
+  // so jumping to #tonights-pick renders 4 real cards immediately with zero loading flash.
+  const initialTonightsCandidates =
+    mode === "ALL"
+      ? titles
+          .filter((t) => !t.isUpcoming && t.foundersCutScore >= 3.5)
+          .sort((a, b) => {
+            if (Math.abs(b.foundersCutScore - a.foundersCutScore) > 1e-6) {
+              return b.foundersCutScore - a.foundersCutScore;
+            }
+            return getReleaseTimestamp(b) - getReleaseTimestamp(a);
+          })
+      : [];
+  const initialTonightsPicks = initialTonightsCandidates.slice(0, 24);
+  const initialTonightsTotal = initialTonightsCandidates.length;
 
   const isMovieOnly = mode === "MOVIE";
   const isSeriesOnly = mode === "TV_SERIES";
@@ -296,7 +312,13 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         )}
 
         {/* Row 8 (Home Only): Tonight's Pick — 10-Second Interactive Finder */}
-        {mode === "ALL" && <TonightsPickWidget defaultType="ALL" />}
+        {mode === "ALL" && (
+          <TonightsPickWidget
+            defaultType="ALL"
+            initialPicks={initialTonightsPicks}
+            initialTotalMatches={initialTonightsTotal}
+          />
+        )}
       </div>
 
       {/* Verdict Guide Section */}

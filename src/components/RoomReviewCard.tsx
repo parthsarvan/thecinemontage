@@ -47,6 +47,7 @@ export function formatRelativeDate(isoDate: string): string {
 interface RoomReviewCardProps {
   review: RoomReviewDTO;
   mediaType: MediaType;
+  isClassic?: boolean;
   isCurrentUser: boolean;
   isFollowedReviewer?: boolean;
   canAdminDelete: boolean;
@@ -62,6 +63,7 @@ interface RoomReviewCardProps {
 export function RoomReviewCard({
   review,
   mediaType,
+  isClassic = false,
   isCurrentUser,
   isFollowedReviewer = false,
   canAdminDelete,
@@ -71,7 +73,7 @@ export function RoomReviewCard({
   onExpandReview,
   onShareCard,
 }: RoomReviewCardProps) {
-  const verdict = getVerdict(review.score, mediaType);
+  const verdict = getVerdict(review.score, mediaType, { isClassic });
   const commentText = review.comment?.trim() ?? "";
   const lineCount = commentText ? commentText.split("\n").length : 0;
   const isTruncated =
