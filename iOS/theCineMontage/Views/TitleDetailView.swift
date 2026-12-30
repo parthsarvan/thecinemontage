@@ -29,6 +29,8 @@ struct TitleDetailView: View {
     @State private var shareCardPayload: ShareCardSheetState?
     @State private var selectedCastActor: CastDetailDTO?
     @State private var selectedSeasonSheet: SeasonSheetState?
+    @State private var showWhyScaleSheet = false
+    @State private var showCodeOfConductSheet = false
 
     // Moderation & Navigation
     @State private var reportedReviewIDs: Set<String> = []
@@ -250,6 +252,10 @@ struct TitleDetailView: View {
                             }
                         }
 
+                        // Compact Editorial & Scoring Methodology Note
+                        scoringMethodologyCard
+                            .padding(.horizontal, horizontalPadding)
+
                         // Season Filter Bar for Multi-Season TV Series
                         if isMultiSeasonTV && (!criticReviews.isEmpty || !audienceReviews.isEmpty) {
                             seasonReviewsFilterBar
@@ -373,6 +379,26 @@ struct TitleDetailView: View {
                         openRateSheet(forSeason: seasonNum)
                     }
                 )
+            }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $showWhyScaleSheet) {
+                NavigationStack {
+                    WhyCineMontageView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { showWhyScaleSheet = false }
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textPrimary)
+                            }
+                        }
+                }
+                .preferredColorScheme(appState.theme.colorScheme)
+            }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $showCodeOfConductSheet) {
+                CriticsCodeOfConductSheet()
             }
         }
         .alert("Review Reported", isPresented: $showReportConfirmation) {
@@ -652,7 +678,7 @@ struct TitleDetailView: View {
                                             .font(.caption.weight(.bold))
                                             .foregroundStyle(CinemaTheme.gold)
                                     } else if let logo = provider.logoUrl {
-                                        CachedAsyncImage(urlString: logo) {
+                                        CachedAsyncImage(urlString: logo, contentMode: .fit) {
                                             RoundedRectangle(cornerRadius: 5).fill(CinemaTheme.elevated)
                                         }
                                         .frame(width: 20, height: 20)
@@ -1403,6 +1429,66 @@ struct TitleDetailView: View {
         }
     }
 
+    // MARK: - Compact Editorial & Scoring Methodology Card
+    private var scoringMethodologyCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "info.circle.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.goldText)
+                    .padding(.top, 1)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("HOW OUR SCORING WORKS")
+                        .font(.caption2.weight(.black))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                    Text("All verdicts use our discrete 21-step 0–5 watch scale. Approved Critics are human-vetted and isolated from audience scores (with early press-screening access), while The Room unlocks on release day (00:00 GMT) to prevent review-bombing.")
+                        .font(.caption)
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                        .lineSpacing(3)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    Haptics.light()
+                    showWhyScaleSheet = true
+                } label: {
+                    Text("Our Scale →")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(CinemaTheme.goldText)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(CinemaTheme.gold.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.goldText.opacity(0.35), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Haptics.light()
+                    showCodeOfConductSheet = true
+                } label: {
+                    Text("Critic Standards →")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(CinemaTheme.purpleAccent)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(CinemaTheme.purpleAccent.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.purpleAccent.opacity(0.35), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.leading, 26)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.9)
+        )
+    }
+
     // MARK: - Season Filter Bar (Multi-Season TV Series)
     private var seasonReviewsFilterBar: some View {
         let totalCount = criticReviews.count + audienceReviews.count
@@ -1875,6 +1961,10 @@ struct TitleDetailView: View {
                         expandedRoomReview = rev
                     }
                 }
+            } else if rev.isApprovedCritic && rev.resolvedExternalReviewURL == nil {
+                Text("Rated \(CineScoring.format(rev.score))/5 — star rating only")
+                    .font(.caption.italic())
+                    .foregroundStyle(CinemaTheme.textMuted)
             }
 
             // Direct clickable redirect to Critic's original full review on their website
@@ -2105,7 +2195,7 @@ struct TitleDetailView: View {
                 .padding(20)
             }
             .background(CinemaTheme.background.ignoresSafeArea())
-            .navigationTitle("\(title.title) — Review")
+            .navigationTitle(rev.isApprovedCritic ? "Full Critic Review" : "Full Room Review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

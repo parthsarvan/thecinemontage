@@ -1201,12 +1201,51 @@ struct AccountView: View {
                 }
                 .padding(16)
             }
+
+            Divider().overlay(CinemaTheme.subtleBorder)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Follow theCineMontage", systemImage: "megaphone.fill")
+                    .font(.caption.weight(.black))
+                    .foregroundStyle(CinemaTheme.goldText)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        socialPill("X", url: "https://x.com/thecinemontage")
+                        socialPill("Bluesky", url: "https://bsky.app/profile/thecinemontage.com")
+                        socialPill("Instagram", url: "https://www.instagram.com/thecinemontage")
+                        socialPill("Threads", url: "https://www.threads.com/@thecinemontage")
+                        socialPill("Facebook", url: "https://www.facebook.com/theCineMontage")
+                    }
+                }
+            }
+            .padding(16)
         }
         .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
         )
+    }
+
+    private func socialPill(_ label: String, url: String) -> some View {
+        Group {
+            if let dest = URL(string: url) {
+                Link(destination: dest) {
+                    HStack(spacing: 4) {
+                        Text(label)
+                            .font(.caption.weight(.bold))
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(CinemaTheme.textPrimary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.subtleFill, in: Capsule())
+                    .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8))
+                }
+            }
+        }
     }
 
     private func loadAccount() async {

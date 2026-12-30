@@ -30,6 +30,7 @@ struct ExploreView: View {
 
     @State private var allTitles: [PublicTitleDTO] = []
     @State private var cachedFilteredTitles: [PublicTitleDTO] = []
+    @State private var closestMatches: [PublicTitleDTO] = []
     @State private var availableGenres: [String] = []
     @State private var availableLanguages: [String] = []
     @State private var availableYears: [Int] = []
@@ -93,12 +94,13 @@ struct ExploreView: View {
     /// Runs ONLY when filter criteria or catalog actually change (never during scrolling!),
     /// and pre-computes each item's releaseTimestamp once (O(N) instead of O(N log N) DateFormatter calls).
     private func recomputeFilteredTitles() {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasQuery = !trimmedQuery.isEmpty
         let nowTs = Date().timeIntervalSince1970
         let maxFutureTs = nowTs + 7 * 86_400
         let minWindowTs: TimeInterval? = windowDays.map { nowTs - Double($0) * 86_400 }
 
-        var keyed: [(item: PublicTitleDTO, ts: TimeInterval)] = []
+        var keyed: [(item: PublicTitleDTO, ts: TimeInterval, relevance: Int)] = []
         keyed.reserveCapacity(allTitles.count)
 
         for item in allTitles {
@@ -122,13 +124,10 @@ struct ExploreView: View {
             if selectedYear != "ALL", String(item.releaseYear) != selectedYear {
                 continue
             }
-            if !q.isEmpty {
-                let matches = item.title.lowercased().contains(q)
-                    || item.language.lowercased().contains(q)
-                    || String(item.releaseYear).contains(q)
-                    || item.genres.contains(where: { $0.lowercased().contains(q) })
-                    || item.castMembers.contains(where: { $0.lowercased().contains(q) })
-                if !matches { continue }
+            var relevance = 0
+            if hasQuery {
+                relevance = CineSearchMatcher.scoreMatch(item: item, query: trimmedQuery)
+                if relevance == 0 { continue }
             }
             let ts = item.releaseTimestamp
             if let minWindowTs, releaseStatus != .upcoming {
@@ -136,10 +135,16 @@ struct ExploreView: View {
                     continue
                 }
             }
-            keyed.append((item, ts))
+            keyed.append((item, ts, relevance))
         }
 
-        if releaseStatus == .upcoming {
+        if hasQuery {
+            keyed.sort {
+                if $0.relevance != $1.relevance { return $0.relevance > $1.relevance }
+                if $0.ts != $1.ts { return $0.ts > $1.ts }
+                return $0.item.foundersCutScore > $1.item.foundersCutScore
+            }
+        } else if releaseStatus == .upcoming {
             keyed.sort {
                 if $0.ts != $1.ts { return $0.ts < $1.ts }
                 return $0.item.waitingCount > $1.item.waitingCount
@@ -184,6 +189,16 @@ struct ExploreView: View {
         }
 
         cachedFilteredTitles = keyed.map(\.item)
+
+        if cachedFilteredTitles.isEmpty && hasQuery {
+            closestMatches = CineSearchMatcher.findClosestMatches(
+                items: allTitles,
+                query: trimmedQuery,
+                limit: 8
+            )
+        } else {
+            closestMatches = []
+        }
     }
 
     private var gridColumns: [GridItem] {
@@ -207,27 +222,57 @@ struct ExploreView: View {
                             resultCountBar
 
                             if cachedFilteredTitles.isEmpty {
-                                VStack(spacing: 12) {
-                                    Image(systemName: "film.stack")
-                                        .font(.largeTitle)
-                                        .foregroundStyle(CinemaTheme.textMuted)
-                                    Text("No matching titles")
+                                VStack(spacing: 20) {
+                                    VStack(spacing: 12) {
+                                        Image(systemName: "film.stack")
+                                            .font(.largeTitle)
+                                            .foregroundStyle(CinemaTheme.textMuted)
+                                        Text(
+                                            searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                                ? "No matching titles"
+                                                : "No exact match for “\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))”"
+                                        )
                                         .font(.headline.weight(.bold))
                                         .foregroundStyle(CinemaTheme.textPrimary)
-                                    Text("Try clearing a filter or broadening your search.")
+                                        .multilineTextAlignment(.center)
+                                        Text(
+                                            closestMatches.isEmpty
+                                                ? "Try clearing a filter or broadening your search."
+                                                : "Check the closest matches below, or reset your filters."
+                                        )
                                         .font(.caption)
                                         .foregroundStyle(CinemaTheme.textSecondary)
-                                    Button("Reset All Filters") {
-                                        resetFilters()
+                                        .multilineTextAlignment(.center)
+                                        Button("Reset All Filters") {
+                                            resetFilters()
+                                        }
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.black)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 8)
+                                        .background(CinemaTheme.gold, in: Capsule())
                                     }
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.black)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 8)
-                                    .background(CinemaTheme.gold, in: Capsule())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, closestMatches.isEmpty ? 52 : 24)
+
+                                    if !closestMatches.isEmpty {
+                                        VStack(alignment: .leading, spacing: 12) {
+                                            Label("CLOSEST MATCHES", systemImage: "sparkles")
+                                                .font(.caption.weight(.black))
+                                                .foregroundStyle(CinemaTheme.goldText)
+
+                                            LazyVGrid(columns: gridColumns, spacing: 16) {
+                                                ForEach(closestMatches) { item in
+                                                    PosterCardView(
+                                                        title: item,
+                                                        highlightCritics: scoreSource == .critics,
+                                                        onTap: { selectedTitle = item }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 52)
                             } else {
                                 LazyVGrid(columns: gridColumns, spacing: 16) {
                                     ForEach(cachedFilteredTitles) { item in
@@ -287,6 +332,11 @@ struct ExploreView: View {
         }
         .onChange(of: currentServerSliceSignature) { _, newSig in
             if !hasFullCatalog, let loaded = loadedSliceSignature, loaded != newSig {
+                Task { await loadFullCatalog() }
+            }
+        }
+        .onChange(of: searchText) { _, newValue in
+            if !hasFullCatalog && !isLoadingFullCatalog && !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Task { await loadFullCatalog() }
             }
         }

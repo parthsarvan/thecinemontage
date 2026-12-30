@@ -66,8 +66,8 @@ struct WhyCineMontageView: View {
             FeatureHighlight(
                 icon: "iphone.gen3",
                 accent: .cyan,
-                title: "Web, Native iOS & Android Foldables",
-                desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, iPhone Duo, and Android — with 1-tap Apple & Google login.",
+                title: "Web, iOS, Android & Apple Vision Pro",
+                desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, Android phones & foldables, and Apple Vision Pro — with 1-tap Apple & Google login.",
                 cta: "Meet the Founders →",
                 destination: .founder
             ),
@@ -102,29 +102,29 @@ struct WhyCineMontageView: View {
     private var rows: [Row] {
         if selectedGroup == .global {
             return [
-                Row(feature: "100% Ad-Free (Free)", cm: .yes("Free"), others: [.no, .no, .no, .partial("Pro"), .partial("VIP")]),
-                Row(feature: "Movies & TV Together", cm: .yes(), others: [.yes(), .yes(), .yes(), .partial("Movies"), .yes()]),
+                Row(feature: "100% Ad-Free (No Paywall)", cm: .yes("Free & Ad-Free"), others: [.no, .no, .no, .partial("Paid Pro"), .partial("Paid VIP")]),
+                Row(feature: "Movies & TV Together", cm: .yes(), others: [.yes(), .yes(), .yes(), .partial("Movies Primary"), .yes()]),
                 Row(feature: "IMAX / Theater / Couch Scale", cm: .yes("21-pt"), others: [.no, .no, .no, .no, .no]),
                 Row(feature: "3 Scores (Founder + Critics + Room)", cm: .yes("3-Tier"), others: [.no, .partial("2-Tier"), .no, .no, .no]),
                 Row(feature: "Per-Season TV Ratings", cm: .yes(), others: [.no, .partial("Partial"), .partial("Articles"), .no, .yes()]),
-                Row(feature: "Equal Global Cinema", cm: .yes(), others: [.partial("Uneven"), .partial("West"), .partial("West"), .partial("Indie"), .partial("Partial")]),
-                Row(feature: "Tonight's Pick Finder", cm: .yes(), others: [.no, .no, .no, .partial("Pro"), .partial("VIP")]),
-                Row(feature: "Zero-Spoiler Push Alerts", cm: .yes(), others: [.no, .no, .no, .no, .partial("Air Dates")]),
-                Row(feature: "Taste Match % & Block", cm: .yes(), others: [.no, .partial("Follow"), .no, .partial("No %"), .partial("Follow")]),
-                Row(feature: "1-Tap Story Verdict Cards", cm: .yes(), others: [.no, .no, .no, .no, .no]),
-                Row(feature: "Watch Diary + Free Wrapped", cm: .yes("Free"), others: [.no, .no, .no, .partial("Diary"), .partial("VIP")]),
+                Row(feature: "Curated Global Cinema", cm: .yes(), others: [.partial("US-Led"), .partial("West"), .partial("West"), .partial("Indie"), .partial("Partial")]),
+                Row(feature: "Tonight's Pick Finder", cm: .yes(), others: [.partial("Basic"), .partial("Browse"), .no, .partial("Pro"), .partial("VIP")]),
+                Row(feature: "Zero-Spoiler Verdict-Drop Alerts", cm: .yes(), others: [.no, .no, .no, .no, .partial("Air Dates")]),
+                Row(feature: "Taste Match % & Block", cm: .yes(), others: [.no, .partial("Follow"), .no, .partial("Follow & Block"), .partial("Follow")]),
+                Row(feature: "1-Tap Story Verdict Cards", cm: .yes(), others: [.no, .no, .no, .partial("Basic Card"), .no]),
+                Row(feature: "Watch Diary + Free Wrapped", cm: .yes("Free"), others: [.partial("Ratings"), .no, .no, .partial("Diary & Year"), .partial("VIP Stats")]),
             ]
         } else {
             return [
-                Row(feature: "100% Ad-Free & Zero Pop-Ups", cm: .yes("Zero Ads"), others: [.yes("Clean"), .no, .no, .no]),
-                Row(feature: "Actionable Where-to-Watch Scale", cm: .yes("21-pt"), others: [.partial("Tags"), .no, .no, .no]),
+                Row(feature: "100% Ad-Free & Zero Pop-Ups", cm: .yes("Zero Ads"), others: [.yes("Clean UI"), .no, .no, .no]),
+                Row(feature: "Actionable Where-to-Watch Scale", cm: .yes("21-pt"), others: [.partial("Tag Scale"), .no, .no, .no]),
                 Row(feature: "Hollywood + Bollywood + South + K/J", cm: .yes(), others: [.yes(), .partial("Articles"), .partial("Articles"), .partial("Bollywood")]),
-                Row(feature: "3 Scores (Founder + Critics + Room)", cm: .yes("3-Tier"), others: [.partial("Room"), .partial("Editorial"), .partial("Editorial"), .partial("Editorial")]),
+                Row(feature: "3 Scores (Founder + Critics + Room)", cm: .yes("3-Tier"), others: [.partial("Community"), .partial("Editorial"), .partial("Editorial"), .partial("Editorial")]),
                 Row(feature: "10-Second Tonight's Pick", cm: .yes(), others: [.no, .no, .no, .no]),
-                Row(feature: "Zero-Spoiler Native Push Alerts", cm: .yes(), others: [.no, .partial("News"), .partial("News"), .no]),
+                Row(feature: "Zero-Spoiler Verdict-Drop Alerts", cm: .yes(), others: [.no, .partial("News"), .partial("News"), .no]),
                 Row(feature: "Taste Match % + Follow & Block", cm: .yes(), others: [.partial("Clubs"), .no, .no, .no]),
                 Row(feature: "1-Tap HD Story Verdict Cards", cm: .yes(), others: [.no, .no, .no, .no]),
-                Row(feature: "Watch Diary + Free Wrapped", cm: .yes(), others: [.no, .no, .no, .no]),
+                Row(feature: "Watch Diary + Wrapped + Vision Pro", cm: .yes(), others: [.no, .no, .no, .no]),
             ]
         }
     }
@@ -373,6 +373,24 @@ struct WhyCineMontageView: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.goldText.opacity(0.45))
+
+                // 6. Disclaimer & Trademarks
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("DISCLAIMER & TRADEMARKS")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                    Text("All third-party names, brands, and trademarks mentioned on this page (including IMDb, Rotten Tomatoes, IGN, Letterboxd, Trakt, Moctale, Times of India, Indian Express, and Bollywood Hungama) are the property of their respective owners and are referenced strictly for factual feature comparison. theCineMontage is an independent platform and is not affiliated with, sponsored by, or endorsed by any of the platforms listed above. Feature availability reflects publicly available free tiers as of December 2026 and is subject to change. Catalog metadata, posters, and streaming availability are sourced via TMDB, JustWatch, OMDb, and MDBList; this product uses the TMDB API but is not endorsed or certified by TMDB.")
+                        .font(.caption2)
+                        .foregroundStyle(CinemaTheme.textMuted)
+                        .lineSpacing(3)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                )
             }
             .padding(16)
             .padding(.bottom, 32)

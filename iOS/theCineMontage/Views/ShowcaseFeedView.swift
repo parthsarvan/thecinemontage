@@ -236,10 +236,10 @@ struct ShowcaseFeedView: View {
                                         ? "4K Big-TV Must-Binges (4.0 – 5.0)"
                                         : "IMAX, Dolby & 4K Must-Watches (4.0 – 5.0)",
                                 subtitle: mode == .series
-                                    ? "Highest-scored TV series across the catalog — ranked by stars"
+                                    ? "Highest-scored TV series across the catalog — ranked by theCineMontage (Founder's Cut)"
                                     : mode == .movies
-                                        ? "Highest-scored movies across the catalog — ranked by stars"
-                                        : "Highest-scored movies & TV series across the catalog — ranked by stars",
+                                        ? "Highest-scored movies across the catalog — ranked by theCineMontage (Founder's Cut)"
+                                        : "Highest-scored movies & TV series across the catalog — ranked by theCineMontage (Founder's Cut)",
                                 titles: feed.topRatedTitles,
                                 onSelect: { selectedTitle = $0 },
                                 onSeeAll: {
@@ -261,10 +261,10 @@ struct ShowcaseFeedView: View {
                                         ? "Big-Screen Binge Worthy (3.5 – 3.7)"
                                         : "Big Screen & Big TV Picks (3.5 – 3.7)",
                                 subtitle: mode == .series
-                                    ? "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by stars"
+                                    ? "Clear your schedule — 3.5 – 3.7 big-TV binges ranked by theCineMontage (Founder's Cut)"
                                     : mode == .movies
-                                        ? "Grab your popcorn — 3.5 – 3.7 theater films ranked by stars"
-                                        : "Strong theater-worthy films & big-screen binges ranked by stars",
+                                        ? "Grab your popcorn — 3.5 – 3.7 theater films ranked by theCineMontage (Founder's Cut)"
+                                        : "Strong theater-worthy films & big-screen binges ranked by theCineMontage (Founder's Cut)",
                                 titles: feed.bigScreenPicks,
                                 onSelect: { selectedTitle = $0 },
                                 onSeeAll: {
@@ -284,10 +284,10 @@ struct ShowcaseFeedView: View {
                                     ? "Easy Weekend Watches (3.0 – 3.3)"
                                     : "Theater or Couch Picks (3.0 – 3.3)",
                                 subtitle: mode == .series
-                                    ? "TV or tablet ready — ranked by stars"
+                                    ? "TV or tablet ready — ranked by theCineMontage (Founder's Cut)"
                                     : mode == .movies
-                                        ? "Works great in theater or at home — ranked by stars"
-                                        : "Works great in theater, TV, or couch — ranked by stars",
+                                        ? "Works great in theater or at home — ranked by theCineMontage (Founder's Cut)"
+                                        : "Works great in theater, TV, or couch — ranked by theCineMontage (Founder's Cut)",
                                 titles: feed.flexPicks,
                                 onSelect: { selectedTitle = $0 },
                                 onSeeAll: {
@@ -309,9 +309,9 @@ struct ShowcaseFeedView: View {
                                         ? "Optional Watches (2.0 – 2.7)"
                                         : "Couch Night & Optional Watches (2.0 – 2.7)",
                                 subtitle: mode == .series
-                                    ? "Watch only if you're out of shows — ranked by stars"
+                                    ? "Watch only if you're out of shows — ranked by theCineMontage (Founder's Cut)"
                                     : mode == .movies
-                                        ? "Skip the ticket and save it for couch night — ranked by stars"
+                                        ? "Skip the ticket and save it for couch night — ranked by theCineMontage (Founder's Cut)"
                                         : "Skip the ticket — save these for a casual couch night",
                                 titles: feed.homeOnlyPicks,
                                 onSelect: { selectedTitle = $0 },
@@ -424,6 +424,10 @@ struct ShowcaseFeedView: View {
                     Text("Founder's Cut · Approved Critics · The Room")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(CinemaTheme.textSecondary)
+                    Text("Discrete 21-step scale (0, 0.3, 0.5, 0.7, 1.0 … 5.0) — every valid score maps cleanly into one band below.")
+                        .font(.caption2)
+                        .foregroundStyle(CinemaTheme.textMuted)
+                        .lineSpacing(2)
                 }
                 Spacer()
             }

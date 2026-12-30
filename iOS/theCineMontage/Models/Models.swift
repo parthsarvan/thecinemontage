@@ -236,6 +236,13 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let roomVerdict: VerdictInfo?
     let roomReviewCount: Int
     let createdAt: String
+    let updatedAt: String?
+
+    var formattedUpdatedDate: String? {
+        let raw = updatedAt ?? createdAt
+        guard let d = CineDateFormatters.parseISO(raw) else { return nil }
+        return CineDateFormatters.formatMediumDate(d)
+    }
 
     var seasonsList: [SeasonGuideDTO] {
         seasons ?? []
@@ -911,3 +918,159 @@ struct BasicOkResponse: Codable {
     let message: String?
 }
 struct APIErrorBody: Codable { let error: String? }
+
+/// Punctuation-insensitive, token-aware search scorer + closest-match recommender
+/// (1:1 parity with Web `src/lib/search.ts`: handles "Dune Part Two" -> "Dune: Part Two",
+/// "Spiderman" -> "Spider-Man", typos via Dice bigrams, etc.).
+enum CineSearchMatcher {
+    static func normalize(_ input: String) -> String {
+        let folded = input
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "&", with: " and ")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "`", with: "")
+            .replacingOccurrences(of: "´", with: "")
+
+        var out = ""
+        out.reserveCapacity(folded.count)
+        var lastWasSpace = true
+        for scalar in folded.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                out.unicodeScalars.append(scalar)
+                lastWasSpace = false
+            } else if !lastWasSpace {
+                out.append(" ")
+                lastWasSpace = true
+            }
+        }
+        if out.hasSuffix(" ") { out.removeLast() }
+        return out
+    }
+
+    static func compact(_ normalized: String) -> String {
+        normalized.replacingOccurrences(of: " ", with: "")
+    }
+
+    private static func diceBigrams(_ str: String) -> Set<String> {
+        let chars = Array(compact(str))
+        if chars.isEmpty { return [] }
+        if chars.count == 1 { return [String(chars[0])] }
+        var set = Set<String>()
+        set.reserveCapacity(chars.count - 1)
+        for i in 0..<(chars.count - 1) {
+            set.insert(String([chars[i], chars[i + 1]]))
+        }
+        return set
+    }
+
+    private static func diceSimilarity(_ a: String, _ b: String) -> Double {
+        let setA = diceBigrams(a)
+        let setB = diceBigrams(b)
+        if setA.isEmpty || setB.isEmpty { return 0 }
+        let overlap = setA.intersection(setB).count
+        return Double(2 * overlap) / Double(setA.count + setB.count)
+    }
+
+    static func scoreMatch(item: PublicTitleDTO, query rawQuery: String) -> Int {
+        let normQuery = normalize(rawQuery)
+        if normQuery.isEmpty { return 1 }
+        let tokens = normQuery.split(separator: " ").map(String.init)
+        if tokens.isEmpty { return 1 }
+
+        let normTitle = normalize(item.title)
+        let compactQuery = compact(normQuery)
+        let compactTitle = compact(normTitle)
+
+        // 1. Strongest title-only matches
+        if normTitle == normQuery || (compactQuery.count >= 3 && compactTitle == compactQuery) {
+            return 1000
+        }
+        if normTitle.hasPrefix(normQuery) || (compactQuery.count >= 4 && compactTitle.hasPrefix(compactQuery)) {
+            return 750
+        }
+        if normTitle.contains(normQuery) || (compactQuery.count >= 4 && compactTitle.contains(compactQuery)) {
+            return 550
+        }
+
+        // 2. All tokens present in title (any order, ignoring colons/hyphens/punctuation)
+        let titleWords = normTitle.split(separator: " ").map(String.init)
+        let allTokensInTitle = tokens.allSatisfy { tok in
+            normTitle.contains(tok) || (tok.count >= 4 && compactTitle.contains(tok))
+        }
+        if allTokensInTitle {
+            let prefixHits = tokens.filter { tok in
+                titleWords.contains(where: { $0.hasPrefix(tok) })
+            }.count
+            return 380 + prefixHits * 20
+        }
+
+        // 3. All tokens present across full metadata (title + cast + director + genres + language + year + intro)
+        let castNorm = item.castMembers.map(normalize).joined(separator: " ")
+        let dirNorm = item.directorOrCreator.map(normalize) ?? ""
+        let genresNorm = item.genres.map(normalize).joined(separator: " ")
+        let langNorm = normalize(item.language)
+        let yearStr = String(item.releaseYear)
+        let introNorm = normalize(item.intro)
+
+        let primaryHay = "\(normTitle) \(castNorm) \(dirNorm) \(genresNorm) \(langNorm) \(yearStr)"
+        let fullHay = "\(primaryHay) \(introNorm)"
+        let fullCompact = compact("\(normTitle) \(castNorm)")
+
+        let allTokensInMeta = tokens.allSatisfy { tok in
+            fullHay.contains(tok) || (tok.count >= 4 && fullCompact.contains(tok))
+        }
+        if allTokensInMeta {
+            let inPrimary = tokens.allSatisfy { tok in
+                primaryHay.contains(tok) || (tok.count >= 4 && fullCompact.contains(tok))
+            }
+            return inPrimary ? 220 : 120
+        }
+
+        return 0
+    }
+
+    static func findClosestMatches(
+        items: [PublicTitleDTO],
+        query rawQuery: String,
+        limit: Int = 8
+    ) -> [PublicTitleDTO] {
+        let normQuery = normalize(rawQuery)
+        guard normQuery.count >= 2 else { return [] }
+        let tokens = normQuery.split(separator: " ").map(String.init).filter { $0.count >= 2 }
+
+        var scored: [(item: PublicTitleDTO, score: Double)] = []
+        for item in items {
+            let normTitle = normalize(item.title)
+            let castNorm = item.castMembers.map(normalize).joined(separator: " ")
+            var score = 0.0
+
+            if !tokens.isEmpty {
+                var titleHits = 0
+                var castHits = 0
+                for tok in tokens {
+                    if normTitle.contains(tok) { titleHits += 1 }
+                    else if castNorm.contains(tok) { castHits += 1 }
+                }
+                if titleHits > 0 {
+                    score += (Double(titleHits) / Double(tokens.count)) * 0.65
+                }
+                if castHits > 0 {
+                    score += (Double(castHits) / Double(tokens.count)) * 0.35
+                }
+            }
+
+            score += diceSimilarity(normQuery, normTitle) * 0.85
+
+            if score >= 0.36 {
+                scored.append((item, score))
+            }
+        }
+
+        scored.sort {
+            if abs($0.score - $1.score) > 1e-6 { return $0.score > $1.score }
+            return $0.item.foundersCutScore > $1.item.foundersCutScore
+        }
+        return Array(scored.prefix(limit).map(\.item))
+    }
+}

@@ -169,11 +169,15 @@ struct FoundersCutPreviewCard: View {
                             )
                                 .font(.caption2.weight(.black))
                                 .foregroundStyle(CinemaTheme.goldText)
-                            Text("• The Sarvan Brothers")
+                            Text(
+                                title.formattedUpdatedDate.map { "• Updated \($0)" }
+                                    ?? "• The Sarvan Brothers"
+                            )
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(CinemaTheme.textMuted)
+                                .lineLimit(1)
                         }
-                        Text(title.foundersCutVerdict.message)
+                        Text("By The Sarvan Brothers • \(title.foundersCutVerdict.message)")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(title.foundersCutVerdict.tier.accentColor)
                             .lineLimit(1)
@@ -279,7 +283,15 @@ struct FoundersCutReaderSheet: View {
                             Text(title.title)
                                 .font(.headline.weight(.black))
                                 .foregroundStyle(CinemaTheme.textPrimary)
-                            Text("By The Sarvan Brothers • \(title.foundersCutVerdict.message)")
+                            Text(
+                                title.formattedUpdatedDate.map {
+                                    "By The Sarvan Brothers • Updated \($0)"
+                                } ?? "By The Sarvan Brothers"
+                            )
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.textMuted)
+                                .lineLimit(1)
+                            Text(title.foundersCutVerdict.message)
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(title.foundersCutVerdict.tier.accentColor)
                                 .lineLimit(2)
@@ -781,6 +793,7 @@ struct CastActorProfileSheet: View {
     @State private var loading = true
     @State private var person: CastPersonProfileDTO?
     @State private var otherTitles: [PublicTitleDTO] = []
+    @State private var bioExpanded = false
 
     var body: some View {
         NavigationStack {
@@ -857,11 +870,30 @@ struct CastActorProfileSheet: View {
                                 .background(CinemaTheme.subtleFill, in: Capsule())
                         }
 
-                        if let bio = person?.biography, !bio.isEmpty {
-                            Text(bio.count >= 515 ? "\(bio)…" : bio)
-                                .font(.subheadline)
-                                .foregroundStyle(CinemaTheme.textSecondary)
-                                .lineSpacing(4)
+                        if let bio = person?.biography?.trimmingCharacters(in: .whitespacesAndNewlines), !bio.isEmpty {
+                            let isLongBio = bio.count > 260
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(bio)
+                                    .font(.subheadline)
+                                    .foregroundStyle(CinemaTheme.textSecondary)
+                                    .lineSpacing(4)
+                                    .lineLimit(bioExpanded || !isLongBio ? nil : 5)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if isLongBio {
+                                    Button {
+                                        Haptics.selection()
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            bioExpanded.toggle()
+                                        }
+                                    } label: {
+                                        Text(bioExpanded ? "Show less" : "Read full biography")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.goldText)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
                         }
 
                         Divider().overlay(CinemaTheme.subtleBorder)

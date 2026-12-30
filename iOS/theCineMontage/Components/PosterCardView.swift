@@ -130,10 +130,10 @@ struct PosterCardView: View {
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(CinemaTheme.goldText)
                             } else if let logo = provider.logoUrl {
-                                CachedAsyncImage(urlString: logo) {
+                                CachedAsyncImage(urlString: logo, contentMode: .fit) {
                                     RoundedRectangle(cornerRadius: 3).fill(CinemaTheme.elevated)
                                 }
-                                .frame(width: 13, height: 13)
+                                .frame(width: 14, height: 14)
                                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                             } else {
                                 Image(systemName: "tv")
@@ -238,17 +238,25 @@ struct PosterCardView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    // 3-Pillar Scores Row: Founder's Cut | Critics | The Room
+                    // Clean Active-Pillar Scores Row (hides empty "—" pills, shows review counts when rated!)
                     let fcTier = title.foundersCutVerdict.tier
+                    let hasCritics = title.criticScore != nil && title.criticVerdict != nil
+                    let hasRoom = title.roomScore != nil && title.roomVerdict != nil
+                    let activeCount = 1 + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0)
+
                     HStack(spacing: 4) {
                         // Pillar 1: Founder's Cut
-                        HStack(spacing: 2) {
+                        HStack(spacing: 2.5) {
                             Image(systemName: "rosette")
                                 .font(.system(size: 9, weight: .bold))
-                            Text(CineScoring.format(title.foundersCutScore))
-                                .font(.system(size: 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                            Text(
+                                activeCount == 1
+                                    ? "\(CineScoring.format(title.foundersCutScore)) / 5"
+                                    : CineScoring.format(title.foundersCutScore)
+                            )
+                            .font(.system(size: 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                         }
                         .foregroundStyle(isCriticHighlight ? fcTier.badgeForeground : fcTier.scoreBadgeText)
                         .frame(maxWidth: .infinity)
@@ -266,63 +274,75 @@ struct PosterCardView: View {
                                 )
                         )
 
-                        // Pillar 2: Approved Critics
-                        HStack(spacing: 2) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 8.5, weight: .bold))
-                            Text(title.criticScore.map(CineScoring.format) ?? "—")
+                        // Pillar 2: Approved Critics (only shown when rated)
+                        if hasCritics, let cScore = title.criticScore, let cVerdict = title.criticVerdict {
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                Text(
+                                    activeCount == 2 && title.criticCount > 0
+                                        ? "\(CineScoring.format(cScore)) (\(title.criticCount))"
+                                        : CineScoring.format(cScore)
+                                )
                                 .font(.system(size: 11, weight: isCriticHighlight ? .black : .bold).monospacedDigit())
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                                .minimumScaleFactor(0.72)
+                            }
+                            .foregroundStyle(
+                                isCriticHighlight
+                                    ? Color.white
+                                    : cVerdict.tier.badgeForeground
+                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 3.5)
+                            .padding(.horizontal, 3)
+                            .background(
+                                isCriticHighlight
+                                    ? CinemaTheme.purpleAccent
+                                    : cVerdict.tier.badgeBackground,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(
+                                        isCriticHighlight
+                                            ? CinemaTheme.purpleAccent
+                                            : cVerdict.tier.badgeBorder,
+                                        lineWidth: 0.8
+                                    )
+                            )
                         }
-                        .foregroundStyle(
-                            isCriticHighlight
-                                ? Color.white
-                                : (title.criticVerdict?.tier.badgeForeground ?? CinemaTheme.purpleAccent)
-                        )
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 3.5)
-                        .padding(.horizontal, 3)
-                        .background(
-                            isCriticHighlight
-                                ? CinemaTheme.purpleAccent
-                                : (title.criticVerdict?.tier.badgeBackground ?? CinemaTheme.purpleAccent.opacity(0.12)),
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(
-                                    isCriticHighlight
-                                        ? CinemaTheme.purpleAccent
-                                        : (title.criticVerdict?.tier.badgeBorder ?? CinemaTheme.purpleAccent.opacity(0.32)),
-                                    lineWidth: 0.8
-                                )
-                        )
 
-                        // Pillar 3: The Room (Audience)
-                        HStack(spacing: 2) {
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 8.5))
-                            Text(title.roomScore.map(CineScoring.format) ?? "—")
+                        // Pillar 3: The Room (only shown when rated)
+                        if hasRoom, let rScore = title.roomScore, let rVerdict = title.roomVerdict {
+                            HStack(spacing: 2) {
+                                Image(systemName: "person.2.fill")
+                                    .font(.system(size: 8.5))
+                                Text(
+                                    activeCount == 2 && title.roomReviewCount > 0
+                                        ? "\(CineScoring.format(rScore)) (\(title.roomReviewCount))"
+                                        : CineScoring.format(rScore)
+                                )
                                 .font(.system(size: 11, weight: .bold).monospacedDigit())
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                                .minimumScaleFactor(0.72)
+                            }
+                            .foregroundStyle(rVerdict.tier.badgeForeground)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 3.5)
+                            .padding(.horizontal, 3)
+                            .background(
+                                rVerdict.tier.badgeBackground,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(
+                                        rVerdict.tier.badgeBorder,
+                                        lineWidth: 0.8
+                                    )
+                            )
                         }
-                        .foregroundStyle(title.roomVerdict?.tier.badgeForeground ?? CinemaTheme.textMuted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 3.5)
-                        .padding(.horizontal, 3)
-                        .background(
-                            title.roomVerdict?.tier.badgeBackground ?? CinemaTheme.subtleFill,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(
-                                    title.roomVerdict?.tier.badgeBorder ?? CinemaTheme.subtleBorder,
-                                    lineWidth: 0.8
-                                )
-                        )
                     }
 
                     // Centered Verdict Tag
