@@ -95,7 +95,7 @@ export interface HomeFeed {
 /**
  * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with Option A fallback
  * (released movie <= 42 days old, tagged THEATER in watchProviders, not yet on STREAM/RENT/digital).
- * Excludes old classic one-night re-releases (older than ~15 months / 450 days).
+ * Excludes old re-screenings (> 120 days), streaming releases, and Rent-only VOD movies.
  */
 export function isMovieInTheatersNow(
   title: PublicTitleDTO,
@@ -104,8 +104,8 @@ export function isMovieInTheatersNow(
   if (title.type !== "MOVIE" || title.isUpcoming) return false;
 
   const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
-  // Exclude classic / archival one-night re-screenings (e.g. 1946 / 2006 classics)
-  if (ageDays > 450) return false;
+  // Exclude archival re-screenings and stale TMDB now_playing leftovers (> 4 months old)
+  if (ageDays > 120) return false;
 
   const todayIso = now.toISOString().slice(0, 10);
   const providers = title.watchProviders ?? [];
@@ -113,7 +113,11 @@ export function isMovieInTheatersNow(
   // Any movie already streaming on Netflix, Prime Video, Disney+, Max, etc. is NOT a theater-only ticket pick
   if (hasStreamProvider) return false;
 
+  const hasTheaterProvider = providers.some((p) => p.type === "THEATER");
   const hasRentProvider = providers.some((p) => p.type === "RENT");
+  // Exclude VOD-only releases that are already on Prime/YouTube/Apple Rent with no THEATER tag
+  if (hasRentProvider && !hasTheaterProvider) return false;
+
   const digitalAlreadyOut = Boolean(
     title.digitalReleaseDate && title.digitalReleaseDate <= todayIso
   );
@@ -125,7 +129,6 @@ export function isMovieInTheatersNow(
 
   // Option A fallback: Recently released movie tagged THEATER without streaming/rent/digital release yet
   if (ageDays < -7 || ageDays > 42) return false;
-  const hasTheaterProvider = providers.some((p) => p.type === "THEATER");
   return hasTheaterProvider && !hasRentProvider && !digitalAlreadyOut;
 }
 
