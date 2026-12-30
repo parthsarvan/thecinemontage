@@ -70,6 +70,12 @@ enum CineDateFormatters {
         }
     }
 
+    static func formatISO(_ date: Date) -> String {
+        lock.withLock {
+            isoStandard.string(from: date)
+        }
+    }
+
     static func formatShortMonthDay(_ date: Date) -> String {
         lock.withLock { shortMonthDay.string(from: date) }
     }
@@ -223,6 +229,8 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let backdropUrl: String?
     let trailerKey: String?
     let watchProviders: [WatchProviderDTO]?
+    let inTheaters: Bool?
+    let nowPlayingRegions: [String]?
     let isFeatured: Bool
     let isUpcoming: Bool?
     let notifyCount: Int?
@@ -272,6 +280,68 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
 
     var watchProvidersList: [WatchProviderDTO] {
         watchProviders ?? []
+    }
+
+    var isInTheatersFlag: Bool {
+        inTheaters ?? false
+    }
+
+    var nowPlayingRegionsList: [String] {
+        nowPlayingRegions ?? []
+    }
+
+    var isClassicMovie: Bool {
+        CineScoring.isCatalogClassicMovie(
+            type: type,
+            releaseYear: releaseYear,
+            inTheaters: isInTheatersFlag
+        )
+    }
+
+    /// Mirrors web `isMovieInTheatersNow`: 60-day cap, excludes STREAM and RENT-only VOD, honors TMDB `inTheaters`.
+    var isInTheatersNow: Bool {
+        guard type == .movie, !isUpcomingRelease else { return false }
+        let now = Date()
+        let ageDays = (now.timeIntervalSince1970 - releaseTimestamp) / 86_400.0
+        if ageDays > 60 { return false }
+
+        let providers = watchProvidersList
+        let hasStream = providers.contains { $0.type == "STREAM" }
+        if hasStream { return false }
+
+        let hasTheater = providers.contains { $0.isTheater }
+        let hasRent = providers.contains { $0.isRent }
+        if hasRent && !hasTheater { return false }
+
+        if isInTheatersFlag { return true }
+
+        if ageDays < -7 || ageDays > 42 { return false }
+        let todayISO = CineDateFormatters.formatYMD(now)
+        let digitalAlreadyOut = (digitalReleaseDate != nil) && (digitalReleaseDate! <= todayISO)
+        return hasTheater && !hasRent && !digitalAlreadyOut
+    }
+
+    /// Mirrors web `isMovieInTheatersForRegion`: 60-day wide domestic window, 14-day diaspora window in US/UK.
+    func isInTheaters(for region: TicketRegionCode) -> Bool {
+        guard isInTheatersNow else { return false }
+        if region == .global { return true }
+        guard nowPlayingRegionsList.contains(region.rawValue) else { return false }
+        if region == .us || region == .gb {
+            let isEnglish = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "english"
+            if !isEnglish {
+                let ageDays = (Date().timeIntervalSince1970 - releaseTimestamp) / 86_400.0
+                if ageDays > 14 { return false }
+            }
+        }
+        return true
+    }
+
+    /// Strips stale "In Theaters" pills once a movie leaves cinemas, matching web `getDisplayWatchProviders`.
+    var displayWatchProviders: [WatchProviderDTO] {
+        let providers = watchProvidersList
+        if isUpcomingRelease || type != .movie { return providers }
+        if isInTheatersNow { return providers }
+        return providers.filter { !$0.isTheater }
     }
 
     var cleanTrailerKey: String? {
@@ -400,6 +470,8 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
 
 struct HomeFeedDTO: Codable {
     let heroTitles: [PublicTitleDTO]
+    let inTheatersTitles: [PublicTitleDTO]?
+    let inTheatersTotalCount: Int?
     let upcomingTitles: [PublicTitleDTO]?
     let upcoming60DayCount: Int?
     let latestTitles: [PublicTitleDTO]
@@ -417,6 +489,10 @@ struct HomeFeedDTO: Codable {
     let movies: [PublicTitleDTO]
     let tvSeries: [PublicTitleDTO]
     let couchAndWeekend: [PublicTitleDTO]
+
+    var inTheatersList: [PublicTitleDTO] {
+        (inTheatersTitles ?? []).filter { $0.isInTheatersNow }
+    }
 
     var upcomingList: [PublicTitleDTO] {
         upcomingTitles ?? []
@@ -448,6 +524,8 @@ struct HomeFeedDTO: Codable {
         }
         return HomeFeedDTO(
             heroTitles: swap(heroTitles),
+            inTheatersTitles: inTheatersTitles.map(swap),
+            inTheatersTotalCount: inTheatersTotalCount,
             upcomingTitles: upcomingTitles.map(swap),
             upcoming60DayCount: upcoming60DayCount,
             latestTitles: swap(latestTitles),

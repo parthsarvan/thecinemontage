@@ -69,9 +69,16 @@ final class AppState {
     var showWrappedSheet = false
     var showAccountSheet = false
     var pendingExplorePreset: ExploreFilterPreset? = nil
+    var selectedHomeMode: ShowcaseMode = .all
+    var selectedTicketRegion: TicketRegionCode = CineTheaterLinks.detectDefaultRegion()
+    var pendingOpenTheaters: Bool = false
 
     func openExplore(preset: ExploreFilterPreset) {
         pendingExplorePreset = preset
+    }
+
+    func openTheaters() {
+        pendingOpenTheaters = true
     }
     var pendingDeepLinkSlug: String? = nil
     var lastUpdatedTitle: PublicTitleDTO? = nil
@@ -344,7 +351,7 @@ final class AppState {
         let previous = diaryByTitleID[titleId]
         diaryByTitleID[titleId] = DiaryEntrySummaryDTO(
             venue: venue,
-            watchedOn: ISO8601DateFormatter().string(from: Date())
+            watchedOn: CineDateFormatters.formatISO(Date())
         )
         do {
             let saved = try await APIClient.shared.logDiary(titleId: titleId, venue: venue)

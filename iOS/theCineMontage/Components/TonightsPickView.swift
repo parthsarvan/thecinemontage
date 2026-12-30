@@ -140,7 +140,7 @@ struct TonightsPickView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(CinemaTheme.textMuted)
                 }
-                .frame(maxWidth: .infinity, minHeight: 120)
+                .frame(maxWidth: .infinity, minHeight: 340)
             } else if displayedPicks.isEmpty {
                 VStack(spacing: 8) {
                     Text("No exact matches for that combo")

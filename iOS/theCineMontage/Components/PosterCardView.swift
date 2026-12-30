@@ -21,11 +21,11 @@ struct PosterCardView: View {
     }
 
     private var primaryProvider: WatchProviderDTO? {
-        title.watchProvidersList.first
+        title.displayWatchProviders.first
     }
 
     private var extraProviderCount: Int {
-        max(0, title.watchProvidersList.count - 1)
+        max(0, title.displayWatchProviders.count - 1)
     }
 
     /// Parses returning-season Coming Soon titles ("S24 · Super Wings") so we display
@@ -45,22 +45,24 @@ struct PosterCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Unobstructed 2:3 HD Poster Artwork (native Button yields all scroll drags cleanly!)
+            // Unobstructed 2:3 HD Poster Artwork (strictly fixed 2:3 container prevents any layout shift on image load)
             Button {
                 Haptics.light()
                 onTap?()
             } label: {
-                CachedAsyncImage(urlString: title.posterUrl) {
-                    ZStack {
-                        CinemaTheme.elevated
-                        Image(systemName: title.type == .tvSeries ? "tv" : "film")
-                            .font(.title2)
-                            .foregroundStyle(CinemaTheme.textMuted.opacity(0.4))
+                Color.clear
+                    .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                    .overlay {
+                        CachedAsyncImage(urlString: title.posterUrl) {
+                            ZStack {
+                                CinemaTheme.elevated
+                                Image(systemName: title.type == .tvSeries ? "tv" : "film")
+                                    .font(.title2)
+                                    .foregroundStyle(CinemaTheme.textMuted.opacity(0.4))
+                            }
+                        }
                     }
-                }
-                .aspectRatio(2.0 / 3.0, contentMode: .fill)
-                .frame(maxWidth: .infinity)
-                .clipped()
+                    .clipped()
             }
             .buttonStyle(.plain)
 
@@ -130,7 +132,7 @@ struct PosterCardView: View {
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(CinemaTheme.goldText)
                             } else if let logo = provider.logoUrl {
-                                CachedAsyncImage(urlString: logo, contentMode: .fit) {
+                                CachedAsyncImage(urlString: logo, contentMode: .fit, maxPixelSize: 64) {
                                     RoundedRectangle(cornerRadius: 3).fill(CinemaTheme.elevated)
                                 }
                                 .frame(width: 14, height: 14)
@@ -238,30 +240,31 @@ struct PosterCardView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    // Clean Active-Pillar Scores Row (hides empty "—" pills, shows review counts when rated!)
+                    // Clean Active-Pillar Scores Row (hides empty "—" pills, always shows (n) sample size!)
                     let fcTier = title.foundersCutVerdict.tier
                     let hasCritics = title.criticScore != nil && title.criticVerdict != nil
                     let hasRoom = title.roomScore != nil && title.roomVerdict != nil
                     let activeCount = 1 + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0)
+                    let isThreePills = activeCount == 3
 
-                    HStack(spacing: 4) {
+                    HStack(spacing: isThreePills ? 3 : 4) {
                         // Pillar 1: Founder's Cut
-                        HStack(spacing: 2.5) {
+                        HStack(spacing: 2) {
                             Image(systemName: "rosette")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: isThreePills ? 8.5 : 9, weight: .bold))
                             Text(
                                 activeCount == 1
                                     ? "\(CineScoring.format(title.foundersCutScore)) / 5"
                                     : CineScoring.format(title.foundersCutScore)
                             )
-                            .font(.system(size: 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
+                            .font(.system(size: isThreePills ? 10 : 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                         }
                         .foregroundStyle(isCriticHighlight ? fcTier.badgeForeground : fcTier.scoreBadgeText)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: isThreePills ? nil : .infinity)
                         .padding(.vertical, 3.5)
-                        .padding(.horizontal, 3)
+                        .padding(.horizontal, isThreePills ? 5 : 3)
                         .background(
                             isCriticHighlight ? fcTier.badgeBackground : fcTier.scoreBadgeFill,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -274,19 +277,19 @@ struct PosterCardView: View {
                                 )
                         )
 
-                        // Pillar 2: Approved Critics (only shown when rated)
+                        // Pillar 2: Approved Critics (always shows (n) count)
                         if hasCritics, let cScore = title.criticScore, let cVerdict = title.criticVerdict {
-                            HStack(spacing: 2) {
+                            HStack(spacing: 1.5) {
                                 Image(systemName: "star.fill")
-                                    .font(.system(size: 8.5, weight: .bold))
+                                    .font(.system(size: isThreePills ? 8 : 8.5, weight: .bold))
                                 Text(
-                                    activeCount == 2 && title.criticCount > 0
+                                    title.criticCount > 0
                                         ? "\(CineScoring.format(cScore)) (\(title.criticCount))"
                                         : CineScoring.format(cScore)
                                 )
-                                .font(.system(size: 11, weight: isCriticHighlight ? .black : .bold).monospacedDigit())
+                                .font(.system(size: isThreePills ? 10 : 11, weight: isCriticHighlight ? .black : .bold).monospacedDigit())
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .minimumScaleFactor(0.68)
                             }
                             .foregroundStyle(
                                 isCriticHighlight
@@ -313,19 +316,19 @@ struct PosterCardView: View {
                             )
                         }
 
-                        // Pillar 3: The Room (only shown when rated)
+                        // Pillar 3: The Room (always shows (n) count)
                         if hasRoom, let rScore = title.roomScore, let rVerdict = title.roomVerdict {
-                            HStack(spacing: 2) {
+                            HStack(spacing: 1.5) {
                                 Image(systemName: "person.2.fill")
-                                    .font(.system(size: 8.5))
+                                    .font(.system(size: isThreePills ? 8 : 8.5))
                                 Text(
-                                    activeCount == 2 && title.roomReviewCount > 0
+                                    title.roomReviewCount > 0
                                         ? "\(CineScoring.format(rScore)) (\(title.roomReviewCount))"
                                         : CineScoring.format(rScore)
                                 )
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .font(.system(size: isThreePills ? 10 : 11, weight: .bold).monospacedDigit())
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .minimumScaleFactor(0.68)
                             }
                             .foregroundStyle(rVerdict.tier.badgeForeground)
                             .frame(maxWidth: .infinity)

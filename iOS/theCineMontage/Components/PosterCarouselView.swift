@@ -90,7 +90,7 @@ struct PosterCarouselView: View {
                 .padding(.horizontal, sizeClass == .regular ? 28 : 16)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 14) {
+                    LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(titles) { item in
                             PosterCardView(
                                 title: item,

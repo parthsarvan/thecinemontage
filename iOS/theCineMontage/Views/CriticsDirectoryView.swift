@@ -6,7 +6,7 @@ struct CriticsDirectoryView: View {
 
     enum SortOption: String, CaseIterable, Identifiable {
         case joinOrder = "Join Order (#1 First)"
-        case mostReviews = "Most Reviews"
+        case mostReviews = "Most Verdicts"
         case az = "Name (A–Z)"
         var id: String { rawValue }
     }
@@ -241,34 +241,51 @@ struct CriticsDirectoryView: View {
                 statChip(icon: "text.quote", color: CinemaTheme.goldText, text: "\(totalCriticReviews) Verdicts")
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    Haptics.light()
-                    if appState.user == nil {
-                        appState.presentAuth(.register)
-                    } else {
-                        appState.showAccountSheet = true
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        Haptics.light()
+                        if appState.user == nil {
+                            appState.presentAuth(.register)
+                        } else {
+                            appState.showAccountSheet = true
+                        }
+                    } label: {
+                        Label("Apply as a Critic", systemImage: "star.fill")
+                            .font(.caption.weight(.black))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(CinemaTheme.purpleAccent, in: Capsule())
                     }
-                } label: {
-                    Label("Apply as a Critic", systemImage: "star.fill")
-                        .font(.caption.weight(.black))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(CinemaTheme.purpleAccent, in: Capsule())
-                }
 
-                Button {
-                    Haptics.light()
-                    showCodeOfConduct = true
-                } label: {
-                    Label("Code of Conduct", systemImage: "scale.3d")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CinemaTheme.textPrimary)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 9)
-                        .background(CinemaTheme.subtleFill, in: Capsule())
-                        .overlay(Capsule().stroke(CinemaTheme.subtleBorder, lineWidth: 1))
+                    Button {
+                        Haptics.light()
+                        if let url = URL(string: "https://thecinemontage.com/methodology") {
+                            openURL(url)
+                        }
+                    } label: {
+                        Label("Methodology & Charter", systemImage: "checkmark.shield.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 9)
+                            .background(CinemaTheme.subtleFill, in: Capsule())
+                            .overlay(Capsule().stroke(CinemaTheme.subtleBorder, lineWidth: 1))
+                    }
+
+                    Button {
+                        Haptics.light()
+                        showCodeOfConduct = true
+                    } label: {
+                        Label("Code of Conduct", systemImage: "scale.3d")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 9)
+                            .background(CinemaTheme.subtleFill, in: Capsule())
+                            .overlay(Capsule().stroke(CinemaTheme.subtleBorder, lineWidth: 1))
+                    }
                 }
             }
             .padding(.top, 2)

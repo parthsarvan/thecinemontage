@@ -24,11 +24,11 @@ enum VerdictTier: String, Codable, CaseIterable, Identifiable {
 
     var filterLabel: String {
         switch self {
-        case .premium: return "4 – 5 • IMAX / 4K"
-        case .theater: return "3.5 – 3.7 • Big Screen"
-        case .flex: return "3 – 3.3 • Flexible"
-        case .home: return "2 – 2.7 • Couch"
-        case .skip: return "0 – 1.7 • Hard Pass"
+        case .premium: return "4.0+ • Must-Watch"
+        case .theater: return "3.5+ • Big Screen"
+        case .flex: return "3.0+ • Theater / Home"
+        case .home: return "2.0+ • Couch Watch"
+        case .skip: return "Below 2.0 • Hard Pass"
         }
     }
 
@@ -242,7 +242,20 @@ enum CineScoring {
         return String(format: "%.1f", s)
     }
 
-    static func verdict(for score: Double, type: MediaType) -> VerdictInfo {
+    static func isCatalogClassicMovie(
+        type: MediaType,
+        releaseYear: Int,
+        inTheaters: Bool = false,
+        now: Date = Date()
+    ) -> Bool {
+        guard type == .movie, !inTheaters else { return false }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let currentYear = cal.component(.year, from: now)
+        return releaseYear > 0 && releaseYear <= currentYear - 2
+    }
+
+    static func verdict(for score: Double, type: MediaType, isClassic: Bool = false) -> VerdictInfo {
         let s = snap(score)
         if type == .tvSeries {
             if s <= 1.7 {
@@ -260,13 +273,29 @@ enum CineScoring {
             if s <= 1.7 {
                 return VerdictInfo(tier: .skip, message: "Hard Pass — Protect Your Two Hours", shortTag: "Hard Pass")
             } else if s <= 2.7 {
-                return VerdictInfo(tier: .home, message: "Skip the Ticket — Save It for Couch Night", shortTag: "Couch Watch")
+                return VerdictInfo(
+                    tier: .home,
+                    message: isClassic ? "Casual Couch Watch — Fine Background Pick" : "Skip the Ticket — Save It for Couch Night",
+                    shortTag: "Couch Watch"
+                )
             } else if s <= 3.3 {
-                return VerdictInfo(tier: .flex, message: "Theater or Couch — Works Great Either Way", shortTag: "Theater / Home")
+                return VerdictInfo(
+                    tier: .flex,
+                    message: isClassic ? "Solid Movie Night — Great on Any Screen" : "Theater or Couch — Works Great Either Way",
+                    shortTag: isClassic ? "Movie Night" : "Theater / Home"
+                )
             } else if s <= 3.7 {
-                return VerdictInfo(tier: .theater, message: "Grab Your Popcorn — Built for the Big Screen", shortTag: "Big Screen")
+                return VerdictInfo(
+                    tier: .theater,
+                    message: isClassic ? "Grab Your Popcorn — Essential Big-TV Watch" : "Grab Your Popcorn — Built for the Big Screen",
+                    shortTag: isClassic ? "Big-TV Pick" : "Big Screen"
+                )
             } else {
-                return VerdictInfo(tier: .premium, message: "Go All Out — IMAX, Dolby, 3D or 4DX Only", shortTag: "IMAX / Dolby")
+                return VerdictInfo(
+                    tier: .premium,
+                    message: isClassic ? "All-Time Must-Watch — Play It on Your Biggest Screen" : "Go All Out — IMAX, Dolby, 3D or 4DX Only",
+                    shortTag: isClassic ? "Must-Watch" : "IMAX / Dolby"
+                )
             }
         }
     }

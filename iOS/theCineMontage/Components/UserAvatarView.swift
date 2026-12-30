@@ -24,7 +24,7 @@ struct UserAvatarView: View {
     var body: some View {
         Group {
             if let avatarURL, !avatarURL.isEmpty {
-                CachedAsyncImage(urlString: avatarURL) {
+                CachedAsyncImage(urlString: avatarURL, maxPixelSize: max(120, Int((size * 3).rounded()))) {
                     initialsPlaceholder
                 }
             } else {

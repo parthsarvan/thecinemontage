@@ -19,8 +19,7 @@ struct RootTabView: View {
 
     enum AppTab: Hashable {
         case home
-        case movies
-        case series
+        case theaters
         case critics
         case why
         case explore
@@ -169,6 +168,12 @@ struct RootTabView: View {
                 selectedTab = .explore
             }
         }
+        .onChange(of: appState.pendingOpenTheaters) { _, shouldOpen in
+            if shouldOpen {
+                appState.pendingOpenTheaters = false
+                selectedTab = .theaters
+            }
+        }
         .onChange(of: deepLinkedTitle) { _, newValue in
             if newValue == nil {
                 activeDeepLinkSlug = nil
@@ -232,10 +237,14 @@ struct RootTabView: View {
                 Task { await openTitleBySlug(slug) }
             }
         case "movies":
-            selectedTab = .movies
+            appState.selectedHomeMode = .movies
+            selectedTab = .home
         case "series":
-            selectedTab = .series
-        case "critics":
+            appState.selectedHomeMode = .series
+            selectedTab = .home
+        case "book-tickets":
+            selectedTab = .theaters
+        case "critics", "for-critics":
             selectedTab = .critics
         case "explore":
             selectedTab = .explore
@@ -243,7 +252,7 @@ struct RootTabView: View {
             appState.showAccountSheet = true
         case "founder":
             showFounderSheet = true
-        case "why-cinemontage":
+        case "why-cinemontage", "methodology":
             selectedTab = .why
         case "wrapped":
             appState.showWrappedSheet = true
@@ -308,13 +317,10 @@ struct RootTabView: View {
     private var baseTabView: some View {
         let tabs = TabView(selection: $selectedTab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                ShowcaseFeedView(mode: .all)
+                ShowcaseFeedView()
             }
-            Tab("Movies", systemImage: "film.fill", value: AppTab.movies) {
-                ShowcaseFeedView(mode: .movies)
-            }
-            Tab("TV Series", systemImage: "tv.fill", value: AppTab.series) {
-                ShowcaseFeedView(mode: .series)
+            Tab("Theaters", systemImage: "ticket.fill", value: AppTab.theaters) {
+                FindTheaterView()
             }
             Tab("Critics", systemImage: "star.fill", value: AppTab.critics) {
                 CriticsDirectoryView()
@@ -324,7 +330,7 @@ struct RootTabView: View {
                     WhyCineMontageView()
                 }
             }
-            Tab("Explore", systemImage: "magnifyingglass", value: AppTab.explore) {
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.explore) {
                 ExploreView()
             }
         }

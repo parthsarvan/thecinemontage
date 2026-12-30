@@ -5,6 +5,7 @@ struct TitleDetailView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openURL) private var openURL
 
     @State private var title: PublicTitleDTO
     @State private var reviews: [RoomReviewDTO] = []
@@ -653,8 +654,9 @@ struct TitleDetailView: View {
                 }
             }
 
-            // 4. Where to Watch (Platform-Only — Clean Pills)
-            if !title.watchProvidersList.isEmpty {
+            // 4. Where to Watch (Platform-Only — Clean Pills + Find Theater Showtimes)
+            let shownProviders = title.displayWatchProviders
+            if !shownProviders.isEmpty || title.isInTheatersNow {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label(
@@ -669,16 +671,17 @@ struct TitleDetailView: View {
                             .foregroundStyle(.white.opacity(0.4))
                     }
 
+                    if !shownProviders.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(title.watchProvidersList) { provider in
+                            ForEach(shownProviders) { provider in
                                 HStack(spacing: 6) {
                                     if provider.isTheater {
                                         Image(systemName: "ticket.fill")
                                             .font(.caption.weight(.bold))
                                             .foregroundStyle(CinemaTheme.gold)
                                     } else if let logo = provider.logoUrl {
-                                        CachedAsyncImage(urlString: logo, contentMode: .fit) {
+                                        CachedAsyncImage(urlString: logo, contentMode: .fit, maxPixelSize: 64) {
                                             RoundedRectangle(cornerRadius: 5).fill(CinemaTheme.elevated)
                                         }
                                         .frame(width: 20, height: 20)
@@ -717,6 +720,82 @@ struct TitleDetailView: View {
                                         )
                                 )
                             }
+                        }
+                    }
+                    }
+
+                    if title.isInTheatersNow {
+                        let ticketLinks = CineTheaterLinks.buildLinks(
+                            title: title.title,
+                            region: appState.selectedTicketRegion
+                        )
+                        if let primary = ticketLinks.first {
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        Haptics.light()
+                                        openURL(primary.url)
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "ticket.fill")
+                                                .font(.system(size: 10.5, weight: .bold))
+                                            Text(primary.label)
+                                                .font(.caption.weight(.black))
+                                            Image(systemName: "arrow.up.right")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                        }
+                                        .foregroundStyle(.black)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(CinemaTheme.gold, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Spacer(minLength: 4)
+
+                                    Button {
+                                        Haptics.light()
+                                        appState.openTheaters()
+                                    } label: {
+                                        Text("All Theaters →")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(Color(red: 0.43, green: 0.91, blue: 0.72))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                let directChains = Array(ticketLinks.dropFirst())
+                                if !directChains.isEmpty {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 6) {
+                                            Text("Book directly:")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.white.opacity(0.6))
+                                            ForEach(directChains) { partner in
+                                                Button {
+                                                    Haptics.light()
+                                                    openURL(partner.url)
+                                                } label: {
+                                                    HStack(spacing: 3) {
+                                                        Text(partner.shortLabel)
+                                                        Image(systemName: "arrow.up.right")
+                                                            .font(.system(size: 8.5, weight: .bold))
+                                                            .opacity(0.75)
+                                                    }
+                                                    .font(.caption2.weight(.bold))
+                                                    .foregroundStyle(.white.opacity(0.9))
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 4.5)
+                                                    .background(Color.white.opacity(0.08), in: Capsule())
+                                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8))
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.top, 4)
                         }
                     }
 
@@ -1780,19 +1859,19 @@ struct TitleDetailView: View {
         }
     }
 
-    private func isLongRoomComment(_ text: String) -> Bool {
+    private func isLongRoomComment(_ text: String, threshold: Int = 160) -> Bool {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
         let lineCount = normalized.components(separatedBy: "\n").count
-        return normalized.count > 160 || lineCount > 4
+        return normalized.count > threshold || lineCount > 4
     }
 
     private func roomReviewCard(_ rev: RoomReviewDTO, fixedWidth: CGFloat?) -> some View {
-        let v = CineScoring.verdict(for: rev.score, type: title.type)
+        let v = CineScoring.verdict(for: rev.score, type: title.type, isClassic: title.isClassicMovie)
         let isOwn = rev.userId == appState.user?.userId
         let isFollowing = appState.followingIDs.contains(rev.userId)
         let isCarousel = fixedWidth != nil
         let trimmedComment = rev.comment?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let showReadFull = isCarousel && !trimmedComment.isEmpty && isLongRoomComment(trimmedComment)
+        let showReadFull = !trimmedComment.isEmpty && isLongRoomComment(trimmedComment, threshold: isCarousel ? 160 : 320)
 
         return VStack(alignment: .leading, spacing: 11) {
             // Top colored bar
@@ -1934,9 +2013,9 @@ struct TitleDetailView: View {
                         .font(.subheadline)
                         .foregroundStyle(CinemaTheme.textSecondary)
                         .lineSpacing(3)
-                        .lineLimit(isCarousel ? 4 : nil)
+                        .lineLimit(showReadFull ? 4 : nil)
                         .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: !isCarousel)
+                        .fixedSize(horizontal: false, vertical: !showReadFull)
 
                     if showReadFull {
                         Button {
@@ -2040,7 +2119,7 @@ struct TitleDetailView: View {
 
     // MARK: - Full Room Review Reader Sheet
     private func roomReviewReaderSheet(_ rev: RoomReviewDTO) -> some View {
-        let v = CineScoring.verdict(for: rev.score, type: title.type)
+        let v = CineScoring.verdict(for: rev.score, type: title.type, isClassic: title.isClassicMovie)
         let isOwn = rev.userId == appState.user?.userId
         let trimmedComment = rev.comment?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
@@ -2497,7 +2576,7 @@ struct TitleDetailView: View {
                     Task { await submitReview() }
                 }
             } message: {
-                let chosen = CineScoring.verdict(for: draftScore, type: title.type)
+                let chosen = CineScoring.verdict(for: draftScore, type: title.type, isClassic: title.isClassicMovie)
                 let scopeSuffix = isMultiSeasonTV ? " (\(seasonBadgeLabel(selectedReviewSeason)))" : ""
                 Text("Rate \"\(title.title)\"\(scopeSuffix) \(CineScoring.format(draftScore)) / 5 — \(chosen.message)?")
             }
@@ -2559,7 +2638,7 @@ struct TitleDetailView: View {
                 language: title.language,
                 posterUrl: title.posterUrl,
                 score: mine.score,
-                verdict: CineScoring.verdict(for: mine.score, type: title.type),
+                verdict: CineScoring.verdict(for: mine.score, type: title.type, isClassic: title.isClassicMovie),
                 sourceLabel: mine.isApprovedCritic
                     ? "★ Approved Critic • \(mine.userCriticPublication ?? mine.userName)"
                     : "My Verdict",
@@ -2584,7 +2663,7 @@ struct TitleDetailView: View {
             language: title.language,
             posterUrl: title.posterUrl,
             score: rev.score,
-            verdict: CineScoring.verdict(for: rev.score, type: title.type),
+            verdict: CineScoring.verdict(for: rev.score, type: title.type, isClassic: title.isClassicMovie),
             sourceLabel: rev.isApprovedCritic
                 ? "★ Approved Critic • \(rev.userCriticPublication ?? rev.userName)\(seasonTag)"
                 : "My Verdict\(seasonTag)",

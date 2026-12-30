@@ -3,6 +3,7 @@ import SwiftUI
 struct WhyCineMontageView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openURL) private var openURL
     @State private var selectedGroup: PlatformGroup = .global
 
     private struct FeatureHighlight: Identifiable {
@@ -66,8 +67,8 @@ struct WhyCineMontageView: View {
             FeatureHighlight(
                 icon: "iphone.gen3",
                 accent: .cyan,
-                title: "Web, iOS, Android & Apple Vision Pro",
-                desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, Android phones & foldables, and Apple Vision Pro — with 1-tap Apple & Google login.",
+                title: "Web & Native iOS Live Today",
+                desc: "Blazing-fast experience across desktop web, iPhone, and iPad — with 1-tap Apple & Google login. Native Android (Closed Testing) & Apple Vision Pro coming soon.",
                 cta: "Meet the Founders →",
                 destination: .founder
             ),
@@ -124,7 +125,7 @@ struct WhyCineMontageView: View {
                 Row(feature: "Zero-Spoiler Verdict-Drop Alerts", cm: .yes(), others: [.no, .partial("News"), .partial("News"), .no]),
                 Row(feature: "Taste Match % + Follow & Block", cm: .yes(), others: [.partial("Clubs"), .no, .no, .no]),
                 Row(feature: "1-Tap HD Story Verdict Cards", cm: .yes(), others: [.no, .no, .no, .no]),
-                Row(feature: "Watch Diary + Wrapped + Vision Pro", cm: .yes(), others: [.no, .no, .no, .no]),
+                Row(feature: "Watch Diary + Yearly Wrapped", cm: .yes(), others: [.no, .no, .no, .no]),
             ]
         }
     }
@@ -240,11 +241,11 @@ struct WhyCineMontageView: View {
                         .foregroundStyle(CinemaTheme.textPrimary)
 
                     let tiers: [(String, Double)] = [
-                        ("4.0 – 5.0", 4.5),
-                        ("3.5 – 3.7", 3.5),
-                        ("3.0 – 3.3", 3.0),
-                        ("2.0 – 2.7", 2.5),
-                        ("0.0 – 1.7", 1.0),
+                        ("4.0+", 4.5),
+                        ("3.5+", 3.5),
+                        ("3.0+", 3.0),
+                        ("2.0+", 2.5),
+                        ("Below 2.0", 1.0),
                     ]
                     ForEach(tiers, id: \.0) { range, sample in
                         let mv = CineScoring.verdict(for: sample, type: .movie)
@@ -373,6 +374,40 @@ struct WhyCineMontageView: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .cinemaCard(cornerRadius: 22, accentBorder: CinemaTheme.goldText.opacity(0.45))
+
+                // Methodology & Charter + For Critics Links
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.light()
+                        if let url = URL(string: "https://thecinemontage.com/methodology") {
+                            openURL(url)
+                        }
+                    } label: {
+                        Label("Methodology & Charter", systemImage: "checkmark.shield.fill")
+                            .font(.caption.weight(.black))
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(CinemaTheme.gold, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        Haptics.light()
+                        if let url = URL(string: "https://thecinemontage.com/for-critics") {
+                            openURL(url)
+                        }
+                    } label: {
+                        Label("For Critics", systemImage: "star.fill")
+                            .font(.caption.weight(.black))
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(CinemaTheme.purpleAccent.opacity(0.14), in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.purpleAccent.opacity(0.45), lineWidth: 0.9))
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 // 6. Disclaimer & Trademarks
                 VStack(alignment: .leading, spacing: 6) {
