@@ -44,7 +44,7 @@ const VERDICT_GROUPS: Array<{
 }> = [
   {
     key: "premium",
-    title: "IMAX, Dolby & 4DX Must-Watches (4.0 – 5.0)",
+    title: "IMAX, Dolby & 4DX Must-Watches (4.0+)",
     subtitle: "Worth the premium ticket — go all out on the biggest screen near you",
     badgeText: "IMAX / Dolby",
     accentBorder: "border-emerald-500/35",
@@ -53,7 +53,7 @@ const VERDICT_GROUPS: Array<{
   },
   {
     key: "theater",
-    title: "Big Screen Picks (3.5 – 3.7)",
+    title: "Big Screen Picks (3.5+)",
     subtitle: "Grab your popcorn — genuinely built for a proper theater outing",
     badgeText: "Big Screen",
     accentBorder: "border-lime-400/35",
@@ -62,7 +62,7 @@ const VERDICT_GROUPS: Array<{
   },
   {
     key: "flex",
-    title: "Theater or Couch (3.0 – 3.3)",
+    title: "Theater or Couch (3.0+)",
     subtitle: "Fun matinee or group outing — also works great at home",
     badgeText: "Matinee / Flex",
     accentBorder: "border-yellow-400/35",
@@ -71,7 +71,7 @@ const VERDICT_GROUPS: Array<{
   },
   {
     key: "skip",
-    title: "Save Your Ticket — Wait for OTT or Skip (0 – 2.7)",
+    title: "Save Your Ticket — Wait for OTT or Skip (Below 3.0)",
     subtitle: "Currently in cinemas, but our verdict says protect your wallet",
     badgeText: "Skip Ticket",
     accentBorder: "border-orange-400/35",
@@ -198,12 +198,17 @@ export function BookTicketsClient({
             Now Playing in {activeRegionMeta.label} · {regionMovies.length}{" "}
             {regionMovies.length === 1 ? "Movie" : "Movies"}
           </span>
-          {worthTicketCount > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-[11px] font-bold text-yellow-300">
-              <Sparkles className="h-3 w-3" />
-              {worthTicketCount} Big-Screen Worthy (3.5+)
+          <div className="flex flex-wrap items-center gap-2">
+            {worthTicketCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-[11px] font-bold text-yellow-300">
+                <Sparkles className="h-3 w-3" />
+                {worthTicketCount} Big-Screen Worthy (3.5+)
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-zinc-200">
+              100% Independent · $0 Ticket Commission
             </span>
-          )}
+          </div>
         </div>
 
         <div className="max-w-3xl space-y-2.5">
@@ -553,11 +558,14 @@ export function BookTicketsClient({
       {/* 4. Clean Transparency Footer */}
       <section className="rounded-2xl border border-white/10 bg-[#0b0e17] px-5 py-4 text-xs text-zinc-400 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p>
-          <strong className="text-zinc-200">Official Ticketing Partners:</strong>{" "}
-          Tickets and local showtimes are booked directly through external
-          cinema and ticketing providers (such as Fandango, AMC, Regal,
-          Cinemark, BookMyShow, PVR, INOX, ODEON, Vue, Cineworld, and Google
-          Showtimes). Active theatrical listings are synced daily via TMDB.
+          <strong className="text-zinc-200">
+            100% Independent · $0 Commission:
+          </strong>{" "}
+          theCineMontage does not sell tickets or take box-office commissions.
+          Links simply help you search showtimes at any cinema provider
+          (Fandango, AMC, Regal, Cinemark, BookMyShow, PVR, INOX, ODEON, Vue,
+          Cineworld, and Google Showtimes). Active theatrical listings are synced
+          daily via TMDB.
         </p>
         <Link
           href="/explore?status=upcoming&type=MOVIE"

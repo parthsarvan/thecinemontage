@@ -1,5 +1,10 @@
 import type { Title, RoomReview } from "@prisma/client";
-import { getVerdict, type MediaType, type VerdictInfo } from "./scoring";
+import {
+  getVerdict,
+  isCatalogClassicMovie,
+  type MediaType,
+  type VerdictInfo,
+} from "./scoring";
 
 export interface CastDetailDTO {
   tmdbPersonId?: number | null;
@@ -356,6 +361,13 @@ export function toPublicCardTitle(
   options?: { includeCompactSeasons?: boolean }
 ): PublicTitleDTO {
   const mediaType = title.type as MediaType;
+  const verdictOpts = {
+    isClassic: isCatalogClassicMovie(
+      mediaType,
+      title.releaseYear,
+      Boolean(title.inTheaters)
+    ),
+  };
   return {
     id: title.id,
     slug: title.slug,
@@ -399,18 +411,18 @@ export function toPublicCardTitle(
     foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
     foundersCutVerdict: title.isUpcoming
       ? UPCOMING_VERDICT
-      : getVerdict(title.foundersCutScore, mediaType),
+      : getVerdict(title.foundersCutScore, mediaType, verdictOpts),
     foundersCutReview: null,
     criticScore: title.criticScore,
     criticVerdict:
       title.criticScore !== null
-        ? getVerdict(title.criticScore, mediaType)
+        ? getVerdict(title.criticScore, mediaType, verdictOpts)
         : null,
     criticReviewCount: title.criticReviewCount,
     roomScore: title.isUpcoming ? null : title.roomScore,
     roomVerdict:
       !title.isUpcoming && title.roomScore !== null
-        ? getVerdict(title.roomScore, mediaType)
+        ? getVerdict(title.roomScore, mediaType, verdictOpts)
         : null,
     roomReviewCount: title.isUpcoming ? 0 : title.roomReviewCount,
     createdAt: title.createdAt.toISOString(),
@@ -419,6 +431,13 @@ export function toPublicCardTitle(
 
 export function toPublicTitle(title: Title): PublicTitleDTO {
   const mediaType = title.type as MediaType;
+  const verdictOpts = {
+    isClassic: isCatalogClassicMovie(
+      mediaType,
+      title.releaseYear,
+      Boolean(title.inTheaters)
+    ),
+  };
   return {
     id: title.id,
     slug: title.slug,
@@ -459,19 +478,19 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
     foundersCutVerdict: title.isUpcoming
       ? UPCOMING_VERDICT
-      : getVerdict(title.foundersCutScore, mediaType),
+      : getVerdict(title.foundersCutScore, mediaType, verdictOpts),
     foundersCutReview: title.isUpcoming ? null : title.foundersCutReview,
     // Approved Critics can post early press-screening reviews on upcoming titles!
     criticScore: title.criticScore,
     criticVerdict:
       title.criticScore !== null
-        ? getVerdict(title.criticScore, mediaType)
+        ? getVerdict(title.criticScore, mediaType, verdictOpts)
         : null,
     criticReviewCount: title.criticReviewCount,
     roomScore: title.isUpcoming ? null : title.roomScore,
     roomVerdict:
       !title.isUpcoming && title.roomScore !== null
-        ? getVerdict(title.roomScore, mediaType)
+        ? getVerdict(title.roomScore, mediaType, verdictOpts)
         : null,
     roomReviewCount: title.isUpcoming ? 0 : title.roomReviewCount,
     createdAt: title.createdAt.toISOString(),

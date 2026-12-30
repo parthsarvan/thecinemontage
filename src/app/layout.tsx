@@ -264,6 +264,14 @@ export default function RootLayout({
                           Why CineMontage
                         </Link>
                       </li>
+                      <li>
+                        <Link
+                          href="/methodology"
+                          className="hover:text-white transition"
+                        >
+                          Methodology &amp; Charter
+                        </Link>
+                      </li>
                     </ul>
                   </div>
 
@@ -278,6 +286,14 @@ export default function RootLayout({
                           className="text-purple-300 font-bold hover:text-purple-200 transition"
                         >
                           Approved Critics
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          href="/for-critics"
+                          className="hover:text-white transition"
+                        >
+                          For Critics (60s Claim)
                         </Link>
                       </li>
                       <li>

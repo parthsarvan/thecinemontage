@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -20,6 +20,12 @@ import {
   X,
   Loader2,
   ExternalLink,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Code2,
+  Copy,
+  FileText,
 } from "lucide-react";
 import { formatScore, getVerdict } from "@/lib/scoring";
 import type { MemberPublicProfileDTO } from "@/lib/memberProfile";
@@ -58,6 +64,20 @@ export function MemberProfileClient({
     unblockUser,
   } = useAuth();
   const [tab, setTab] = useState<"ALL" | "MOVIE" | "TV_SERIES">("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [tierFilter, setTierFilter] = useState<
+    "ALL" | "4.0+" | "3.5+" | "3.0+" | "2.0+" | "BELOW_2"
+  >("ALL");
+  const [sortBy, setSortBy] = useState<"newest" | "highest" | "lowest" | "az">(
+    "newest"
+  );
+  const [writtenOnly, setWrittenOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const feedTopRef = useRef<HTMLDivElement | null>(null);
+  const [showEmbedModal, setShowEmbedModal] = useState(false);
+  const [embedTheme, setEmbedTheme] = useState<"dark" | "light">("dark");
+  const [embedFormat, setEmbedFormat] = useState<"html" | "markdown">("html");
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [followerCount, setFollowerCount] = useState(member.followerCount);
   const [followingCount, setFollowingCount] = useState(member.followingCount);
@@ -89,10 +109,81 @@ export function MemberProfileClient({
       ? followingIds.has(member.id) || localFollowing
       : false;
 
-  const filtered = member.reviews.filter((r) => {
-    if (tab === "ALL") return true;
-    return r.title.type === tab;
-  });
+  const PAGE_SIZE = 24;
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matched = member.reviews.filter((r) => {
+      if (tab !== "ALL" && r.title.type !== tab) return false;
+      if (q && !r.title.title.toLowerCase().includes(q)) return false;
+      if (writtenOnly) {
+        const hasComment = Boolean(r.comment && r.comment.trim().length > 0);
+        const hasLink = Boolean(r.externalReviewUrl);
+        if (!hasComment && !hasLink) return false;
+      }
+      if (tierFilter === "4.0+" && r.score < 4) return false;
+      if (tierFilter === "3.5+" && (r.score < 3.5 || r.score >= 4)) return false;
+      if (tierFilter === "3.0+" && (r.score < 3 || r.score >= 3.5)) return false;
+      if (tierFilter === "2.0+" && (r.score < 2 || r.score >= 3)) return false;
+      if (tierFilter === "BELOW_2" && r.score >= 2) return false;
+      return true;
+    });
+
+    const sorted = [...matched];
+    if (sortBy === "highest") {
+      sorted.sort((a, b) =>
+        b.score !== a.score
+          ? b.score - a.score
+          : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+      );
+    } else if (sortBy === "lowest") {
+      sorted.sort((a, b) =>
+        a.score !== b.score
+          ? a.score - b.score
+          : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+      );
+    } else if (sortBy === "az") {
+      sorted.sort((a, b) => a.title.title.localeCompare(b.title.title));
+    } else {
+      sorted.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    }
+    return sorted;
+  }, [member.reviews, tab, searchQuery, writtenOnly, tierFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStartIndex = (safePage - 1) * PAGE_SIZE;
+  const paginatedReviews = filtered.slice(
+    pageStartIndex,
+    pageStartIndex + PAGE_SIZE
+  );
+
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    setPage(clamped);
+    feedTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const embedBaseUrl = "https://thecinemontage.com";
+  const embedProfileUrl = `${embedBaseUrl}/member/${member.id}`;
+  const embedSvgPath = `/api/critics/${member.id}/badge.svg${
+    embedTheme === "light" ? "?theme=light" : ""
+  }`;
+  const embedSvgFullUrl = `${embedBaseUrl}${embedSvgPath}`;
+  const embedCode =
+    embedFormat === "html"
+      ? `<a href="${embedProfileUrl}" target="_blank" rel="noopener noreferrer"><img src="${embedSvgFullUrl}" alt="${member.name} — Approved Critic on theCineMontage" width="340" height="88" style="border:0;max-width:100%;height:auto;" /></a>`
+      : `[![${member.name} — Approved Critic on theCineMontage](${embedSvgFullUrl})](${embedProfileUrl})`;
+
+  const handleCopyEmbed = async () => {
+    try {
+      await navigator.clipboard.writeText(embedCode);
+      setCopiedEmbed(true);
+      setTimeout(() => setCopiedEmbed(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const loadConnections = useCallback(
     async (which: "followers" | "following") => {
@@ -115,16 +206,17 @@ export function MemberProfileClient({
   );
 
   useEffect(() => {
-    if (!connectionsTab && !confirmBlockTarget) return;
+    if (!connectionsTab && !confirmBlockTarget && !showEmbedModal) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setConfirmBlockTarget(null);
         setConnectionsTab(null);
+        setShowEmbedModal(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [connectionsTab, confirmBlockTarget]);
+  }, [connectionsTab, confirmBlockTarget, showEmbedModal]);
 
   const handleFollowClick = async () => {
     if (togglingFollow || isSelf || isBlockedByViewer || member.viewerIsBlocked)
@@ -396,6 +488,18 @@ export function MemberProfileClient({
               </Link>
             )}
 
+            {member.isCritic && (
+              <button
+                type="button"
+                onClick={() => setShowEmbedModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/35 bg-purple-500/15 px-3.5 py-2.5 text-xs font-extrabold text-purple-200 hover:bg-purple-500/25 hover:text-white transition cursor-pointer"
+                title="Embed live Critic Badge on your website or newsletter"
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                Embed Badge
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleShare}
@@ -420,7 +524,7 @@ export function MemberProfileClient({
         <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/10 pt-5">
           <div className="rounded-2xl border border-white/8 bg-[#090b12]/80 px-4 py-3">
             <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500">
-              Total Reviews
+              {member.isCritic ? "Total Verdicts" : "Total Reviews"}
             </p>
             <p className="mt-1 text-xl sm:text-2xl font-black text-white tabular-nums">
               {member.reviewCount}
@@ -472,43 +576,149 @@ export function MemberProfileClient({
         </div>
       ) : (
         <>
-          {/* Filter Tabs */}
-          <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#10131d] p-1">
-              {[
-                {
-                  id: "ALL" as const,
-                  label: `All (${member.reviewCount})`,
-                  icon: Sparkles,
-                },
-                {
-                  id: "MOVIE" as const,
-                  label: `Movies (${member.movieCount})`,
-                  icon: Film,
-                },
-                {
-                  id: "TV_SERIES" as const,
-                  label: `TV Series (${member.seriesCount})`,
-                  icon: Tv,
-                },
-              ].map((item) => {
-                const active = tab === item.id;
-                return (
+          {/* Filter, Search & Sort Toolbar */}
+          <div
+            ref={feedTopRef}
+            className="space-y-3 border-b border-white/10 pb-4 scroll-mt-24"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#10131d] p-1 self-start">
+                {[
+                  {
+                    id: "ALL" as const,
+                    label: `All (${member.reviewCount})`,
+                    icon: Sparkles,
+                  },
+                  {
+                    id: "MOVIE" as const,
+                    label: `Movies (${member.movieCount})`,
+                    icon: Film,
+                  },
+                  {
+                    id: "TV_SERIES" as const,
+                    label: `TV Series (${member.seriesCount})`,
+                    icon: Tv,
+                  },
+                ].map((item) => {
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setTab(item.id);
+                        setPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-extrabold transition cursor-pointer ${
+                        active
+                          ? "bg-yellow-400 text-black shadow-sm"
+                          : "text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      <item.icon className="h-3.5 w-3.5" />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative flex-1 sm:max-w-xs">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={`Search ${member.name}'s verdicts...`}
+                  className="w-full rounded-xl border border-white/10 bg-[#10131d] pl-8 pr-8 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400/60 focus:outline-none"
+                />
+                {searchQuery && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => setTab(item.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
-                      active
-                        ? "bg-yellow-400 text-black shadow-sm"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
+                    onClick={() => {
+                      setSearchQuery("");
+                      setPage(1);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
                   >
-                    <item.icon className="h-3.5 w-3.5" />
-                    {item.label}
+                    <X className="h-3.5 w-3.5" />
                   </button>
-                );
-              })}
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={tierFilter}
+                  onChange={(e) => {
+                    setTierFilter(
+                      e.target.value as
+                        | "ALL"
+                        | "4.0+"
+                        | "3.5+"
+                        | "3.0+"
+                        | "2.0+"
+                        | "BELOW_2"
+                    );
+                    setPage(1);
+                  }}
+                  aria-label="Filter by verdict tier"
+                  className="rounded-xl border border-white/10 bg-[#10131d] px-3 py-1.5 text-xs font-bold text-zinc-200 focus:border-yellow-400/60 focus:outline-none cursor-pointer"
+                >
+                  <option value="ALL">All Verdict Tiers</option>
+                  <option value="4.0+">4.0+ · Must-Watch / IMAX</option>
+                  <option value="3.5+">3.5+ · Big Screen</option>
+                  <option value="3.0+">3.0+ · Theater or Couch</option>
+                  <option value="2.0+">2.0+ · Couch Night</option>
+                  <option value="BELOW_2">Below 2.0 · Hard Pass</option>
+                </select>
+
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(
+                      e.target.value as "newest" | "highest" | "lowest" | "az"
+                    );
+                    setPage(1);
+                  }}
+                  aria-label="Sort verdicts"
+                  className="rounded-xl border border-white/10 bg-[#10131d] px-3 py-1.5 text-xs font-bold text-zinc-200 focus:border-yellow-400/60 focus:outline-none cursor-pointer"
+                >
+                  <option value="newest">Newest Reviewed</option>
+                  <option value="highest">Highest Score</option>
+                  <option value="lowest">Lowest Score</option>
+                  <option value="az">Title (A–Z)</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWrittenOnly((v) => !v);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    writtenOnly
+                      ? "border-purple-400/50 bg-purple-500/20 text-purple-200"
+                      : "border-white/10 bg-[#10131d] text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Written / Linked Only
+                </button>
+              </div>
+
+              {filtered.length > 0 && (
+                <p className="text-[11px] font-semibold text-zinc-500 tabular-nums">
+                  Showing {pageStartIndex + 1}–
+                  {Math.min(pageStartIndex + PAGE_SIZE, filtered.length)} of{" "}
+                  <strong className="text-zinc-300">{filtered.length}</strong>{" "}
+                  {member.isCritic ? "verdicts" : "reviews"}
+                </p>
+              )}
             </div>
           </div>
 
@@ -516,21 +726,16 @@ export function MemberProfileClient({
           {filtered.length === 0 ? (
             <div className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-12 text-center space-y-2">
               <p className="text-base font-bold text-white">
-                No reviews in this category yet
+                No matching verdicts found
               </p>
               <p className="text-sm text-zinc-400">
-                {member.name} hasn&apos;t posted any{" "}
-                {tab === "MOVIE"
-                  ? "movie"
-                  : tab === "TV_SERIES"
-                    ? "TV series"
-                    : ""}{" "}
-                reviews in The Room yet.
+                Try clearing your search or tier filters to browse all of{" "}
+                {member.name}&apos;s ratings.
               </p>
             </div>
           ) : (
             <div className="space-y-4">
-              {filtered.map((rev) => (
+              {paginatedReviews.map((rev) => (
                 <article
                   key={rev.id}
                   className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#121623] to-[#0d1019] pl-1 transition hover:border-white/20"
@@ -665,6 +870,71 @@ export function MemberProfileClient({
                   </div>
                 </article>
               ))}
+
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => goToPage(safePage - 1)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                      .filter(
+                        (p) =>
+                          p === 1 ||
+                          p === totalPages ||
+                          Math.abs(p - safePage) <= 1
+                      )
+                      .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
+                        if (idx > 0 && p - arr[idx - 1] > 1) {
+                          acc.push("ellipsis");
+                        }
+                        acc.push(p);
+                        return acc;
+                      }, [])
+                      .map((entry, idx) =>
+                        entry === "ellipsis" ? (
+                          <span
+                            key={`e-${idx}`}
+                            className="px-1.5 text-xs text-zinc-500"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={entry}
+                            type="button"
+                            onClick={() => goToPage(entry)}
+                            className={`h-8 min-w-[32px] rounded-lg px-2 text-xs font-black tabular-nums transition cursor-pointer ${
+                              entry === safePage
+                                ? "bg-yellow-400 text-black"
+                                : "border border-white/10 bg-white/5 text-zinc-300 hover:border-white/25 hover:text-white"
+                            }`}
+                          >
+                            {entry}
+                          </button>
+                        )
+                      )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => goToPage(safePage + 1)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </>
@@ -850,6 +1120,137 @@ export function MemberProfileClient({
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 )}
                 Yes, Block User
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Embeddable Critic Badge Modal */}
+      {showEmbedModal && member.isCritic && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowEmbedModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl border border-purple-400/35 bg-[#10131d] p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-widest text-purple-300">
+                  Live Auto-Updating Badge
+                </p>
+                <h3 className="mt-0.5 text-lg font-black text-white">
+                  Embed {member.name}&apos;s Critic Badge
+                </h3>
+                <p className="mt-1 text-xs text-zinc-400">
+                  Paste onto your website sidebar, WordPress footer, or Substack
+                  bio. Verdict counts &amp; average score update automatically.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEmbedModal(false)}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Live Badge Preview */}
+            <div
+              className={`flex items-center justify-center rounded-2xl border p-6 ${
+                embedTheme === "light"
+                  ? "border-zinc-200 bg-zinc-100"
+                  : "border-white/10 bg-[#07080d]"
+              }`}
+            >
+              <img
+                src={embedSvgPath}
+                alt={`${member.name} — Approved Critic on theCineMontage`}
+                width={340}
+                height={88}
+                className="max-w-full h-auto"
+              />
+            </div>
+
+            {/* Theme + Format Switches */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setEmbedTheme("dark")}
+                  className={`rounded-lg px-3 py-1 font-bold transition cursor-pointer ${
+                    embedTheme === "dark"
+                      ? "bg-purple-500 text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Dark Badge
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmbedTheme("light")}
+                  className={`rounded-lg px-3 py-1 font-bold transition cursor-pointer ${
+                    embedTheme === "light"
+                      ? "bg-purple-500 text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Light Badge
+                </button>
+              </div>
+
+              <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setEmbedFormat("html")}
+                  className={`rounded-lg px-3 py-1 font-bold transition cursor-pointer ${
+                    embedFormat === "html"
+                      ? "bg-yellow-400 text-black"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  HTML
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmbedFormat("markdown")}
+                  className={`rounded-lg px-3 py-1 font-bold transition cursor-pointer ${
+                    embedFormat === "markdown"
+                      ? "bg-yellow-400 text-black"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Markdown
+                </button>
+              </div>
+            </div>
+
+            {/* Code Snippet Box */}
+            <div className="space-y-2">
+              <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#080a10] p-3 text-[11px] text-zinc-300 font-mono whitespace-pre-wrap break-all">
+                {embedCode}
+              </pre>
+              <button
+                type="button"
+                onClick={handleCopyEmbed}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-black text-black hover:bg-yellow-300 transition cursor-pointer"
+              >
+                {copiedEmbed ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    Embed Code Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copy {embedFormat === "html" ? "HTML" : "Markdown"} Embed Code
+                  </>
+                )}
               </button>
             </div>
           </div>

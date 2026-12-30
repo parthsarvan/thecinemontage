@@ -43,50 +43,50 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
       : "Latest on theCineMontage";
 
   const criticMustWatchHeading = isMovieOnly
-    ? "Critics' Must-Watch Movies (4.0 – 5.0)"
+    ? "Critics' Must-Watch Movies (4.0+)"
     : isSeriesOnly
-      ? "Critics' Must-Binge TV Series (4.0 – 5.0)"
-      : "Critics' Must-Watches (4.0 – 5.0)";
+      ? "Critics' Must-Binge TV Series (4.0+)"
+      : "Critics' Must-Watches (4.0+)";
 
   const criticBigScreenHeading = isMovieOnly
-    ? "Critics' Big Screen Picks (3.5 – 3.7)"
+    ? "Critics' Big Screen Picks (3.5+)"
     : isSeriesOnly
-      ? "Critics' Big-Screen Binge Picks (3.5 – 3.7)"
-      : "Critics' Big Screen & Big TV Picks (3.5 – 3.7)";
+      ? "Critics' Big-Screen Binge Picks (3.5+)"
+      : "Critics' Big Screen & Big TV Picks (3.5+)";
 
   const criticWeekendHeading = isSeriesOnly
-    ? "Critics' Easy Weekend Picks (3.0 – 3.3)"
+    ? "Critics' Easy Weekend Picks (3.0+)"
     : isMovieOnly
-      ? "Critics' Theater or Couch Picks (3.0 – 3.3)"
-      : "Critics' Theater & Weekend Picks (3.0 – 3.3)";
+      ? "Critics' Theater or Couch Picks (3.0+)"
+      : "Critics' Theater & Weekend Picks (3.0+)";
 
   const premiumHeading = isMovieOnly
-    ? "IMAX & Dolby Must-Watches (4.0 – 5.0)"
+    ? "IMAX & Must-Watch Movies (4.0+)"
     : isSeriesOnly
-      ? "4K Big-TV Must-Binges (4.0 – 5.0)"
-      : "IMAX, Dolby & 4K Must-Watches (4.0 – 5.0)";
+      ? "4K Big-TV Must-Binges (4.0+)"
+      : "IMAX, 4K & Must-Watches (4.0+)";
 
   const bigScreenHeading = isMovieOnly
-    ? "Big Screen Picks (3.5 – 3.7)"
+    ? "Big Screen Picks (3.5+)"
     : isSeriesOnly
-      ? "Big-Screen Binge Worthy (3.5 – 3.7)"
-      : "Big Screen & Big TV Picks (3.5 – 3.7)";
+      ? "Big-Screen Binge Worthy (3.5+)"
+      : "Big Screen & Big TV Picks (3.5+)";
 
   const flexHeading = isSeriesOnly
-    ? "Easy Weekend Watches (3.0 – 3.3)"
-    : "Theater or Couch Picks (3.0 – 3.3)";
+    ? "Easy Weekend Watches (3.0+)"
+    : "Theater or Couch Picks (3.0+)";
 
   const homeHeading = isMovieOnly
-    ? "Couch Night Watches (2.0 – 2.7)"
+    ? "Couch Night Watches (2.0+)"
     : isSeriesOnly
-      ? "Optional Watches (2.0 – 2.7)"
-      : "Couch Night & Optional Watches (2.0 – 2.7)";
+      ? "Optional Watches (2.0+)"
+      : "Couch Night & Optional Watches (2.0+)";
 
   const skipHeading = isMovieOnly
-    ? "Hard Passes (0 – 1.7)"
+    ? "Hard Passes (Below 2.0)"
     : isSeriesOnly
-      ? "Leave It on the Shelf (0 – 1.7)"
-      : "Hard Passes — Skip These (0 – 1.7)";
+      ? "Leave It on the Shelf (Below 2.0)"
+      : "Hard Passes — Skip These (Below 2.0)";
 
   return (
     <div className="pb-12">
@@ -357,11 +357,11 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
                   Movie Watch Verdicts
                 </div>
                 {[
-                  { range: "4 – 5", sampleScore: 4.5 },
-                  { range: "3.5 – 3.7", sampleScore: 3.5 },
-                  { range: "3 – 3.3", sampleScore: 3 },
-                  { range: "2 – 2.7", sampleScore: 2.5 },
-                  { range: "0 – 1.7", sampleScore: 1 },
+                  { range: "4.0+", sampleScore: 4.5 },
+                  { range: "3.5+", sampleScore: 3.5 },
+                  { range: "3.0+", sampleScore: 3 },
+                  { range: "2.0+", sampleScore: 2.5 },
+                  { range: "Below 2.0", sampleScore: 1 },
                 ].map((row) => {
                   const v = getVerdict(row.sampleScore, "MOVIE");
                   return (
@@ -390,11 +390,11 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
                   TV Series Verdicts
                 </div>
                 {[
-                  { range: "4 – 5", sampleScore: 4.5 },
-                  { range: "3.5 – 3.7", sampleScore: 3.5 },
-                  { range: "3 – 3.3", sampleScore: 3 },
-                  { range: "2 – 2.7", sampleScore: 2.5 },
-                  { range: "0 – 1.7", sampleScore: 1 },
+                  { range: "4.0+", sampleScore: 4.5 },
+                  { range: "3.5+", sampleScore: 3.5 },
+                  { range: "3.0+", sampleScore: 3 },
+                  { range: "2.0+", sampleScore: 2.5 },
+                  { range: "Below 2.0", sampleScore: 1 },
                 ].map((row) => {
                   const v = getVerdict(row.sampleScore, "TV_SERIES");
                   return (

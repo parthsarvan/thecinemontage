@@ -159,7 +159,9 @@ html[data-theme="light"] .bg-\[\#080a12\]:not([data-cinema-hero="true"] *) {
   box-shadow: 0 3px 16px rgba(15, 23, 42, 0.075);
 }
 
-/* Gradient Editorial Cards (Why CineMontage Hero, Critics Hero/Cards, CineMontage Guide, Tonight's Pick, Wrapped, Bento Cards) */
+/* Gradient Editorial Cards (Why CineMontage Hero, Critics Hero/Cards, For Critics, Methodology, CineMontage Guide, Tonight's Pick, Wrapped, Bento Cards) */
+html[data-theme="light"] .from-\[\#19132e\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .from-purple-500\/12:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .from-\[\#171329\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .from-\[\#151226\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .from-\[\#131626\]:not([data-cinema-hero="true"] *),

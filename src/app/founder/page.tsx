@@ -25,14 +25,21 @@ export const metadata: Metadata = {
 };
 
 export default async function FounderPage() {
-  const [totalTitles, movieCount, seriesCount, roomReviewCount, approvedCriticCount] =
-    await Promise.all([
-      prisma.title.count(),
-      prisma.title.count({ where: { type: "MOVIE" } }),
-      prisma.title.count({ where: { type: "TV_SERIES" } }),
-      prisma.roomReview.count(),
-      prisma.user.count({ where: { isCritic: true } }),
-    ]);
+  const [
+    totalTitles,
+    movieCount,
+    seriesCount,
+    criticVerdictCount,
+    roomVerdictCount,
+    approvedCriticCount,
+  ] = await Promise.all([
+    prisma.title.count(),
+    prisma.title.count({ where: { type: "MOVIE" } }),
+    prisma.title.count({ where: { type: "TV_SERIES" } }),
+    prisma.roomReview.count({ where: { user: { isCritic: true } } }),
+    prisma.roomReview.count({ where: { user: { isCritic: false } } }),
+    prisma.user.count({ where: { isCritic: true } }),
+  ]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-12">
@@ -73,7 +80,7 @@ export default async function FounderPage() {
                 100% Ad-Free &amp; Independent
               </span>
               <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
-                Web · iOS · Android · Apple Vision Pro
+                Web &amp; Native iOS Live · Android &amp; Vision Pro Coming Soon
               </span>
             </div>
           </div>
@@ -104,25 +111,37 @@ export default async function FounderPage() {
       </header>
 
       {/* Live Platform Snapshot */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {[
           {
             label: "Titles Curated",
-            value: String(totalTitles),
+            value: totalTitles.toLocaleString(),
             icon: Sparkles,
             accent: "text-yellow-400",
           },
           {
             label: "Movies",
-            value: String(movieCount),
+            value: movieCount.toLocaleString(),
             icon: Film,
             accent: "text-sky-400",
           },
           {
             label: "TV Series",
-            value: String(seriesCount),
+            value: seriesCount.toLocaleString(),
             icon: Tv,
             accent: "text-indigo-400",
+          },
+          {
+            label: "Critic Verdicts",
+            value: criticVerdictCount.toLocaleString(),
+            icon: Star,
+            accent: "text-purple-400",
+          },
+          {
+            label: "Room Verdicts",
+            value: roomVerdictCount.toLocaleString(),
+            icon: Users,
+            accent: "text-cyan-400",
           },
           {
             label: "Ads Served",
@@ -133,7 +152,7 @@ export default async function FounderPage() {
         ].map((stat) => (
           <div
             key={stat.label}
-            className="rounded-2xl border border-white/10 bg-[#10131d] p-5 space-y-2"
+            className="rounded-2xl border border-white/10 bg-[#10131d] p-4 sm:p-5 space-y-2"
           >
             <stat.icon className={`h-4 w-4 ${stat.accent}`} />
             <p className="text-2xl sm:text-3xl font-black text-white tabular-nums">
@@ -171,7 +190,7 @@ export default async function FounderPage() {
             <p className="text-xs text-zinc-400 leading-relaxed">
               Accredited independent film &amp; TV critics
               {approvedCriticCount > 0
-                ? ` (${approvedCriticCount} approved and growing)`
+                ? ` (${approvedCriticCount} approved · ${criticVerdictCount.toLocaleString()} verdicts)`
                 : ""}{" "}
               post verdicts on their own dedicated score pillar—isolated from
               review-bombing, credited with their publication, and unlocked
@@ -199,7 +218,9 @@ export default async function FounderPage() {
               Great cinema sparks conversation. Members rate every release—and
               individual TV seasons—on the exact same stepped scale inside{" "}
               <strong className="text-zinc-200">The Room</strong>
-              {roomReviewCount > 0 ? ` (${roomReviewCount} reviews and growing)` : ""}
+              {roomVerdictCount > 0
+                ? ` (${roomVerdictCount.toLocaleString()} member verdicts and growing)`
+                : ""}
               , standing right beside The Founder&apos;s Cut and Approved Critics.
             </p>
           </div>

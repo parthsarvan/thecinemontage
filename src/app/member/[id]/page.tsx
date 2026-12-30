@@ -17,8 +17,12 @@ export async function generateMetadata({
     return { title: "Member Not Found — theCineMontage" };
   }
   return {
-    title: `${member.name} — Reviews in The Room | theCineMontage`,
-    description: `Read ${member.reviewCount} movie and TV series verdicts by ${member.name} in The Room on theCineMontage.`,
+    title: member.isCritic
+      ? `${member.name} — Approved Critic | theCineMontage`
+      : `${member.name} — Reviews in The Room | theCineMontage`,
+    description: member.isCritic
+      ? `Browse ${member.reviewCount} movie and TV series verdicts by Approved Critic ${member.name}${member.criticPublication ? ` (${member.criticPublication})` : ""} on theCineMontage.`
+      : `Read ${member.reviewCount} movie and TV series verdicts by ${member.name} in The Room on theCineMontage.`,
   };
 }
 

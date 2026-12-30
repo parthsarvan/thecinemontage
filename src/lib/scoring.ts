@@ -228,8 +228,28 @@ export interface VerdictInfo {
   scoreBgClass: string;
 }
 
-export function getVerdict(score: number, type: MediaType): VerdictInfo {
+/**
+ * Returns true for catalog/classic movies released more than ~2 years ago that are
+ * not actively in cinemas, so they display timeless home-screen verdicts instead of
+ * "IMAX / 4DX" or "Skip the Ticket".
+ */
+export function isCatalogClassicMovie(
+  type: MediaType,
+  releaseYear: number,
+  inTheaters = false,
+  now: Date = new Date()
+): boolean {
+  if (type !== "MOVIE" || inTheaters) return false;
+  return releaseYear > 0 && releaseYear <= now.getUTCFullYear() - 2;
+}
+
+export function getVerdict(
+  score: number,
+  type: MediaType,
+  options?: { isClassic?: boolean }
+): VerdictInfo {
   const s = snapToSteppedScale(score);
+  const isClassic = Boolean(options?.isClassic && type === "MOVIE");
 
   if (type === "TV_SERIES") {
     if (s <= 1.7) {
@@ -292,7 +312,7 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
     };
   }
 
-  // MOVIE verdicts
+  // MOVIE verdicts (Classic / Catalog vs. Recent / Theatrical)
   if (s <= 1.7) {
     return {
       tier: "skip",
@@ -308,7 +328,9 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
   if (s <= 2.7) {
     return {
       tier: "home",
-      message: "Skip the Ticket — Save It for Couch Night",
+      message: isClassic
+        ? "Casual Couch Watch — Fine Background Pick"
+        : "Skip the Ticket — Save It for Couch Night",
       shortTag: "Couch Watch",
       accentText: "text-orange-300",
       badgeClass: "bg-orange-500/25 text-orange-200 border-orange-400/55",
@@ -320,8 +342,10 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
   if (s <= 3.3) {
     return {
       tier: "flex",
-      message: "Theater or Couch — Works Great Either Way",
-      shortTag: "Theater / Home",
+      message: isClassic
+        ? "Solid Movie Night — Great on Any Screen"
+        : "Theater or Couch — Works Great Either Way",
+      shortTag: isClassic ? "Movie Night" : "Theater / Home",
       accentText: "text-yellow-300",
       badgeClass: "bg-yellow-400/20 text-yellow-200 border-yellow-400/55",
       barClass: "bg-yellow-400",
@@ -332,8 +356,10 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
   if (s <= 3.7) {
     return {
       tier: "theater",
-      message: "Grab Your Popcorn — Built for the Big Screen",
-      shortTag: "Big Screen",
+      message: isClassic
+        ? "Grab Your Popcorn — Essential Big-TV Watch"
+        : "Grab Your Popcorn — Built for the Big Screen",
+      shortTag: isClassic ? "Big-TV Pick" : "Big Screen",
       accentText: "text-lime-300",
       badgeClass: "bg-lime-400/20 text-lime-200 border-lime-400/55",
       barClass: "bg-lime-400",
@@ -343,8 +369,10 @@ export function getVerdict(score: number, type: MediaType): VerdictInfo {
   }
   return {
     tier: "premium",
-    message: "Go All Out — IMAX, Dolby, 3D or 4DX Only",
-    shortTag: "IMAX / Dolby",
+    message: isClassic
+      ? "All-Time Must-Watch — Play It on Your Biggest Screen"
+      : "Go All Out — IMAX, Dolby, 3D or 4DX Only",
+    shortTag: isClassic ? "Must-Watch" : "IMAX / Dolby",
     accentText: "text-emerald-400",
     badgeClass: "bg-emerald-800/90 text-emerald-50 border-emerald-500/75",
     barClass: "bg-gradient-to-r from-emerald-700 via-emerald-600 to-green-700",

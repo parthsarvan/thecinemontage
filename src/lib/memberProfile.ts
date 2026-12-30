@@ -1,6 +1,11 @@
 import { prisma } from "./prisma";
 import { getCurrentUser } from "./auth";
-import { getVerdict, type MediaType, type VerdictInfo } from "./scoring";
+import {
+  getVerdict,
+  snapToSteppedScale,
+  type MediaType,
+  type VerdictInfo,
+} from "./scoring";
 
 export interface MemberPublicReviewDTO {
   id: string;
@@ -196,10 +201,8 @@ export async function loadPublicMemberProfile(
   ).length;
   const averageScore =
     reviewCount > 0
-      ? Number(
-          (
-            publicReviews.reduce((acc, r) => acc + r.score, 0) / reviewCount
-          ).toFixed(1)
+      ? snapToSteppedScale(
+          publicReviews.reduce((acc, r) => acc + r.score, 0) / reviewCount
         )
       : null;
 

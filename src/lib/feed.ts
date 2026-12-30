@@ -42,7 +42,7 @@ function sortByStarsThenNewest(a: PublicTitleDTO, b: PublicTitleDTO): number {
   // 2. Same score -> newest release date first
   const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
   if (dateDiff !== 0) return dateDiff;
-  // 3. Same score & release date -> highest Room score
+  // 3. Tie-breaker -> highest Room score
   return (b.roomScore ?? -1) - (a.roomScore ?? -1);
 }
 

@@ -249,8 +249,8 @@ const INDIAN_ROWS: ComparisonRow[] = [
     ],
   },
   {
-    feature: "Watch Diary + Yearly Wrapped + Spatial Apps",
-    subtitle: "Log IMAX/Theater/Couch watches + native iOS, Android & Apple Vision Pro apps",
+    feature: "Watch Diary + Yearly Wrapped + Native iOS App",
+    subtitle: "Log IMAX/Theater/Couch watches + live native iOS app (Android & Vision Pro coming soon)",
     cinemontage: { kind: "yes" },
     others: [
       { kind: "no" },
@@ -263,7 +263,7 @@ const INDIAN_ROWS: ComparisonRow[] = [
 
 const COLOR_TIERS = [
   {
-    range: "4.0 – 5.0",
+    range: "4.0+",
     tag: "IMAX / Dolby / 4K Must-Watch",
     movieMsg: "Go All Out — IMAX, Dolby, 3D or 4DX Only",
     seriesMsg: "Drop Everything — Binge in 4K on Your Biggest TV",
@@ -272,37 +272,37 @@ const COLOR_TIERS = [
     accent: "text-emerald-300",
   },
   {
-    range: "3.5 – 3.7",
+    range: "3.5+",
     tag: "Big Screen Recommended",
     movieMsg: "Grab Your Popcorn — Built for the Big Screen",
-    seriesMsg: "Worth the Binge — Great on a Big TV",
+    seriesMsg: "Clear Your Schedule — Big-Screen Binge Worthy",
     badge: "bg-lime-400 text-black border-lime-300",
     ring: "border-lime-400/35 bg-lime-950/20",
     accent: "text-lime-300",
   },
   {
-    range: "3.0 – 3.3",
+    range: "3.0+",
     tag: "Theater / Home Flex",
     movieMsg: "Theater or Couch — Works Great Either Way",
-    seriesMsg: "Solid Watch — Weekend Binge Ready",
+    seriesMsg: "Easy Weekend Watch — TV or Tablet Ready",
     badge: "bg-yellow-400 text-black border-yellow-300",
     ring: "border-yellow-400/35 bg-yellow-950/20",
     accent: "text-yellow-300",
   },
   {
-    range: "2.0 – 2.7",
+    range: "2.0+",
     tag: "Wait for OTT / Couch",
-    movieMsg: "Save Your Ticket — Better on the Couch",
-    seriesMsg: "Background Watch — Only If You Have Time",
+    movieMsg: "Skip the Ticket — Save It for Couch Night",
+    seriesMsg: "Watch Only If You're Out of Shows",
     badge: "bg-orange-400 text-black border-orange-300",
     ring: "border-orange-400/35 bg-orange-950/20",
     accent: "text-orange-300",
   },
   {
-    range: "0.0 – 1.7",
+    range: "Below 2.0",
     tag: "Hard Pass",
-    movieMsg: "Hard Pass — Skip Even on Streaming",
-    seriesMsg: "Skip — Not Worth Your Hours",
+    movieMsg: "Hard Pass — Protect Your Two Hours",
+    seriesMsg: "Leave It on the Shelf — Total Skip",
     badge: "bg-red-700 text-white border-red-500/60",
     ring: "border-red-500/35 bg-red-950/25",
     accent: "text-red-300",
@@ -361,7 +361,18 @@ function RenderCell({
   );
 }
 
-export function WhyCineMontageClient() {
+export interface WhyPlatformStats {
+  totalTitles: number;
+  criticCount: number;
+  criticVerdictCount: number;
+  roomVerdictCount: number;
+}
+
+export function WhyCineMontageClient({
+  stats,
+}: {
+  stats?: WhyPlatformStats;
+}) {
   const { user, openAuthModal } = useAuth();
   const [tableTab, setTableTab] = useState<"global" | "indian">("global");
 
@@ -411,6 +422,32 @@ export function WhyCineMontageClient() {
           </Link>
           <AppStoreBadge variant="default" />
         </div>
+
+        {stats && (
+          <div className="mx-auto max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-white/10">
+            {[
+              { label: "Titles Curated", value: stats.totalTitles.toLocaleString() },
+              { label: "Approved Critics", value: String(stats.criticCount) },
+              {
+                label: "Critic Verdicts",
+                value: stats.criticVerdictCount.toLocaleString(),
+              },
+              { label: "Ads & Paywalls", value: "$0" },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5"
+              >
+                <p className="text-xl sm:text-2xl font-black text-white tabular-nums">
+                  {s.value}
+                </p>
+                <p className="text-[11px] font-semibold text-zinc-400">
+                  {s.label}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 2. Interactive 2-Tab Comparison Table */}
@@ -621,8 +658,8 @@ export function WhyCineMontageClient() {
             {
               icon: Smartphone,
               color: "text-sky-400",
-              title: "Web, iOS, Android & Apple Vision Pro",
-              desc: "One seamless, blazing-fast experience across desktop web, iPhone, iPad, Android phones & foldables, and Apple Vision Pro — with 1-tap Google & Apple login.",
+              title: "Web & Native iOS Live Today",
+              desc: "Blazing-fast web experience and native iPhone/iPad app on the App Store today — with Android (Closed Testing) and Apple Vision Pro coming soon.",
               href: "/founder",
               cta: "Meet the Founders →",
             },
@@ -684,6 +721,12 @@ export function WhyCineMontageClient() {
               Open My Wrapped
             </Link>
           )}
+          <Link
+            href="/methodology"
+            className="rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-bold text-white hover:border-yellow-400/40 hover:text-yellow-300 transition"
+          >
+            Methodology &amp; Charter
+          </Link>
           <Link
             href="/founder"
             className="rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-bold text-white hover:border-yellow-400/40 hover:text-yellow-300 transition"

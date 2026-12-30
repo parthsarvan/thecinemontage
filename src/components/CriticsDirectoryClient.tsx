@@ -127,7 +127,7 @@ export function CriticsDirectoryClient({
             className="rounded-full border border-white/10 bg-[#10131d] px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-purple-400/60 focus:outline-none cursor-pointer"
           >
             <option value="join_order">Join Order (#1 First)</option>
-            <option value="most_reviews">Most Reviews</option>
+            <option value="most_reviews">Most Verdicts</option>
             <option value="az">Name (A–Z)</option>
           </select>
         </div>
@@ -214,7 +214,7 @@ export function CriticsDirectoryClient({
                     <strong className="text-white tabular-nums">
                       {critic.reviewCount}
                     </strong>{" "}
-                    {critic.reviewCount === 1 ? "review" : "reviews"}
+                    {critic.reviewCount === 1 ? "verdict" : "verdicts"}
                   </span>
                   {critic.avgScore !== null && (
                     <span>

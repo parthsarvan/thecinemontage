@@ -29,11 +29,11 @@ const INITIAL_VISIBLE_COUNT = 48;
 
 const TIER_FILTERS: Array<{ id: VerdictTier | "ALL"; label: string }> = [
   { id: "ALL", label: "All Verdicts" },
-  { id: "premium", label: "4 – 5 • IMAX / 4K" },
-  { id: "theater", label: "3.5 – 3.7 • Big Screen / Binge" },
-  { id: "flex", label: "3 – 3.3 • Flexible / Weekend" },
-  { id: "home", label: "2 – 2.7 • Couch / Optional" },
-  { id: "skip", label: "0 – 1.7 • Hard Pass" },
+  { id: "premium", label: "4.0+ • IMAX / Must-Watch" },
+  { id: "theater", label: "3.5+ • Big Screen / Binge" },
+  { id: "flex", label: "3.0+ • Theater / Weekend" },
+  { id: "home", label: "2.0+ • Couch / Optional" },
+  { id: "skip", label: "Below 2.0 • Hard Pass" },
 ];
 
 export function ExploreClient({

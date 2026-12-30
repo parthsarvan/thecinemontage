@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { extractSafeUrls } from "@/lib/critics";
+import { snapToSteppedScale } from "@/lib/scoring";
 import {
   CriticsDirectoryClient,
   type PublicCriticItem,
@@ -80,10 +81,8 @@ export default async function CriticsDirectoryPage() {
     const reviewCount = c.reviews.length;
     const avgScore =
       reviewCount > 0
-        ? Number(
-            (
-              c.reviews.reduce((sum, r) => sum + r.score, 0) / reviewCount
-            ).toFixed(1)
+        ? snapToSteppedScale(
+            c.reviews.reduce((sum, r) => sum + r.score, 0) / reviewCount
           )
         : null;
     const platforms = (app?.existingPlatforms ?? "")
@@ -161,19 +160,26 @@ export default async function CriticsDirectoryPage() {
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
-              href="/account#critic-apply"
+              href="/for-critics"
               className="inline-flex items-center gap-2 rounded-full bg-purple-500 px-5 py-2.5 text-xs sm:text-sm font-black text-white hover:bg-purple-400 transition shadow-lg shadow-purple-500/20"
             >
               <Star className="h-4 w-4 fill-white" />
-              Apply to Join as a Critic
+              Claim Your Critic Page (60s)
               <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/methodology"
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-xs sm:text-sm font-bold text-zinc-200 hover:border-yellow-400/45 hover:text-white transition"
+            >
+              <ShieldCheck className="h-4 w-4 text-emerald-300" />
+              Methodology &amp; Charter
             </Link>
             <Link
               href="/critics/code-of-conduct"
               className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-xs sm:text-sm font-bold text-zinc-200 hover:border-purple-400/45 hover:text-white transition"
             >
               <Scale className="h-4 w-4 text-purple-300" />
-              Critics Code of Conduct
+              Code of Conduct
             </Link>
           </div>
         </div>

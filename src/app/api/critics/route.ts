@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { extractSafeUrls } from "@/lib/critics";
+import { snapToSteppedScale } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
 
@@ -42,10 +43,8 @@ export async function GET() {
       const reviewCount = c.reviews.length;
       const avgScore =
         reviewCount > 0
-          ? Number(
-              (
-                c.reviews.reduce((sum, r) => sum + r.score, 0) / reviewCount
-              ).toFixed(1)
+          ? snapToSteppedScale(
+              c.reviews.reduce((sum, r) => sum + r.score, 0) / reviewCount
             )
           : null;
       return {

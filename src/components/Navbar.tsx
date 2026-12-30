@@ -363,8 +363,7 @@ export function Navbar() {
         : "font-medium text-zinc-400 hover:text-white"
     }`;
 
-  const isHeroPage =
-    pathname === "/" || pathname === "/movies" || pathname === "/series";
+  const isHeroPage = pathname.startsWith("/title/");
 
   const overHero = !scrolled && isHeroPage && !mobileOpen && !mobileSearchOpen;
 
@@ -616,7 +615,7 @@ export function Navbar() {
               href="/book-tickets"
               className={navLinkClass(pathname === "/book-tickets")}
             >
-              Book Tickets
+              Find Theater
             </Link>
             <Link
               href="/critics"
@@ -926,7 +925,7 @@ export function Navbar() {
               { href: "/", label: "Home" },
               { href: "/movies", label: "Movies" },
               { href: "/series", label: "TV Series" },
-              { href: "/book-tickets", label: "Book Tickets" },
+              { href: "/book-tickets", label: "Find Theater" },
               { href: "/critics", label: "Approved Critics" },
               { href: "/why-cinemontage", label: "Why CineMontage" },
               { href: "/explore", label: "Explore All" },

@@ -274,24 +274,27 @@ export function PosterCard({
               const hasCritics = title.criticScore !== null && title.criticVerdict !== null;
               const hasRoom = title.roomScore !== null && title.roomVerdict !== null;
               const activeCount = 1 + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0);
-              const gridCols =
-                activeCount === 3
-                  ? "grid-cols-3"
-                  : activeCount === 2
-                    ? "grid-cols-2"
-                    : "grid-cols-1";
+              const isThreePills = activeCount === 3;
+              const containerClass = isThreePills
+                ? "flex items-center gap-1"
+                : activeCount === 2
+                  ? "grid grid-cols-2 gap-1"
+                  : "grid grid-cols-1 gap-1";
+              const pillSizeClass = isThreePills
+                ? "flex-auto whitespace-nowrap px-1 py-0.5 text-[10px]"
+                : "px-1.5 py-0.5 text-[11px]";
 
               return (
-                <div className={`grid ${gridCols} gap-1`}>
+                <div className={containerClass}>
                   <span
                     title="The Founder's Cut"
-                    className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                    className={`inline-flex items-center justify-center gap-0.5 rounded-md tabular-nums ${pillSizeClass} ${
                       isCriticHighlight
                         ? `border font-bold ${title.foundersCutVerdict.badgeClass}`
                         : `font-black ${title.foundersCutVerdict.scoreBgClass}`
                     }`}
                   >
-                    <Award className="h-3 w-3 shrink-0" />
+                    <Award className={`${isThreePills ? "h-2.5 w-2.5" : "h-3 w-3"} shrink-0`} />
                     {formatScore(title.foundersCutScore)}
                     {activeCount === 1 && (
                       <span className="text-[9px] font-bold opacity-80 ml-0.5">
@@ -305,7 +308,7 @@ export function PosterCard({
                       title={`Approved Critics (${title.criticReviewCount} ${
                         title.criticReviewCount === 1 ? "review" : "reviews"
                       })`}
-                      className={`inline-flex items-center justify-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md tabular-nums ${pillSizeClass} ${
                         isCriticHighlight
                           ? "bg-purple-500 text-white font-black shadow-sm shadow-purple-500/40"
                           : `border font-bold ${title.criticVerdict!.badgeClass}`
@@ -313,8 +316,8 @@ export function PosterCard({
                     >
                       <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
                       <span>{formatScore(title.criticScore!)}</span>
-                      {activeCount <= 2 && title.criticReviewCount > 0 && (
-                        <span className="text-[9px] opacity-80">
+                      {title.criticReviewCount > 0 && (
+                        <span className="text-[8.5px] opacity-75">
                           ({title.criticReviewCount})
                         </span>
                       )}
@@ -326,12 +329,12 @@ export function PosterCard({
                       title={`The Room (${title.roomReviewCount} audience ${
                         title.roomReviewCount === 1 ? "review" : "reviews"
                       })`}
-                      className={`inline-flex items-center justify-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${title.roomVerdict!.badgeClass}`}
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md border font-bold tabular-nums ${pillSizeClass} ${title.roomVerdict!.badgeClass}`}
                     >
-                      <Users className="h-3 w-3 shrink-0" />
+                      <Users className={`${isThreePills ? "h-2.5 w-2.5" : "h-3 w-3"} shrink-0`} />
                       <span>{formatScore(title.roomScore!)}</span>
-                      {activeCount <= 2 && title.roomReviewCount > 0 && (
-                        <span className="text-[9px] opacity-80">
+                      {title.roomReviewCount > 0 && (
+                        <span className="text-[8.5px] opacity-75">
                           ({title.roomReviewCount})
                         </span>
                       )}
