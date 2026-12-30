@@ -105,7 +105,23 @@ export async function POST(
     }
 
     const commentRaw = typeof body.comment === "string" ? body.comment.trim() : "";
-    const comment = commentRaw.length > 0 ? commentRaw.slice(0, 1500) : null;
+    const comment =
+      commentRaw.length > 0
+        ? commentRaw.length <= 10000
+          ? commentRaw
+          : (() => {
+              const slice = commentRaw.slice(0, 10000);
+              const sentenceEnd = Math.max(
+                slice.lastIndexOf(". "),
+                slice.lastIndexOf("! "),
+                slice.lastIndexOf("? "),
+                slice.lastIndexOf(".\n")
+              );
+              if (sentenceEnd >= 9400) return slice.slice(0, sentenceEnd + 1).trimEnd();
+              const lastSpace = slice.lastIndexOf(" ");
+              return `${(lastSpace > 9800 ? slice.slice(0, lastSpace) : slice).trimEnd()}…`;
+            })()
+        : null;
 
     // Optional external full-review URL for Approved Critics (e.g. freelance IGN / YouTube / blog article)
     let externalReviewUrlUpdate: { externalReviewUrl?: string | null } = {};

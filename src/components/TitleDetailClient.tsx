@@ -1901,7 +1901,7 @@ export function TitleDetailClient({
                     rows={5}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    maxLength={1500}
+                    maxLength={10000}
                     placeholder={
                       user?.isCritic
                         ? "Share a crisp 2–3 line takeaway (or your full take)…"
@@ -2036,7 +2036,7 @@ export function TitleDetailClient({
           >
             <div className="flex items-center justify-between px-2 pt-1">
               <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-400">
-                Full Room Review · {title.title}
+                {expandedRoomReview.userIsCritic ? "Full Critic Review" : "Full Room Review"} · {title.title}
               </span>
               <button
                 type="button"

@@ -45,6 +45,16 @@ export interface MatchedUserImportItem extends ParsedUserImportRow {
   existingScore: number | null;
 }
 
+export interface UnmatchedCriticCsvItem {
+  rawTitle: string;
+  releaseYear: number | null;
+  mediaTypeHint: MediaType | null;
+  originalRating: string;
+  convertedScore: number;
+  comment: string | null;
+  externalReviewUrl: string | null;
+}
+
 export interface UserImportScanResult {
   sourceFormat: ImportSourceFormat;
   sourceLabel: string;
@@ -52,6 +62,7 @@ export interface UserImportScanResult {
   matched: MatchedUserImportItem[];
   unmatchedCount: number;
   unmatchedSample: Array<{ title: string; year: number | null }>;
+  unmatchedForCriticQueue?: UnmatchedCriticCsvItem[];
   skippedNoScoreCount: number;
   lockedUpcomingCount: number;
 }
@@ -458,6 +469,8 @@ function parseFlexibleScore(
   return null;
 }
 
+const MAX_REVIEW_COMMENT_CHARS = 10000;
+
 function cleanCommentText(raw: string | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw
@@ -466,7 +479,22 @@ function cleanCommentText(raw: string | undefined): string | null {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (!cleaned) return null;
-  return cleaned.length > 2000 ? `${cleaned.slice(0, 1997).trimEnd()}…` : cleaned;
+  if (cleaned.length <= MAX_REVIEW_COMMENT_CHARS) return cleaned;
+
+  // Sentence-safe / word-safe truncation so long essays never cut off mid-word
+  const slice = cleaned.slice(0, MAX_REVIEW_COMMENT_CHARS);
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf(". "),
+    slice.lastIndexOf("! "),
+    slice.lastIndexOf("? "),
+    slice.lastIndexOf(".\n")
+  );
+  if (sentenceEnd >= MAX_REVIEW_COMMENT_CHARS - 600) {
+    return slice.slice(0, sentenceEnd + 1).trimEnd();
+  }
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > MAX_REVIEW_COMMENT_CHARS - 200 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,;:\-–—]+$/, "").trimEnd()}…`;
 }
 
 function parseTableToRows(
@@ -791,6 +819,8 @@ export async function scanUserImportFile(params: {
   const matched: MatchedUserImportItem[] = [];
   const seenTitleIds = new Set<string>();
   const unmatchedSample: Array<{ title: string; year: number | null }> = [];
+  const unmatchedForCriticQueue: UnmatchedCriticCsvItem[] = [];
+  const seenUnmatchedKeys = new Set<string>();
   let unmatchedCount = 0;
   let lockedUpcomingCount = 0;
 
@@ -838,6 +868,21 @@ export async function scanUserImportFile(params: {
       if (unmatchedSample.length < 15) {
         unmatchedSample.push({ title: row.rawTitle, year: row.releaseYear });
       }
+      if (params.isCritic && unmatchedForCriticQueue.length < 400) {
+        const uKey = `${normalizeTitleForKey(row.rawTitle)}|${row.releaseYear ?? ""}`;
+        if (!seenUnmatchedKeys.has(uKey)) {
+          seenUnmatchedKeys.add(uKey);
+          unmatchedForCriticQueue.push({
+            rawTitle: row.rawTitle,
+            releaseYear: row.releaseYear,
+            mediaTypeHint: row.mediaTypeHint,
+            originalRating: row.originalRating,
+            convertedScore: row.convertedScore,
+            comment: row.comment,
+            externalReviewUrl: row.externalReviewUrl,
+          });
+        }
+      }
       continue;
     }
 
@@ -873,6 +918,7 @@ export async function scanUserImportFile(params: {
     matched,
     unmatchedCount,
     unmatchedSample,
+    ...(params.isCritic ? { unmatchedForCriticQueue } : {}),
     skippedNoScoreCount,
     lockedUpcomingCount,
   };
@@ -890,14 +936,20 @@ export async function publishUserImportItems(params: {
   isCritic: boolean;
   overwriteExisting: boolean;
   items: PublishUserImportItem[];
+  unmatchedToQueue?: UnmatchedCriticCsvItem[];
 }): Promise<{
   importedCount: number;
   updatedCount: number;
   skippedCount: number;
+  queuedPendingCount: number;
 }> {
   const safeItems = params.items.slice(0, 500);
-  if (safeItems.length === 0) {
-    return { importedCount: 0, updatedCount: 0, skippedCount: 0 };
+  const safeUnmatched =
+    params.isCritic && Array.isArray(params.unmatchedToQueue)
+      ? params.unmatchedToQueue.slice(0, 400)
+      : [];
+  if (safeItems.length === 0 && safeUnmatched.length === 0) {
+    return { importedCount: 0, updatedCount: 0, skippedCount: 0, queuedPendingCount: 0 };
   }
 
   const titleIds = Array.from(new Set(safeItems.map((i) => i.titleId)));
@@ -1024,5 +1076,70 @@ export async function publishUserImportItems(params: {
     );
   }
 
-  return { importedCount, updatedCount, skippedCount };
+  // Queue Approved Critics' unmatched CSV/Excel titles into Admin Studio Pending Queue
+  // (never stores raw uploaded ZIP/CSV files — only clean review records so titles can be added later!)
+  let queuedPendingCount = 0;
+  if (params.isCritic && safeUnmatched.length > 0) {
+    for (const u of safeUnmatched) {
+      const cleanTitle = (u.rawTitle || "").trim();
+      if (!cleanTitle || typeof u.convertedScore !== "number" || !isValidSteppedScore(u.convertedScore)) {
+        continue;
+      }
+
+      let sourceUrl: string | null = null;
+      if (u.externalReviewUrl && criticScopes.length > 0) {
+        try {
+          const parsed = new URL(u.externalReviewUrl.trim());
+          if (
+            (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+            isUrlAllowedForScopes(parsed, criticScopes, true) &&
+            !claimedByOthers.has(normalizeCanonicalArticleUrl(parsed.toString()))
+          ) {
+            sourceUrl = parsed.toString();
+          }
+        } catch {
+          sourceUrl = null;
+        }
+      }
+      if (!sourceUrl) {
+        const slugKey = normalizeTitleForKey(cleanTitle).replace(/\s+/g, "-").slice(0, 120) || "title";
+        sourceUrl = `csv-import://${slugKey}${u.releaseYear ? `-${u.releaseYear}` : ""}`;
+      }
+
+      const cleanExcerpt = cleanCommentText(u.comment ?? undefined);
+      await prisma.pendingCriticImport.upsert({
+        where: {
+          userId_sourceUrl: {
+            userId: params.userId,
+            sourceUrl,
+          },
+        },
+        update: {
+          rawTitle: cleanTitle.slice(0, 240),
+          extractedTitle: cleanTitle.slice(0, 200),
+          mediaType: u.mediaTypeHint ?? null,
+          releaseYear: u.releaseYear ?? null,
+          originalRating: u.originalRating?.slice(0, 40) ?? null,
+          score: u.convertedScore,
+          ...(cleanExcerpt !== null ? { excerpt: cleanExcerpt } : {}),
+        },
+        create: {
+          userId: params.userId,
+          sourceUrl,
+          rawTitle: cleanTitle.slice(0, 240),
+          extractedTitle: cleanTitle.slice(0, 200),
+          mediaType: u.mediaTypeHint ?? null,
+          seasonNumber: 0,
+          releaseYear: u.releaseYear ?? null,
+          originalRating: u.originalRating?.slice(0, 40) ?? null,
+          score: u.convertedScore,
+          excerpt: cleanExcerpt,
+          status: "PENDING",
+        },
+      });
+      queuedPendingCount++;
+    }
+  }
+
+  return { importedCount, updatedCount, skippedCount, queuedPendingCount };
 }

@@ -77,6 +77,7 @@ export function UserReviewImporter({
     importedCount: number;
     updatedCount: number;
     skippedCount: number;
+    queuedPendingCount?: number;
   } | null>(null);
 
   const handleFile = async (file: File) => {
@@ -179,6 +180,9 @@ export function UserReviewImporter({
           comment: m.comment,
           externalReviewUrl: isCritic ? m.externalReviewUrl : null,
         })),
+        ...(isCritic && scanResult?.unmatchedForCriticQueue?.length
+          ? { unmatchedToQueue: scanResult.unmatchedForCriticQueue }
+          : {}),
       };
 
       const res = await fetch("/api/account/user-import/publish", {
@@ -356,6 +360,9 @@ export function UserReviewImporter({
                 : ""}
               {publishSummary.skippedCount > 0
                 ? ` (${publishSummary.skippedCount} skipped)`
+                : ""}
+              {publishSummary.queuedPendingCount && publishSummary.queuedPendingCount > 0
+                ? ` · Also queued ${publishSummary.queuedPendingCount} titles not yet in our catalog so your reviews auto-attach once we add them!`
                 : ""}
               . Your profile and title scores have been refreshed!
             </p>

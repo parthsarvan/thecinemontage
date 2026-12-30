@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   publishUserImportItems,
   type PublishUserImportItem,
+  type UnmatchedCriticCsvItem,
 } from "@/lib/userImporter";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {
       items?: PublishUserImportItem[];
+      unmatchedToQueue?: UnmatchedCriticCsvItem[];
       overwriteExisting?: boolean;
       confirmedScale?: boolean;
     };
@@ -44,7 +46,10 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!Array.isArray(body.items) || body.items.length === 0) {
+    const hasItems = Array.isArray(body.items) && body.items.length > 0;
+    const hasUnmatched =
+      Array.isArray(body.unmatchedToQueue) && body.unmatchedToQueue.length > 0;
+    if (!hasItems && !hasUnmatched) {
       return NextResponse.json(
         { error: "Select at least one matched title to import." },
         { status: 400 }
@@ -63,7 +68,8 @@ export async function POST(req: Request) {
       userId: user.id,
       isCritic: user.isCritic,
       overwriteExisting: Boolean(body.overwriteExisting),
-      items: body.items,
+      items: Array.isArray(body.items) ? body.items : [],
+      unmatchedToQueue: user.isCritic ? body.unmatchedToQueue : undefined,
     });
 
     return NextResponse.json({ summary });

@@ -190,7 +190,7 @@ export function RoomReviewCard({
           )}
 
           {/* Exact user comment preserving line breaks & spacing */}
-          {commentText && (
+          {commentText ? (
             <p
               className={`text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words ${
                 carouselMode ? "line-clamp-5" : ""
@@ -198,7 +198,11 @@ export function RoomReviewCard({
             >
               {commentText}
             </p>
-          )}
+          ) : review.userIsCritic && !review.externalReviewUrl ? (
+            <p className="text-xs italic text-zinc-500">
+              Star rating submitted · No written blurb added yet.
+            </p>
+          ) : null}
 
           {/* Direct outbound link back to Approved Critic's full review on their website */}
           {review.userIsCritic && review.externalReviewUrl && (

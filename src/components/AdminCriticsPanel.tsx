@@ -428,15 +428,21 @@ export function AdminCriticsPanel() {
                       {item.excerpt}
                     </p>
                   )}
-                  <a
-                    href={item.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-300 hover:underline"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Source review
-                  </a>
+                  {/^https?:\/\//i.test(item.sourceUrl) ? (
+                    <a
+                      href={item.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-300 hover:underline"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Source review
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">
+                      Queued from CSV / Spreadsheet
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">

@@ -72,6 +72,9 @@ const NON_SCREEN_KEYWORDS = [
   "soundtrack review",
   "issue #",
   "chapter ",
+  "media appearance:",
+  "quoted on coverage",
+  "quoted on streaming",
 ];
 
 const NON_SCREEN_CATEGORY_SLUGS =
@@ -502,8 +505,40 @@ export function buildShortExcerpt(
  */
 export function extractRatingFromPost(
   rawTitle: string,
-  contentHtml: string
+  contentHtml: string,
+  categories?: string[]
 ): { originalRating: string; convertedScore: number } | null {
+  // 0. Dedicated RSS/CMS rating category tags (e.g. Squarespace "<category>3 STARS</category>", "4.5 STARS", "4/5")
+  if (Array.isArray(categories) && categories.length > 0) {
+    for (const rawCat of categories) {
+      const cat = decodeHtmlEntities(rawCat).trim();
+      const catStar = cat.match(
+        /^(\d(?:\.\d{1,2})?)\s*(?:(?:out\s*of|\/)\s*5\s*)?stars?$/i
+      );
+      if (catStar) {
+        const val = parseFloat(catStar[1]);
+        if (Number.isFinite(val) && val >= 0 && val <= 5) {
+          return {
+            originalRating: `${val} / 5 stars`,
+            convertedScore: snapToSteppedScale(val),
+          };
+        }
+      }
+      const catFrac = cat.match(/^(\d(?:\.\d{1,2})?)\s*\/\s*(5|4|10)$/);
+      if (catFrac) {
+        const val = parseFloat(catFrac[1]);
+        const max = parseInt(catFrac[2], 10);
+        if (Number.isFinite(val) && val >= 0 && val <= max) {
+          const scaled = max === 5 ? val : max === 4 ? (val / 4) * 5 : val / 2;
+          return {
+            originalRating: `${val} / ${max}`,
+            convertedScore: snapToSteppedScale(scaled),
+          };
+        }
+      }
+    }
+  }
+
   const combinedText = `${decodeHtmlEntities(rawTitle)}\n${stripHtml(contentHtml)}`;
 
   // 1. Cosmic Circus & Star badge alt text / image filename patterns
@@ -546,6 +581,20 @@ export function extractRatingFromPost(
     if (Number.isFinite(val) && val >= 0 && val <= 5) {
       return {
         originalRating: `${val} / 5`,
+        convertedScore: snapToSteppedScale(val),
+      };
+    }
+  }
+
+  // 2b. Explicit headline/divider star callout (e.g. "SPIDER-MAN— 4 STARS", "AVENGERS-- 5 STARS", "Rating: 3.5 stars")
+  const dashStars = combinedText.match(
+    /(?:--|—|–|\b(?:score|rating|verdict)\s*:)\s*(\d(?:\.\d{1,2})?)\s*stars?\b/i
+  );
+  if (dashStars) {
+    const val = parseFloat(dashStars[1]);
+    if (Number.isFinite(val) && val >= 0 && val <= 5) {
+      return {
+        originalRating: `${val} / 5 stars`,
         convertedScore: snapToSteppedScale(val),
       };
     }
@@ -1046,6 +1095,57 @@ function extractXmlTag(block: string, tag: string): string {
   return match[1].replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, "$1").trim();
 }
 
+function extractXmlCategories(block: string): string[] {
+  const matches = Array.from(
+    block.matchAll(/<category[^>]*>([\s\S]*?)<\/category>/gi)
+  );
+  const out: string[] = [];
+  for (const m of matches) {
+    const raw = m[1].replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, "$1").trim();
+    if (raw) out.push(decodeHtmlEntities(raw));
+  }
+  return out;
+}
+
+async function discoverHtmlRssLinks(siteUrl: URL): Promise<string[]> {
+  try {
+    const res = await fetch(siteUrl.toString(), {
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "User-Agent": USER_AGENT,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const html = (await res.text()).slice(0, 120_000);
+    const linkTags = html.match(/<link\b[^>]+>/gi) ?? [];
+    const found: string[] = [];
+    const baseHost = normalizeHost(siteUrl.hostname);
+
+    for (const tag of linkTags) {
+      if (!/rel\s*=\s*["'][^"']*alternate[^"']*["']/i.test(tag)) continue;
+      if (!/type\s*=\s*["']application\/(rss|atom)\+xml["']/i.test(tag)) continue;
+      const hrefMatch = tag.match(/href\s*=\s*["']([^"']+)["']/i);
+      if (!hrefMatch?.[1]) continue;
+      try {
+        const resolved = new URL(decodeHtmlEntities(hrefMatch[1]), siteUrl.origin);
+        if (
+          (resolved.protocol === "https:" || resolved.protocol === "http:") &&
+          normalizeHost(resolved.hostname) === baseHost &&
+          !found.includes(resolved.toString())
+        ) {
+          found.push(resolved.toString());
+        }
+      } catch {
+        continue;
+      }
+    }
+    return found.slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 async function tryFetchRssFeedPosts(
   siteUrl: URL,
   maxPosts: number
@@ -1057,6 +1157,7 @@ async function tryFetchRssFeedPosts(
     excerptHtml: string;
     contentHtml: string;
     hintType: MediaType | null;
+    categories?: string[];
   }>;
   categoriesUsed: string[];
   feedSource: string;
@@ -1082,18 +1183,26 @@ async function tryFetchRssFeedPosts(
     }
   } else {
     candidates.push(siteUrl.toString());
-    if (!/\/(feed|rss)(\/|\.xml)?$/i.test(siteUrl.pathname)) {
+    if (!/\/(feed|rss)(\/|\.xml)?$/i.test(siteUrl.pathname) && !siteUrl.searchParams.has("format")) {
       const cleanPath = siteUrl.pathname.replace(/\/+$/, "");
       if (cleanPath && cleanPath !== "/") {
         candidates.push(`${siteUrl.origin}${cleanPath}/feed/`);
+        candidates.push(`${siteUrl.origin}${cleanPath}?format=rss`);
       }
       candidates.push(`${siteUrl.origin}/category/reviews/feed/`);
       candidates.push(`${siteUrl.origin}/feed/`);
       candidates.push(`${siteUrl.origin}/rss.xml`);
+      // Squarespace standard RSS endpoints
+      candidates.push(`${siteUrl.origin}/blog?format=rss`);
+      candidates.push(`${siteUrl.origin}/reviews?format=rss`);
+      candidates.push(`${siteUrl.origin}/?format=rss`);
     }
   }
 
-  for (const url of candidates) {
+  const tried = new Set<string>();
+  const tryFeedUrl = async (url: string) => {
+    if (tried.has(url)) return null;
+    tried.add(url);
     try {
       const res = await fetch(url, {
         headers: {
@@ -1102,12 +1211,12 @@ async function tryFetchRssFeedPosts(
         },
         signal: AbortSignal.timeout(10000),
       });
-      if (!res.ok) continue;
+      if (!res.ok) return null;
       const xml = await res.text();
-      if (!xml.includes("<item") && !xml.includes("<entry")) continue;
+      if (!xml.includes("<item") && !xml.includes("<entry")) return null;
 
       const blocks = xml.match(/<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi) ?? [];
-      if (blocks.length === 0) continue;
+      if (blocks.length === 0) return null;
 
       const posts = blocks.slice(0, maxPosts).map((block) => {
         const rawTitleTag = extractXmlTag(block, "title");
@@ -1127,6 +1236,7 @@ async function tryFetchRssFeedPosts(
           extractXmlTag(block, "description") ||
           extractXmlTag(block, "summary") ||
           "";
+        const categories = extractXmlCategories(block);
 
         // Letterboxd official RSS includes structured <letterboxd:filmTitle>, <letterboxd:filmYear>, <letterboxd:memberRating>
         if (lbUser) {
@@ -1141,6 +1251,7 @@ async function tryFetchRssFeedPosts(
               excerptHtml: "",
               contentHtml: "",
               hintType: "MOVIE" as MediaType,
+              categories,
             };
           }
           // Strip Letterboxd's leading poster <p><img .../></p> so excerpt contains only the critic's review text
@@ -1157,6 +1268,7 @@ async function tryFetchRssFeedPosts(
             excerptHtml: cleanDesc,
             contentHtml: `${cleanDesc}${ratingInject}`,
             hintType: "MOVIE" as MediaType,
+            categories,
           };
         }
 
@@ -1167,6 +1279,7 @@ async function tryFetchRssFeedPosts(
           excerptHtml: description,
           contentHtml: contentEncoded || description,
           hintType: null as MediaType | null,
+          categories,
         };
       });
 
@@ -1179,7 +1292,21 @@ async function tryFetchRssFeedPosts(
         posts: posts.filter((p) => Boolean(p.link && p.titleHtml)),
       };
     } catch {
-      continue;
+      return null;
+    }
+  };
+
+  for (const url of candidates) {
+    const found = await tryFeedUrl(url);
+    if (found && found.posts.length > 0) return found;
+  }
+
+  // Fallback HTML <link rel="alternate" type="application/rss+xml"> auto-discovery for Squarespace / Ghost / Substack / custom blogs
+  if (!lbUser && !isAuthorFeed) {
+    const discovered = await discoverHtmlRssLinks(siteUrl);
+    for (const url of discovered) {
+      const found = await tryFeedUrl(url);
+      if (found && found.posts.length > 0) return found;
     }
   }
 
@@ -1340,6 +1467,12 @@ export async function scanCriticWebsiteFeed(params: {
     })[0];
   }
 
+  // Sorted unique normalized catalog keys (longest first) for creative editorial headline prefix matching
+  // e.g. "Avengers: Doomsday Brings Gloom with the Doom" -> matches "Avengers: Doomsday"
+  const prefixEntries = Array.from(exactMap.entries())
+    .filter(([k]) => k.length >= 6)
+    .sort((a, b) => b[0].length - a[0].length);
+
   const matchedByKey = new Map<string, MatchedImportCandidate>();
   const unmatchedList: UnmatchedImportCandidate[] = [];
   let skippedNonScreenCount = 0;
@@ -1357,7 +1490,11 @@ export async function scanCriticWebsiteFeed(params: {
       continue;
     }
 
-    const rating = extractRatingFromPost(meta.rawTitle, raw.contentHtml);
+    const rawCategories =
+      "categories" in raw && Array.isArray(raw.categories)
+        ? (raw.categories as string[])
+        : undefined;
+    const rating = extractRatingFromPost(meta.rawTitle, raw.contentHtml, rawCategories);
     const excerpt = buildShortExcerpt(raw.excerptHtml, raw.contentHtml, 270);
     const publishedIso = raw.date
       ? (() => {
@@ -1392,6 +1529,30 @@ export async function scanCriticWebsiteFeed(params: {
     } else if (normNoArticle.length >= 3 && noArticleMap.has(normNoArticle)) {
       matchedRow = pickBestCandidate(noArticleMap.get(normNoArticle)!, scannedPost, meta.directorHint);
       matchConfidence = "HIGH";
+    } else if (norm.split(" ").length >= 3) {
+      // Creative editorial headline prefix match (e.g. Film Obsessive / Variety / IndieWire style):
+      // Headline starts cleanly with a catalog title followed by a space ("Mr. Irrelevant Blends...").
+      const postYear =
+        scannedPost.releaseYearHint ??
+        (scannedPost.publishedAt ? new Date(scannedPost.publishedAt).getUTCFullYear() : null);
+
+      for (const [catalogKey, group] of prefixEntries) {
+        if (!norm.startsWith(`${catalogKey} `)) continue;
+        const isSingleWord = !catalogKey.includes(" ");
+        const eligibleGroup = isSingleWord
+          ? postYear !== null
+            ? group.filter((c) => Math.abs(c.releaseYear - postYear) <= 2)
+            : []
+          : group;
+        if (eligibleGroup.length === 0) continue;
+
+        const picked = pickBestCandidate(eligibleGroup, scannedPost, meta.directorHint);
+        if (picked) {
+          matchedRow = picked;
+          matchConfidence = "HIGH";
+          break;
+        }
+      }
     }
 
     if (matchedRow) {
@@ -1508,21 +1669,25 @@ export async function attachPendingCriticImportsForTitle(title: {
       continue;
     }
 
-    // Verify no other critic already claimed this exact article URL
-    const canonical = normalizeCanonicalArticleUrl(row.sourceUrl);
-    const otherClaims = await prisma.roomReview.findMany({
-      where: {
-        userId: { not: row.userId },
-        externalReviewUrl: { not: null },
-      },
-      select: { externalReviewUrl: true },
-    });
-    const claimedElsewhere = otherClaims.some(
-      (c) =>
-        c.externalReviewUrl &&
-        normalizeCanonicalArticleUrl(c.externalReviewUrl) === canonical
-    );
-    if (claimedElsewhere) continue;
+    const isHttpExternalUrl = /^https?:\/\//i.test(row.sourceUrl);
+
+    // Verify no other critic already claimed this exact article URL (for real website URLs)
+    if (isHttpExternalUrl) {
+      const canonical = normalizeCanonicalArticleUrl(row.sourceUrl);
+      const otherClaims = await prisma.roomReview.findMany({
+        where: {
+          userId: { not: row.userId },
+          externalReviewUrl: { not: null },
+        },
+        select: { externalReviewUrl: true },
+      });
+      const claimedElsewhere = otherClaims.some(
+        (c) =>
+          c.externalReviewUrl &&
+          normalizeCanonicalArticleUrl(c.externalReviewUrl) === canonical
+      );
+      if (claimedElsewhere) continue;
+    }
 
     const effectiveSeason =
       title.type === "TV_SERIES" &&
@@ -1531,6 +1696,12 @@ export async function attachPendingCriticImportsForTitle(title: {
       parsedSeasons.some((s) => s.seasonNumber === row.seasonNumber)
         ? row.seasonNumber
         : 0;
+
+    const cleanComment = row.excerpt
+      ? isHttpExternalUrl
+        ? row.excerpt.slice(0, 360)
+        : row.excerpt.slice(0, 10000)
+      : null;
 
     await prisma.roomReview.upsert({
       where: {
@@ -1542,16 +1713,16 @@ export async function attachPendingCriticImportsForTitle(title: {
       },
       update: {
         score: row.score,
-        comment: row.excerpt ? row.excerpt.slice(0, 360) : null,
-        externalReviewUrl: row.sourceUrl,
+        ...(cleanComment !== null ? { comment: cleanComment } : {}),
+        ...(isHttpExternalUrl ? { externalReviewUrl: row.sourceUrl } : {}),
       },
       create: {
         titleId: title.id,
         userId: row.userId,
         seasonNumber: effectiveSeason,
         score: row.score,
-        comment: row.excerpt ? row.excerpt.slice(0, 360) : null,
-        externalReviewUrl: row.sourceUrl,
+        comment: cleanComment,
+        externalReviewUrl: isHttpExternalUrl ? row.sourceUrl : null,
       },
     });
 
