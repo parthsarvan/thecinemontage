@@ -44,7 +44,9 @@ export async function getServerTicketRegion(): Promise<TicketRegionCode | null> 
     if (country === "US") return "US";
     if (country === "IN") return "IN";
     if (country === "GB") return "GB";
-    return "GLOBAL";
+    // For other countries (including Apple iCloud Private Relay egress like IE),
+    // return null so the client can use browser timezone as a tie-breaker before defaulting to GLOBAL.
+    return null;
   } catch {
     return null;
   }

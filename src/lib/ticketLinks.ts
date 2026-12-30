@@ -39,6 +39,23 @@ function readRegionCookie(): TicketRegionCode | null {
   return null;
 }
 
+const US_TIMEZONE_PREFIXES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Phoenix",
+  "America/Anchorage",
+  "America/Detroit",
+  "America/Boise",
+  "America/Juneau",
+  "America/Indiana/",
+  "America/Kentucky/",
+  "America/North_Dakota/",
+  "Pacific/Honolulu",
+  "US/",
+];
+
 export function detectDefaultTicketRegion(): TicketRegionCode {
   if (typeof window === "undefined") return "GLOBAL";
   const fromCookie = readRegionCookie();
@@ -53,10 +70,15 @@ export function detectDefaultTicketRegion(): TicketRegionCode {
     if (tz.includes("Kolkata") || tz.includes("Calcutta") || lang.endsWith("-IN")) {
       return "IN";
     }
-    if (tz.includes("London") || lang.endsWith("-GB")) {
+    if (
+      tz === "Europe/London" ||
+      tz === "Europe/Belfast" ||
+      tz === "GB" ||
+      lang.endsWith("-GB")
+    ) {
       return "GB";
     }
-    if (tz.startsWith("America/")) {
+    if (US_TIMEZONE_PREFIXES.some((prefix) => tz.startsWith(prefix))) {
       return "US";
     }
   } catch {
