@@ -32,7 +32,7 @@ interface BookTicketsClientProps {
   initialRegion?: TicketRegionCode | null;
 }
 
-type VerdictBandKey = "all" | "premium" | "theater" | "flex" | "skip";
+type VerdictBandKey = "all" | "premium" | "theater" | "flex" | "home" | "skip";
 
 const VERDICT_GROUPS: Array<{
   key: Exclude<VerdictBandKey, "all">;
@@ -46,7 +46,7 @@ const VERDICT_GROUPS: Array<{
   {
     key: "premium",
     title: "IMAX, Dolby & 4DX Must-Watches (4.0+)",
-    subtitle: "Worth the premium ticket — go all out on the biggest screen near you",
+    subtitle: "Go All Out — IMAX, Dolby, 3D or 4DX Only",
     badgeText: "IMAX / Dolby",
     accentBorder: "border-emerald-500/35",
     badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-400/35",
@@ -55,29 +55,38 @@ const VERDICT_GROUPS: Array<{
   {
     key: "theater",
     title: "Big Screen Picks (3.5+)",
-    subtitle: "Grab your popcorn — genuinely built for a proper theater outing",
+    subtitle: "Grab Your Popcorn — Built for the Big Screen",
     badgeText: "Big Screen",
     accentBorder: "border-lime-400/35",
     badgeClass: "bg-lime-400/15 text-lime-300 border-lime-400/35",
-    match: (s) => s >= 3.5 && s <= 3.7,
+    match: (s) => s >= 3.5 && s < 4,
   },
   {
     key: "flex",
     title: "Theater or Couch (3.0+)",
-    subtitle: "Fun matinee or group outing — also works great at home",
-    badgeText: "Matinee / Flex",
+    subtitle: "Theater or Couch — Works Great Either Way",
+    badgeText: "Theater / Home",
     accentBorder: "border-yellow-400/35",
     badgeClass: "bg-yellow-400/15 text-yellow-300 border-yellow-400/35",
-    match: (s) => s >= 3 && s <= 3.3,
+    match: (s) => s >= 3 && s < 3.5,
+  },
+  {
+    key: "home",
+    title: "Skip the Ticket — Couch Watch (2.0+)",
+    subtitle: "Skip the Ticket — Save It for Couch Night",
+    badgeText: "Couch Watch",
+    accentBorder: "border-orange-400/35",
+    badgeClass: "bg-orange-400/15 text-orange-300 border-orange-400/35",
+    match: (s) => s >= 2 && s < 3,
   },
   {
     key: "skip",
-    title: "Save Your Ticket — Wait for OTT or Skip (Below 3.0)",
-    subtitle: "Currently in cinemas, but our verdict says protect your wallet",
-    badgeText: "Skip Ticket",
-    accentBorder: "border-orange-400/35",
-    badgeClass: "bg-orange-400/15 text-orange-300 border-orange-400/35",
-    match: (s) => s <= 2.7,
+    title: "Hard Pass (Below 2.0)",
+    subtitle: "Hard Pass — Protect Your Two Hours",
+    badgeText: "Hard Pass",
+    accentBorder: "border-rose-500/35",
+    badgeClass: "bg-rose-500/15 text-rose-300 border-rose-400/35",
+    match: (s) => s < 2,
   },
 ];
 
