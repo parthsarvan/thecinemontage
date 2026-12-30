@@ -9,9 +9,9 @@ import { BookTicketsClient } from "@/components/BookTicketsClient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Movies in Theaters & Book Tickets — theCineMontage",
+  title: "Movies in Theaters & Find Showtimes — theCineMontage",
   description:
-    "See every movie playing in theaters right now, ranked by whether it deserves IMAX, Big Screen, or waiting for OTT — with instant showtimes & ticket booking links.",
+    "See every movie playing in theaters right now, ranked by whether it deserves IMAX, Big Screen, or waiting for OTT — with quick links to local showtimes and popular theaters.",
   alternates: { canonical: "/book-tickets" },
 };
 

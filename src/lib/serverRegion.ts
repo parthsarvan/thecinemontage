@@ -1,33 +1,18 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import type { TicketRegionCode } from "./ticketLinks";
 
-const VALID_REGIONS = new Set<TicketRegionCode>(["US", "IN", "GB", "GLOBAL"]);
-
-function parseValidRegion(raw?: string | null): TicketRegionCode | null {
-  if (!raw) return null;
-  const upper = raw.trim().toUpperCase() as TicketRegionCode;
-  return VALID_REGIONS.has(upper) ? upper : null;
-}
-
 /**
- * Resolves the visitor's default ticketing region on the server (zero GPS prompt, zero flicker):
- * 1. Explicit user choice cookie (`cm_region`) if they manually switched regions
- * 2. Cloudflare's automatic `CF-IPCountry` header:
- *    - `GB` -> UK
- *    - `US` -> US
- *    - `IN` -> India
- *    - Any other real country code -> Global
- * 3. Returns `null` when running locally without Cloudflare headers so client timezone fallback runs.
+ * Resolves the visitor's live ticketing region on the server from geolocation headers
+ * (zero GPS prompt, zero flicker, fresh per-tab auto-detection):
+ * - `GB` -> UK
+ * - `US` -> US
+ * - `IN` -> India
+ * - Other / local dev -> `null` so the client uses browser timezone fallback before GLOBAL.
+ *
+ * Manual region switches are stored in `sessionStorage` on the client (scoped to the
+ * current browser tab only), so every brand-new tab auto-detects from the user's live location.
  */
 export async function getServerTicketRegion(): Promise<TicketRegionCode | null> {
-  try {
-    const cookieStore = await cookies();
-    const saved = parseValidRegion(cookieStore.get("cm_region")?.value);
-    if (saved) return saved;
-  } catch {
-    // ignore outside request context
-  }
-
   try {
     const headerStore = await headers();
     const country = (

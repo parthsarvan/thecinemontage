@@ -324,7 +324,7 @@ export function MemberProfileClient({
       : null;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pt-24 pb-20 space-y-8">
+    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pt-24 md:pt-32 pb-20 space-y-8">
       <Link
         href="/"
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white transition"

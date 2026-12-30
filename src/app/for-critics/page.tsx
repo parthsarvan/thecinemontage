@@ -40,7 +40,7 @@ export default async function ForCriticsPage() {
   const spotsRemaining = Math.max(0, FOUNDING_COHORT_LIMIT - approvedCriticCount);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-12">
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-28 md:pt-32 pb-20 space-y-12">
       {/* Hero */}
       <header className="relative overflow-hidden rounded-3xl border border-purple-400/30 bg-gradient-to-br from-[#19132e] via-[#101322] to-[#08090d] p-7 sm:p-11 shadow-2xl space-y-6">
         <div className="pointer-events-none absolute -top-28 -right-24 h-80 w-80 rounded-full bg-purple-500/20 blur-3xl" />

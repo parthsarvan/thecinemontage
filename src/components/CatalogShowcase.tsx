@@ -119,7 +119,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
         />
       ) : (
         /* TV Series (or fallback if no theatrical titles): Clean compact SEO H1 strip directly into Latest */
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 md:pt-28">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0e111b]/80 px-4 py-2.5">
             <h1 className="text-xs sm:text-sm font-extrabold tracking-tight text-zinc-100">
               {isSeriesOnly

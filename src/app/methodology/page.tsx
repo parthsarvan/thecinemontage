@@ -101,7 +101,7 @@ const NUMERIC_CONVERSION_ROWS = [
 
 export default function MethodologyPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-12">
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-28 md:pt-32 pb-20 space-y-12">
       {/* Hero */}
       <header className="relative overflow-hidden rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#161926] via-[#101320] to-[#08090d] p-7 sm:p-10 shadow-2xl space-y-5">
         <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-yellow-400/12 blur-3xl" />

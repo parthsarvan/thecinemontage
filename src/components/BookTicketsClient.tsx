@@ -21,7 +21,7 @@ import { formatScore } from "@/lib/scoring";
 import {
   TICKET_REGION_OPTIONS,
   buildTicketLinks,
-  detectDefaultTicketRegion,
+  resolveClientTicketRegion,
   saveTicketRegion,
   type TicketRegionCode,
 } from "@/lib/ticketLinks";
@@ -104,9 +104,7 @@ export function BookTicketsClient({
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (!initialRegion) {
-      setRegion(detectDefaultTicketRegion());
-    }
+    setRegion(resolveClientTicketRegion(initialRegion));
   }, [initialRegion]);
 
   const handleRegionChange = (next: TicketRegionCode) => {
@@ -189,7 +187,7 @@ export function BookTicketsClient({
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-16 space-y-8 sm:space-y-10">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 md:pt-28 pb-16 space-y-8 sm:space-y-10">
       {/* 1. Cinematic Hero Header */}
       <section className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#161a2c] via-[#101320] to-[#08090d] p-6 sm:p-10 shadow-2xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -221,7 +219,7 @@ export function BookTicketsClient({
             deserves <strong className="text-emerald-300">IMAX / Dolby</strong>,
             a <strong className="text-lime-300">regular theater</strong>, or{" "}
             <strong className="text-orange-300">waiting for OTT</strong> — with
-            1-click showtimes &amp; official ticketing partners.
+            quick links to local showtimes and popular theaters.
           </p>
         </div>
 
@@ -528,7 +526,7 @@ export function BookTicketsClient({
                           {secondaryLinks.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                               <span className="text-zinc-500 font-semibold">
-                                Also check:
+                                Book directly:
                               </span>
                               {secondaryLinks.map((partner) => (
                                 <a
@@ -561,11 +559,13 @@ export function BookTicketsClient({
           <strong className="text-zinc-200">
             100% Independent · $0 Commission:
           </strong>{" "}
-          theCineMontage does not sell tickets or take box-office commissions.
-          Links simply help you search showtimes at any cinema provider
-          (Fandango, AMC, Regal, Cinemark, BookMyShow, PVR, INOX, ODEON, Vue,
-          Cineworld, and Google Showtimes). Active theatrical listings are synced
-          daily via TMDB.
+          theCineMontage is not affiliated or partnered with any cinema chain or
+          ticketing site and earns $0 in box-office commissions. Links to local
+          showtimes and popular theaters (including Fandango, Atom, AMC, Regal,
+          Cinemark, BookMyShow, District, PVR INOX, ODEON, Vue, and Cineworld)
+          are provided strictly for convenience — availability varies by city
+          and independent cinemas. Active theatrical listings are synced daily
+          via TMDB.
         </p>
         <Link
           href="/explore?status=upcoming&type=MOVIE"

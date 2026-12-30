@@ -44,7 +44,7 @@ import type { PublicTitleDTO, RoomReviewDTO } from "@/lib/serializers";
 import { getDisplayWatchProviders, isMovieInTheatersNow } from "@/lib/feed";
 import {
   buildTicketLinks,
-  detectDefaultTicketRegion,
+  resolveClientTicketRegion,
   type TicketRegionCode,
 } from "@/lib/ticketLinks";
 import { formatScore, getVerdict } from "@/lib/scoring";
@@ -568,9 +568,7 @@ export function TitleDetailClient({
     initialTicketRegion ?? "GLOBAL"
   );
   useEffect(() => {
-    if (!initialTicketRegion) {
-      setTicketRegion(detectDefaultTicketRegion());
-    }
+    setTicketRegion(resolveClientTicketRegion(initialTicketRegion));
   }, [initialTicketRegion]);
 
   const inTheatersNow = isMovieInTheatersNow(title);
@@ -586,7 +584,7 @@ export function TitleDetailClient({
       {/* Cinematic Backdrop Header */}
       <div
         data-cinema-hero="true"
-        className="relative overflow-hidden pt-24 pb-14 border-b border-white/10"
+        className="relative overflow-hidden pt-24 md:pt-32 pb-14 border-b border-white/10"
       >
         <div className="absolute inset-0">
           <img
@@ -898,35 +896,44 @@ export function TitleDetailClient({
                   </div>
 
                   {inTheatersNow && directTicketLinks.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
-                      <a
-                        href={directTicketLinks[0].url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3.5 py-1.5 text-xs font-black text-black hover:bg-yellow-300 transition shadow-sm"
-                      >
-                        <Ticket className="h-3.5 w-3.5" />
-                        {directTicketLinks[0].label}
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                      {directTicketLinks.slice(1).map((partner) => (
+                    <div className="space-y-2 pt-2 border-t border-white/10">
+                      <div className="flex flex-wrap items-center gap-2">
                         <a
-                          key={partner.id}
-                          href={partner.url}
+                          href={directTicketLinks[0].url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/45 hover:text-yellow-200 transition"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3.5 py-1.5 text-xs font-black text-black hover:bg-yellow-300 transition shadow-sm"
                         >
-                          {partner.shortLabel}
-                          <ExternalLink className="h-2.5 w-2.5 opacity-75" />
+                          <Ticket className="h-3.5 w-3.5" />
+                          {directTicketLinks[0].label}
+                          <ExternalLink className="h-3 w-3" />
                         </a>
-                      ))}
-                      <Link
-                        href="/book-tickets"
-                        className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 transition ml-auto"
-                      >
-                        All Movies in Theaters →
-                      </Link>
+                        <Link
+                          href="/book-tickets"
+                          className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 transition ml-auto"
+                        >
+                          All Movies in Theaters →
+                        </Link>
+                      </div>
+                      {directTicketLinks.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="text-zinc-400 font-semibold">
+                            Book directly:
+                          </span>
+                          {directTicketLinks.slice(1).map((partner) => (
+                            <a
+                              key={partner.id}
+                              href={partner.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/45 hover:text-yellow-200 transition"
+                            >
+                              {partner.shortLabel}
+                              <ExternalLink className="h-2.5 w-2.5 opacity-75" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

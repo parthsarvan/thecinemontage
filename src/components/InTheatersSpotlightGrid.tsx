@@ -7,7 +7,7 @@ import type { PublicTitleDTO } from "@/lib/serializers";
 import { PosterCard } from "./PosterCard";
 import {
   TICKET_REGION_OPTIONS,
-  detectDefaultTicketRegion,
+  resolveClientTicketRegion,
   saveTicketRegion,
   type TicketRegionCode,
 } from "@/lib/ticketLinks";
@@ -28,9 +28,7 @@ export function InTheatersSpotlightGrid({
   );
 
   useEffect(() => {
-    if (!initialRegion) {
-      setRegion(detectDefaultTicketRegion());
-    }
+    setRegion(resolveClientTicketRegion(initialRegion));
   }, [initialRegion]);
 
   const handleRegionChange = (next: TicketRegionCode) => {
@@ -83,7 +81,7 @@ export function InTheatersSpotlightGrid({
   if (movies.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 space-y-5">
+    <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 md:pt-28 space-y-5">
       {/* Compact Static SEO H1 Value-Prop Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0e111b]/80 px-4 py-2.5">
         <h1 className="text-xs sm:text-sm font-extrabold tracking-tight text-zinc-100">

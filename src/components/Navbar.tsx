@@ -55,6 +55,8 @@ export function Navbar() {
   const { user, loading, logout, openAuthModal } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
+  const [hideNavRow, setHideNavRow] = useState(false);
+  const lastScrollYRef = useRef(0);
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -65,7 +67,6 @@ export function Navbar() {
   const [closestSuggestions, setClosestSuggestions] = useState<PublicTitleDTO[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const desktopSearchRef = useRef<HTMLDivElement>(null);
-  const tabletSearchRef = useRef<HTMLDivElement>(null);
   const mobileSearchRef = useRef<HTMLDivElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -76,7 +77,6 @@ export function Navbar() {
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
   const [loadingAlerts, setLoadingAlerts] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement>(null);
-  const mobileUserMenuRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;
@@ -106,7 +106,25 @@ export function Navbar() {
   }, [user, loadNotifications]);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    const onScroll = () => {
+      const currentY = Math.max(0, window.scrollY);
+      setScrolled(currentY > 24);
+
+      if (currentY < 72) {
+        setHideNavRow(false);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      const delta = currentY - lastScrollYRef.current;
+      if (delta > 10) {
+        setHideNavRow(true);
+        lastScrollYRef.current = currentY;
+      } else if (delta < -6) {
+        setHideNavRow(false);
+        lastScrollYRef.current = currentY;
+      }
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -119,6 +137,7 @@ export function Navbar() {
     setSearchFocused(false);
     setUserMenuOpen(false);
     setMenuTab("menu");
+    setHideNavRow(false);
   }, [pathname]);
 
   // Debounced live autocomplete suggestions for Navbar search
@@ -166,9 +185,8 @@ export function Navbar() {
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       const inDesktop = desktopSearchRef.current?.contains(target);
-      const inTablet = tabletSearchRef.current?.contains(target);
       const inMobile = mobileSearchRef.current?.contains(target);
-      if (!inDesktop && !inTablet && !inMobile) {
+      if (!inDesktop && !inMobile) {
         setSearchFocused(false);
       }
     };
@@ -198,8 +216,7 @@ export function Navbar() {
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       const inDesktop = desktopUserMenuRef.current?.contains(target);
-      const inMobile = mobileUserMenuRef.current?.contains(target);
-      if (!inDesktop && !inMobile) {
+      if (!inDesktop) {
         setUserMenuOpen(false);
         setMenuTab("menu");
       }
@@ -357,9 +374,9 @@ export function Navbar() {
   };
 
   const navLinkClass = (active: boolean) =>
-    `text-[13px] 2xl:text-sm whitespace-nowrap transition ${
+    `relative inline-flex h-10 items-center px-1 text-[13px] sm:text-sm whitespace-nowrap transition ${
       active
-        ? "font-extrabold text-white"
+        ? "font-extrabold text-white after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-yellow-400"
         : "font-medium text-zinc-400 hover:text-white"
     }`;
 
@@ -574,83 +591,83 @@ export function Navbar() {
       className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
         !overHero
           ? "bg-[#08090d]/95 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40"
-          : "bg-gradient-to-b from-black/90 via-black/45 to-transparent"
+          : "bg-gradient-to-b from-black/90 via-black/60 to-transparent"
       }`}
       style={{
         paddingLeft: "env(safe-area-inset-left)",
         paddingRight: "env(safe-area-inset-right)",
       }}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-5 2xl:gap-7 min-w-0 shrink-0">
-          <Link href="/" className="flex items-center gap-2 group shrink-0">
-            <img
-              src="/logo.png"
-              alt="theCineMontage"
-              className="h-8 w-8 rounded-lg object-cover border border-yellow-400/35 shadow-md shadow-black/50 group-hover:scale-105 transition"
-            />
-            <span className="text-[15px] sm:text-base font-extrabold tracking-tight text-white whitespace-nowrap">
-              the<span className="text-yellow-400">Cine</span>Montage
-            </span>
-          </Link>
+      {/* Row 1: Brand · Prominent Centered Search · Theme & Account */}
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:px-6 lg:px-8">
+        <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+          <img
+            src="/logo.png"
+            alt="theCineMontage"
+            className="h-8 w-8 rounded-lg object-cover border border-yellow-400/35 shadow-md shadow-black/50 group-hover:scale-105 transition"
+          />
+          <span className="text-base sm:text-[17px] font-extrabold tracking-tight text-white whitespace-nowrap">
+            the<span className="text-yellow-400">Cine</span>Montage
+          </span>
+        </Link>
 
-          {/* Spacious single-line nav at xl (1280px+) */}
-          <nav className="hidden xl:flex items-center gap-5 2xl:gap-6 shrink-0">
-            <Link href="/" className={navLinkClass(pathname === "/")}>
-              Home
-            </Link>
-            <Link
-              href="/movies"
-              className={navLinkClass(pathname === "/movies")}
-            >
-              Movies
-            </Link>
-            <Link
-              href="/series"
-              className={navLinkClass(pathname === "/series")}
-            >
-              TV Series
-            </Link>
-            <Link
-              href="/book-tickets"
-              className={navLinkClass(pathname === "/book-tickets")}
-            >
-              Find Theater
-            </Link>
-            <Link
-              href="/critics"
-              className={navLinkClass(pathname === "/critics")}
-            >
-              Critics
-            </Link>
-            <Link
-              href="/why-cinemontage"
-              className={navLinkClass(pathname === "/why-cinemontage")}
-            >
-              Why CineMontage
-            </Link>
-          </nav>
+        {/* Wide Centered Search Bar (md+ tablet & desktop) */}
+        <div
+          ref={desktopSearchRef}
+          className="hidden md:block relative flex-1 max-w-md lg:max-w-lg mx-3"
+        >
+          <form onSubmit={handleSearch} className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={query}
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchFocused(true);
+              }}
+              placeholder="Search movies, TV series, cast..."
+              className="w-full rounded-full border border-white/12 bg-white/5 pl-10 pr-9 py-1.5 text-sm text-white placeholder-zinc-400 focus:border-yellow-400/60 focus:bg-black/50 focus:outline-none transition-all"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+          {renderSearchSuggestions(true)}
         </div>
 
-        {/* Desktop Right Controls (Ultra-Clean: Search · Theme · Single User Menu Pill) */}
-        <div className="hidden xl:flex items-center gap-2.5 shrink-0">
-          <div ref={desktopSearchRef} className="relative">
-            <form onSubmit={handleSearch} className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                value={query}
-                onFocus={() => setSearchFocused(true)}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSearchFocused(true);
-                }}
-                placeholder="Search titles, cast..."
-                className="w-44 2xl:w-56 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs 2xl:text-sm text-white placeholder-zinc-400 focus:w-56 2xl:focus:w-72 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
-              />
-            </form>
-            {renderSearchSuggestions(false)}
-          </div>
+        {/* Right Controls: Mobile Search · Theme · Account · Mobile Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Dedicated Mobile Header Search Button (< md) */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setUserMenuOpen(false);
+              setMobileSearchOpen((prev) => !prev);
+              setSearchFocused(true);
+            }}
+            className={`flex md:hidden h-9 w-9 items-center justify-center rounded-full border transition cursor-pointer shrink-0 ${
+              mobileSearchOpen
+                ? "border-yellow-400/70 bg-yellow-400/20 text-yellow-300"
+                : "border-white/15 bg-white/10 text-white hover:border-yellow-400/50 hover:text-yellow-300"
+            }`}
+            title="Search titles & cast"
+            aria-label="Search titles & cast"
+          >
+            {mobileSearchOpen ? (
+              <X className="h-4 w-4" />
+            ) : (
+              <Search className="h-4 w-4" />
+            )}
+          </button>
 
           {/* Dark / Light Theme Toggle */}
           <button
@@ -676,28 +693,31 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleToggleUserMenu}
-                className={`relative flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
+                className={`relative flex h-9 sm:w-auto sm:px-3.5 w-9 items-center justify-center gap-2 rounded-full border text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
                   userMenuOpen
                     ? "border-yellow-400/60 bg-white/12 text-white"
                     : "border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/45 hover:bg-white/10 hover:text-white"
                 }`}
                 aria-expanded={userMenuOpen}
                 aria-haspopup="menu"
+                aria-label="Account menu"
               >
                 {user.avatarUrl ? (
                   <UserAvatar
                     name={user.name}
                     avatarUrl={user.avatarUrl}
-                    sizeClass="h-5 w-5"
+                    sizeClass="h-6 w-6 sm:h-5 sm:w-5"
                     textClass="text-[9px]"
                     ringClass="ring-1 ring-yellow-400/50"
                   />
                 ) : (
-                  <UserIcon className="h-3.5 w-3.5 text-yellow-400 shrink-0" />
+                  <UserIcon className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-yellow-400 shrink-0" />
                 )}
-                <span className="max-w-[125px] truncate">{user.name}</span>
+                <span className="hidden sm:inline max-w-[125px] truncate">
+                  {user.name}
+                </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${
+                  className={`hidden sm:inline h-3.5 w-3.5 text-zinc-400 transition-transform ${
                     userMenuOpen ? "rotate-180 text-yellow-300" : ""
                   }`}
                 />
@@ -713,143 +733,27 @@ export function Navbar() {
 
               {renderUserDropdown()}
             </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => openAuthModal("login")}
-                className="rounded-full px-3.5 py-1.5 text-sm font-medium text-zinc-200 hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
-              >
-                Sign In
-              </button>
-              <button
-                onClick={() => openAuthModal("register")}
-                className="rounded-full bg-yellow-400 px-4 py-1.5 text-sm font-bold text-black hover:bg-yellow-300 transition cursor-pointer whitespace-nowrap"
-              >
-                Join The Room
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Phone (Portrait & Landscape) & Tablet Right Controls (< xl) */}
-        <div className="flex xl:hidden items-center gap-1.5 sm:gap-2 shrink-0">
-          <div ref={tabletSearchRef} className="hidden md:block relative">
-            <form onSubmit={handleSearch} className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                value={query}
-                onFocus={() => setSearchFocused(true)}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSearchFocused(true);
-                }}
-                placeholder="Search titles..."
-                className="w-44 lg:w-56 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-sm text-white placeholder-zinc-400 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
-              />
-            </form>
-            {renderSearchSuggestions(false)}
-          </div>
-
-          {/* Dedicated Mobile Header Search Button (< md) */}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileOpen(false);
-              setUserMenuOpen(false);
-              setMobileSearchOpen((prev) => !prev);
-              setSearchFocused(true);
-            }}
-            className={`flex md:hidden h-9 w-9 items-center justify-center rounded-full border transition cursor-pointer shrink-0 ${
-              mobileSearchOpen
-                ? "border-yellow-400/70 bg-yellow-400/20 text-yellow-300"
-                : "border-white/15 bg-white/10 text-white hover:border-yellow-400/50 hover:text-yellow-300"
-            }`}
-            title="Search titles & cast"
-            aria-label="Search titles & cast"
-          >
-            {mobileSearchOpen ? (
-              <X className="h-4 w-4" />
-            ) : (
-              <Search className="h-4 w-4" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/50 transition cursor-pointer shrink-0"
-            title={
-              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
-            }
-            aria-label={
-              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
-            }
-          >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4 text-yellow-300" />
-            ) : (
-              <Moon className="h-4 w-4 text-indigo-300" />
-            )}
-          </button>
-
-          {!loading && !user && (
-            <>
+          ) : !loading ? (
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => openAuthModal("login")}
-                className="hidden sm:inline-flex rounded-full px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-medium text-zinc-200 hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
               >
                 Sign In
               </button>
               <button
                 type="button"
                 onClick={() => openAuthModal("register")}
-                className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:border-yellow-400/60 hover:text-yellow-300 transition cursor-pointer whitespace-nowrap"
+                className="rounded-full bg-yellow-400 px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-bold text-black hover:bg-yellow-300 transition cursor-pointer whitespace-nowrap"
               >
-                Join
+                <span className="sm:hidden">Join</span>
+                <span className="hidden sm:inline">Join The Room</span>
               </button>
-            </>
-          )}
-
-          {!loading && user && (
-            <div ref={mobileUserMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={handleToggleUserMenu}
-                className={`relative flex h-9 sm:w-auto sm:px-3 w-9 items-center justify-center gap-1.5 rounded-full border text-xs transition cursor-pointer ${
-                  userMenuOpen
-                    ? "border-yellow-400/60 bg-white/12 text-white"
-                    : "border-white/15 bg-white/5 text-zinc-200 hover:border-yellow-400/40"
-                }`}
-                aria-label="Account menu"
-              >
-                {user.avatarUrl ? (
-                  <UserAvatar
-                    name={user.name}
-                    avatarUrl={user.avatarUrl}
-                    sizeClass="h-6 w-6 sm:h-5 sm:w-5"
-                    textClass="text-[9px]"
-                    ringClass="ring-1 ring-yellow-400/50"
-                  />
-                ) : (
-                  <UserIcon className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-yellow-300 shrink-0" />
-                )}
-                <span className="hidden sm:inline max-w-[95px] truncate font-medium">
-                  {user.name}
-                </span>
-                <ChevronDown className="hidden sm:inline h-3 w-3 text-zinc-400" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-yellow-400 px-1 text-[9px] font-black text-black shadow">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {renderUserDropdown()}
             </div>
-          )}
+          ) : null}
 
+          {/* Mobile Menu Button (< md only — md+ shows spacious Row 2 tabs!) */}
           <button
             type="button"
             onClick={() => {
@@ -857,7 +761,7 @@ export function Navbar() {
               setMobileSearchOpen(false);
               setMobileOpen((prev) => !prev);
             }}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white hover:bg-white/15 transition cursor-pointer shrink-0"
+            className="flex md:hidden h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white hover:bg-white/15 transition cursor-pointer shrink-0"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
           >
             {mobileOpen ? (
@@ -867,6 +771,56 @@ export function Navbar() {
             )}
           </button>
         </div>
+      </div>
+
+      {/* Row 2: Spacious Navigation Tabs (md+) — Auto-collapses on scroll down, glides back on scroll up */}
+      <div
+        className={`hidden md:block overflow-hidden transition-all duration-300 ease-out ${
+          hideNavRow
+            ? "max-h-0 opacity-0 pointer-events-none"
+            : "max-h-11 opacity-100 border-t border-white/10"
+        }`}
+      >
+        <nav
+          aria-label="Primary navigation"
+          className="mx-auto flex h-10 max-w-7xl items-center justify-center gap-7 lg:gap-9 px-4 sm:px-6 lg:px-8"
+        >
+          <Link href="/" className={navLinkClass(pathname === "/")}>
+            Home
+          </Link>
+          <Link
+            href="/movies"
+            className={navLinkClass(pathname === "/movies")}
+          >
+            Movies
+          </Link>
+          <Link
+            href="/series"
+            className={navLinkClass(pathname === "/series")}
+          >
+            TV Series
+          </Link>
+          <Link
+            href="/book-tickets"
+            className={navLinkClass(pathname === "/book-tickets")}
+          >
+            Find Theater
+          </Link>
+          <Link
+            href="/critics"
+            className={navLinkClass(
+              pathname === "/critics" || pathname.startsWith("/critics/")
+            )}
+          >
+            Critics
+          </Link>
+          <Link
+            href="/why-cinemontage"
+            className={navLinkClass(pathname === "/why-cinemontage")}
+          >
+            Why CineMontage
+          </Link>
+        </nav>
       </div>
 
       {/* Expandable Mobile Header Search Bar (< md) */}
@@ -906,9 +860,9 @@ export function Navbar() {
         </div>
       )}
 
-      {/* Mobile & Tablet Slide-Down Drawer (< xl) */}
+      {/* Mobile Slide-Down Drawer (< md) */}
       {mobileOpen && (
-        <div className="xl:hidden border-t border-white/10 bg-[#08090d]/98 px-4 pt-4 pb-6 space-y-5 max-h-[calc(100dvh-4rem)] overflow-y-auto">
+        <div className="md:hidden border-t border-white/10 bg-[#08090d]/98 px-4 pt-4 pb-6 space-y-5 max-h-[calc(100dvh-3.5rem)] overflow-y-auto">
           <form onSubmit={handleSearch} className="relative md:hidden">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input

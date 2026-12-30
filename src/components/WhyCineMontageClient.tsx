@@ -381,7 +381,7 @@ export function WhyCineMontageClient({
   const activeRows = tableTab === "global" ? GLOBAL_ROWS : INDIAN_ROWS;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-16 sm:pb-20 space-y-12 sm:space-y-16">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 md:pt-28 pb-16 sm:pb-20 space-y-12 sm:space-y-16">
       {/* 1. Cinematic Hero */}
       <section className="relative overflow-hidden rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#161a2c] via-[#101320] to-[#08090d] p-6 sm:p-12 shadow-2xl text-center space-y-5 sm:space-y-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-3.5 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.12em] text-yellow-300">

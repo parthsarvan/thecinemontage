@@ -330,7 +330,7 @@ export function WrappedClient() {
     : 1;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-24 pb-20 space-y-8">
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-24 md:pt-32 pb-20 space-y-8">
       <canvas ref={canvasRef} className="hidden" />
 
       {/* Wrapped Hero */}

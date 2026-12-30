@@ -318,7 +318,7 @@ export function ExploreClient({
   const remainingCount = Math.max(0, filtered.length - visibleTitles.length);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-7">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 md:pt-32 pb-16 space-y-7">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">

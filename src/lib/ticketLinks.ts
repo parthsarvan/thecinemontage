@@ -25,13 +25,33 @@ export const TICKET_REGION_OPTIONS: Array<{
   },
 ];
 
-function readRegionCookie(): TicketRegionCode | null {
-  if (typeof document === "undefined") return null;
+const SESSION_REGION_KEY = "cm_ticket_region_session";
+
+function clearLegacyPersistentRegion() {
+  if (typeof window === "undefined") return;
   try {
-    const match = document.cookie.match(/(?:^|;\s*)cm_region=([^;]+)/);
-    const val = match?.[1]?.trim().toUpperCase();
-    if (val === "US" || val === "IN" || val === "GB" || val === "GLOBAL") {
-      return val;
+    window.localStorage.removeItem("cm_ticket_region");
+  } catch {
+    // ignore
+  }
+  try {
+    if (document.cookie.includes("cm_region=")) {
+      document.cookie = "cm_region=; path=/; max-age=0; SameSite=Lax";
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function readSessionTicketRegion(): TicketRegionCode | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = window.sessionStorage
+      .getItem(SESSION_REGION_KEY)
+      ?.trim()
+      .toUpperCase();
+    if (saved === "US" || saved === "IN" || saved === "GB" || saved === "GLOBAL") {
+      return saved;
     }
   } catch {
     // ignore
@@ -58,13 +78,10 @@ const US_TIMEZONE_PREFIXES = [
 
 export function detectDefaultTicketRegion(): TicketRegionCode {
   if (typeof window === "undefined") return "GLOBAL";
-  const fromCookie = readRegionCookie();
-  if (fromCookie) return fromCookie;
+  clearLegacyPersistentRegion();
+  const fromSession = readSessionTicketRegion();
+  if (fromSession) return fromSession;
   try {
-    const saved = window.localStorage.getItem("cm_ticket_region");
-    if (saved === "US" || saved === "IN" || saved === "GB" || saved === "GLOBAL") {
-      return saved;
-    }
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     const lang = navigator.language || "";
     if (tz.includes("Kolkata") || tz.includes("Calcutta") || lang.endsWith("-IN")) {
@@ -87,23 +104,37 @@ export function detectDefaultTicketRegion(): TicketRegionCode {
   return "GLOBAL";
 }
 
+/**
+ * Resolves the active ticketing region on the client:
+ * 1. In-tab manual override (`sessionStorage`) if the user switched regions in this tab
+ * 2. Live Cloudflare geolocation region from SSR (`serverGeoRegion`) on every brand-new tab
+ * 3. Browser timezone / locale fallback (for local dev or iCloud Private Relay)
+ */
+export function resolveClientTicketRegion(
+  serverGeoRegion?: TicketRegionCode | null
+): TicketRegionCode {
+  clearLegacyPersistentRegion();
+  const fromSession = readSessionTicketRegion();
+  if (fromSession) return fromSession;
+  if (serverGeoRegion) return serverGeoRegion;
+  return detectDefaultTicketRegion();
+}
+
 export function saveTicketRegion(region: TicketRegionCode) {
   if (typeof window === "undefined") return;
+  clearLegacyPersistentRegion();
   try {
-    window.localStorage.setItem("cm_ticket_region", region);
-  } catch {
-    // ignore
-  }
-  try {
-    document.cookie = `cm_region=${region}; path=/; max-age=31536000; SameSite=Lax`;
+    window.sessionStorage.setItem(SESSION_REGION_KEY, region);
   } catch {
     // ignore
   }
 }
 
 /**
- * Generates clean, natural Google showtime & official cinema partner links by region
- * (triggers Google's rich ticket/venue cards without Cloudflare WAF blocks or stale site: misses).
+ * Hybrid theater links by region:
+ * - Row 1 (primary): Google live local showtimes search for the specific movie
+ * - Row 2 (secondary): Direct official cinema chain websites so users can pick
+ *   their theater, sign in to memberships (AMC Stubs, Limitless, BookMyShow), and book cleanly.
  */
 export function buildTicketLinks(
   title: string,
@@ -111,40 +142,48 @@ export function buildTicketLinks(
   region: TicketRegionCode
 ): TicketPartnerLink[] {
   const cleanTitle = title.trim();
-  const qShowtimes = encodeURIComponent(`${cleanTitle} ${releaseYear} showtimes tickets`);
+  // Natural unquoted "<Movie Title> showtimes" triggers Google's interactive local Showtimes widget
+  // (quotes or extra keywords like "UK cinema tickets" suppress the interactive showtime card).
+  const qShowtimes = encodeURIComponent(`${cleanTitle} showtimes`);
 
   if (region === "US") {
     return [
       {
         id: "google-us",
-        label: "Find US Showtimes",
-        shortLabel: "Showtimes",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" ${releaseYear} US movie showtimes tickets`)}`,
+        label: "Search US Showtimes",
+        shortLabel: "US Showtimes",
+        url: `https://www.google.com/search?q=${qShowtimes}`,
         primary: true,
       },
       {
         id: "fandango",
         label: "Fandango",
         shortLabel: "Fandango",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Fandango movie tickets`)}`,
+        url: "https://www.fandango.com/",
+      },
+      {
+        id: "atom",
+        label: "Atom Tickets",
+        shortLabel: "Atom",
+        url: "https://www.atomtickets.com/",
       },
       {
         id: "amc",
         label: "AMC Theatres",
         shortLabel: "AMC",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" AMC Theatres showtimes tickets`)}`,
+        url: "https://www.amctheatres.com/",
       },
       {
         id: "regal",
         label: "Regal Cinemas",
         shortLabel: "Regal",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Regal Cinemas showtimes tickets`)}`,
+        url: "https://www.regmovies.com/",
       },
       {
         id: "cinemark",
         label: "Cinemark",
         shortLabel: "Cinemark",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Cinemark showtimes tickets`)}`,
+        url: "https://www.cinemark.com/",
       },
     ];
   }
@@ -153,28 +192,28 @@ export function buildTicketLinks(
     return [
       {
         id: "google-in",
-        label: "Find India Showtimes",
-        shortLabel: "Showtimes",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" ${releaseYear} India movie showtimes tickets`)}`,
+        label: "Search India Showtimes",
+        shortLabel: "India Showtimes",
+        url: `https://www.google.com/search?q=${qShowtimes}`,
         primary: true,
       },
       {
         id: "bookmyshow",
         label: "BookMyShow",
         shortLabel: "BookMyShow",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" BookMyShow movie tickets India`)}`,
+        url: "https://in.bookmyshow.com/",
       },
       {
-        id: "pvr",
-        label: "PVR Cinemas",
-        shortLabel: "PVR",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" PVR Cinemas movie tickets India`)}`,
+        id: "district",
+        label: "District",
+        shortLabel: "District",
+        url: "https://www.district.in/movies",
       },
       {
-        id: "inox",
-        label: "INOX",
-        shortLabel: "INOX",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" INOX movie tickets India`)}`,
+        id: "pvr-inox",
+        label: "PVR INOX",
+        shortLabel: "PVR INOX",
+        url: "https://www.pvrcinemas.com/",
       },
     ];
   }
@@ -183,28 +222,28 @@ export function buildTicketLinks(
     return [
       {
         id: "google-uk",
-        label: "Find UK Showtimes",
+        label: "Search UK Showtimes",
         shortLabel: "UK Showtimes",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" UK cinema showtimes tickets`)}`,
+        url: `https://www.google.com/search?q=${qShowtimes}`,
         primary: true,
       },
       {
         id: "odeon",
         label: "ODEON",
         shortLabel: "ODEON",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" ODEON cinema UK tickets`)}`,
+        url: "https://www.odeon.co.uk/",
       },
       {
         id: "vue",
         label: "Vue Cinemas",
         shortLabel: "Vue",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Vue cinema UK tickets`)}`,
+        url: "https://www.myvue.com/",
       },
       {
         id: "cineworld",
         label: "Cineworld",
         shortLabel: "Cineworld",
-        url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Cineworld UK tickets`)}`,
+        url: "https://www.cineworld.co.uk/",
       },
     ];
   }
@@ -212,8 +251,8 @@ export function buildTicketLinks(
   return [
     {
       id: "google-global",
-      label: "Find Showtimes & Tickets",
-      shortLabel: "Find Showtimes",
+      label: "Search Local Showtimes",
+      shortLabel: "Local Showtimes",
       url: `https://www.google.com/search?q=${qShowtimes}`,
       primary: true,
     },
@@ -221,13 +260,19 @@ export function buildTicketLinks(
       id: "fandango",
       label: "Fandango (US)",
       shortLabel: "Fandango",
-      url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" Fandango movie tickets`)}`,
+      url: "https://www.fandango.com/",
     },
     {
       id: "bookmyshow",
       label: "BookMyShow (IN)",
       shortLabel: "BookMyShow",
-      url: `https://www.google.com/search?q=${encodeURIComponent(`"${cleanTitle}" BookMyShow movie tickets India`)}`,
+      url: "https://in.bookmyshow.com/",
+    },
+    {
+      id: "odeon",
+      label: "ODEON (UK)",
+      shortLabel: "ODEON",
+      url: "https://www.odeon.co.uk/",
     },
   ];
 }

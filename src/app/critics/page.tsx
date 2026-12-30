@@ -117,7 +117,7 @@ export default async function CriticsDirectoryPage() {
   const totalCriticReviews = critics.reduce((sum, c) => sum + c.reviewCount, 0);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-10">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-28 md:pt-32 pb-20 space-y-10">
       {/* Editorial Hero Header */}
       <header className="relative overflow-hidden rounded-3xl border border-purple-400/25 bg-gradient-to-br from-[#171329] via-[#101322] to-[#08090d] p-7 sm:p-10 shadow-2xl">
         <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-purple-500/15 blur-3xl" />
