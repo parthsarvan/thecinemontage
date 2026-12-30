@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { getCurrentUser } from "./auth";
+import { extractSafeUrls, formatCriticLinkLabel } from "./critics";
 import {
   getVerdict,
   isCatalogClassicMovie,
@@ -34,6 +35,11 @@ export interface TasteMatchInfo {
   sharedCount: number;
 }
 
+export interface CriticPortfolioLinkDTO {
+  url: string;
+  label: string;
+}
+
 export interface MemberPublicProfileDTO {
   id: string;
   name: string;
@@ -41,6 +47,7 @@ export interface MemberPublicProfileDTO {
   emailVerified: boolean;
   isCritic: boolean;
   criticPublication: string | null;
+  criticLinks: CriticPortfolioLinkDTO[];
   memberSince: string;
   reviewCount: number;
   movieCount: number;
@@ -73,6 +80,14 @@ export async function loadPublicMemberProfile(
         isCritic: true,
         criticPublication: true,
         createdAt: true,
+        criticApplications: {
+          where: { status: "APPROVED" },
+          orderBy: { reviewedAt: "desc" },
+          take: 1,
+          select: {
+            portfolioLinks: true,
+          },
+        },
         _count: {
           select: {
             followers: true,
@@ -219,6 +234,15 @@ export async function loadPublicMemberProfile(
         )
       : null;
 
+  const criticLinks: CriticPortfolioLinkDTO[] = member.isCritic
+    ? extractSafeUrls(member.criticApplications[0]?.portfolioLinks, 6).map(
+        (url) => ({
+          url,
+          label: formatCriticLinkLabel(url),
+        })
+      )
+    : [];
+
   return {
     id: member.id,
     name: member.name,
@@ -226,6 +250,7 @@ export async function loadPublicMemberProfile(
     emailVerified: member.emailVerified,
     isCritic: member.isCritic,
     criticPublication: member.criticPublication,
+    criticLinks,
     memberSince: member.createdAt.toISOString(),
     reviewCount,
     movieCount,

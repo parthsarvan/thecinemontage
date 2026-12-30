@@ -40,3 +40,26 @@ export function extractSafeUrls(
 
   return Array.from(unique).slice(0, maxUrls);
 }
+
+export function formatCriticLinkLabel(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./i, "").toLowerCase();
+    if (host.includes("youtube.com") || host.includes("youtu.be")) return "YouTube";
+    if (host.includes("rottentomatoes.com")) return "Rotten Tomatoes";
+    if (host.includes("letterboxd.com")) return "Letterboxd";
+    if (host.includes("substack.com")) return "Substack";
+    if (host.includes("linktr.ee")) return "Linktree";
+    if (host.includes("imdb.com")) return "IMDb";
+    if (host.includes("themoviedb.org")) return "TMDB";
+    if (host.includes("instagram.com")) return "Instagram";
+    if (host.includes("threads.net") || host.includes("threads.com")) return "Threads";
+    if (host.includes("bsky.app")) return "Bluesky";
+    if (host.includes("tiktok.com")) return "TikTok";
+    if (host.includes("facebook.com")) return "Facebook";
+    if (host.includes("x.com") || host.includes("twitter.com")) return "X";
+    return parsed.hostname.replace(/^www\./i, "");
+  } catch {
+    return "Website";
+  }
+}

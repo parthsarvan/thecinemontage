@@ -10,7 +10,7 @@ import {
   Scale,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { extractSafeUrls } from "@/lib/critics";
+import { extractSafeUrls, formatCriticLinkLabel } from "@/lib/critics";
 import { snapToSteppedScale } from "@/lib/scoring";
 import {
   CriticsDirectoryClient,
@@ -25,23 +25,6 @@ export const metadata: Metadata = {
     "Meet the accredited independent film & TV critics powering theCineMontage's dedicated Critics Score — 100% ad-free and isolated from review-bombing.",
   alternates: { canonical: "/critics" },
 };
-
-function formatHostLabel(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.replace(/^www\./i, "");
-    if (host.includes("youtube.com") || host.includes("youtu.be")) return "YouTube";
-    if (host.includes("rottentomatoes.com")) return "Rotten Tomatoes";
-    if (host.includes("letterboxd.com")) return "Letterboxd";
-    if (host.includes("substack.com")) return "Substack";
-    if (host.includes("linktr.ee")) return "Linktree";
-    if (host.includes("imdb.com")) return "IMDb";
-    if (host.includes("x.com") || host.includes("twitter.com")) return "X";
-    return host;
-  } catch {
-    return "Website";
-  }
-}
 
 export default async function CriticsDirectoryPage() {
   const criticsRaw = await prisma.user.findMany({
@@ -103,7 +86,7 @@ export default async function CriticsDirectoryPage() {
       platforms,
       portfolioUrls: extractSafeUrls(app?.portfolioLinks).map((url) => ({
         url,
-        label: formatHostLabel(url),
+        label: formatCriticLinkLabel(url),
       })),
       reviewCount,
       avgScore,

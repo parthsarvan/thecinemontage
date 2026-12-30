@@ -430,6 +430,31 @@ export function MemberProfileClient({
                   Following
                 </button>
               </div>
+
+              {/* Approved Critic Official Links (Website, YouTube, Letterboxd, etc.) */}
+              {member.isCritic && member.criticLinks && member.criticLinks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {member.criticLinks.map((link) => {
+                    const isYouTube = link.label === "YouTube";
+                    return (
+                      <a
+                        key={link.url}
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                          isYouTube
+                            ? "border-rose-400/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/22 hover:border-rose-300/60"
+                            : "border-purple-400/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20 hover:border-purple-300/55"
+                        }`}
+                      >
+                        <span>{link.label}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0 opacity-80" />
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
