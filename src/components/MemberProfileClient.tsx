@@ -26,9 +26,13 @@ import {
   Code2,
   Copy,
   FileText,
+  BookOpen,
 } from "lucide-react";
 import { formatScore, getVerdict } from "@/lib/scoring";
-import type { MemberPublicProfileDTO } from "@/lib/memberProfile";
+import type {
+  MemberPublicProfileDTO,
+  MemberPublicReviewDTO,
+} from "@/lib/memberProfile";
 import { useAuth } from "./AuthProvider";
 import { tierStripeClass, formatRelativeDate } from "./RoomReviewCard";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
@@ -92,6 +96,8 @@ export function MemberProfileClient({
   const [cardModalData, setCardModalData] = useState<VerdictCardData | null>(
     null
   );
+  const [readerReview, setReaderReview] =
+    useState<MemberPublicReviewDTO | null>(null);
 
   // Followers / Following modal state
   const [connectionsTab, setConnectionsTab] = useState<
@@ -206,17 +212,18 @@ export function MemberProfileClient({
   );
 
   useEffect(() => {
-    if (!connectionsTab && !confirmBlockTarget && !showEmbedModal) return;
+    if (!connectionsTab && !confirmBlockTarget && !showEmbedModal && !readerReview) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setConfirmBlockTarget(null);
         setConnectionsTab(null);
         setShowEmbedModal(false);
+        setReaderReview(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [connectionsTab, confirmBlockTarget, showEmbedModal]);
+  }, [connectionsTab, confirmBlockTarget, showEmbedModal, readerReview]);
 
   const handleFollowClick = async () => {
     if (togglingFollow || isSelf || isBlockedByViewer || member.viewerIsBlocked)
@@ -843,30 +850,61 @@ export function MemberProfileClient({
                       </div>
                     </div>
 
-                    {rev.comment && rev.comment.trim() && (
-                      <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words">
-                        {rev.comment.trim()}
-                      </p>
-                    )}
+                    {(() => {
+                      const trimmedComment = rev.comment?.trim() ?? "";
+                      const isLongReview =
+                        trimmedComment.length > 320 ||
+                        trimmedComment.split("\n").length > 4;
+                      const showActions =
+                        isLongReview ||
+                        Boolean(member.isCritic && rev.externalReviewUrl);
 
-                    {member.isCritic && rev.externalReviewUrl && (
-                      <div>
-                        <a
-                          href={rev.externalReviewUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/35 bg-purple-500/12 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 hover:border-purple-300/60 transition"
-                        >
-                          <span>
-                            Read Full Review
-                            {member.criticPublication
-                              ? ` at ${member.criticPublication}`
-                              : ""}
-                          </span>
-                          <ExternalLink className="h-3 w-3 shrink-0" />
-                        </a>
-                      </div>
-                    )}
+                      return (
+                        <>
+                          {trimmedComment && (
+                            <p
+                              className={`text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words ${
+                                isLongReview ? "line-clamp-4" : ""
+                              }`}
+                            >
+                              {trimmedComment}
+                            </p>
+                          )}
+
+                          {showActions && (
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              {isLongReview && (
+                                <button
+                                  type="button"
+                                  onClick={() => setReaderReview(rev)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-400/35 bg-yellow-400/10 px-3 py-1.5 text-xs font-extrabold text-yellow-300 hover:bg-yellow-400/20 hover:border-yellow-300/60 transition cursor-pointer"
+                                >
+                                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                                  Read Full Review
+                                </button>
+                              )}
+
+                              {member.isCritic && rev.externalReviewUrl && (
+                                <a
+                                  href={rev.externalReviewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/35 bg-purple-500/12 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 hover:border-purple-300/60 transition"
+                                >
+                                  <span>
+                                    Read Original
+                                    {member.criticPublication
+                                      ? ` at ${member.criticPublication}`
+                                      : ""}
+                                  </span>
+                                  <ExternalLink className="h-3 w-3 shrink-0" />
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </article>
               ))}
@@ -1252,6 +1290,133 @@ export function MemberProfileClient({
                   </>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Review Reader Modal (Option B — clean distraction-free reading for long essays) */}
+      {readerReview && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-reader-title"
+          onClick={() => setReaderReview(null)}
+        >
+          <div
+            className="flex flex-col w-full max-w-2xl max-h-[86vh] overflow-hidden rounded-3xl border border-white/15 bg-[#10131d] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-[#141827] px-5 sm:px-6 py-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <Link
+                  href={`/title/${readerReview.title.slug}`}
+                  onClick={() => setReaderReview(null)}
+                  className="h-16 w-11 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#08090d]"
+                >
+                  <img
+                    src={readerReview.title.posterUrl}
+                    alt={readerReview.title.title}
+                    className="h-full w-full object-cover"
+                  />
+                </Link>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    <span className="text-yellow-300">
+                      {readerReview.title.type === "TV_SERIES"
+                        ? "TV Series"
+                        : "Movie"}
+                    </span>
+                    <span>•</span>
+                    <span>{readerReview.title.releaseYear}</span>
+                    <span>•</span>
+                    <span>Reviewed {formatRelativeDate(readerReview.updatedAt)}</span>
+                  </div>
+                  <Link
+                    id="profile-reader-title"
+                    href={`/title/${readerReview.title.slug}`}
+                    onClick={() => setReaderReview(null)}
+                    className="block text-base sm:text-lg font-black text-white hover:text-yellow-300 transition truncate"
+                  >
+                    {readerReview.title.title}
+                  </Link>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span
+                      className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-black tabular-nums ${readerReview.verdict.scoreBgClass}`}
+                    >
+                      {formatScore(readerReview.score)}/5
+                    </span>
+                    <span className={`font-bold ${readerReview.verdict.accentText}`}>
+                      {readerReview.verdict.message}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setReaderReview(null)}
+                aria-label="Close review reader"
+                className="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Full Essay Body */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                <span className="font-extrabold text-white">{member.name}</span>
+                {member.isCritic && (
+                  <CriticBadge
+                    variant="pill"
+                    publication={member.criticPublication}
+                  />
+                )}
+              </div>
+
+              <p className="text-sm sm:text-[15px] text-zinc-200 leading-7 whitespace-pre-line break-words">
+                {readerReview.comment?.trim()}
+              </p>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 bg-[#0d1019] px-5 sm:px-6 py-3.5">
+              <Link
+                href={`/title/${readerReview.title.slug}`}
+                onClick={() => setReaderReview(null)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-4 py-2 text-xs font-black text-black hover:bg-yellow-300 transition"
+              >
+                View Full Title Page →
+              </Link>
+
+              <div className="flex items-center gap-2">
+                {member.isCritic && readerReview.externalReviewUrl && (
+                  <a
+                    href={readerReview.externalReviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/15 px-3.5 py-2 text-xs font-bold text-purple-200 hover:bg-purple-500/25 transition"
+                  >
+                    <span>
+                      Read Original
+                      {member.criticPublication
+                        ? ` at ${member.criticPublication}`
+                        : ""}
+                    </span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setReaderReview(null)}
+                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-200 hover:bg-white/15 transition cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>
