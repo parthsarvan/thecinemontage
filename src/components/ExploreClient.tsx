@@ -5,6 +5,7 @@ import { Search, SlidersHorizontal, X, RotateCcw, Loader2, Star } from "lucide-r
 import type { PublicTitleDTO } from "@/lib/serializers";
 import type { VerdictTier } from "@/lib/scoring";
 import { getReleaseTimestamp } from "@/lib/feed";
+import { findClosestTitleMatches, scoreTitleSearchMatch } from "@/lib/search";
 import { PosterCard } from "./PosterCard";
 
 interface ExploreClientProps {
@@ -248,22 +249,18 @@ export function ExploreClient({
         return false;
       }
       if (q) {
-        const hay = [
-          t.title,
-          t.intro,
-          t.language,
-          String(t.releaseYear),
-          ...t.genres,
-          ...t.castMembers,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (scoreTitleSearchMatch(t, q) <= 0) return false;
       }
       return true;
     });
 
-    if (statusFilter === "UPCOMING") {
+    if (q) {
+      list = [...list].sort(
+        (a, b) =>
+          scoreTitleSearchMatch(b, q) - scoreTitleSearchMatch(a, q) ||
+          getReleaseTimestamp(b) - getReleaseTimestamp(a)
+      );
+    } else if (statusFilter === "UPCOMING") {
       list = [...list].sort(
         (a, b) =>
           getReleaseTimestamp(a) - getReleaseTimestamp(b) ||
@@ -310,6 +307,12 @@ export function ExploreClient({
     query,
     sortBy,
   ]);
+
+  const closestFallback = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed || filtered.length > 0) return [] as PublicTitleDTO[];
+    return findClosestTitleMatches(titles, trimmed, 10);
+  }, [query, filtered.length, titles]);
 
   const visibleTitles = filtered.slice(0, visibleCount);
   const remainingCount = Math.max(0, filtered.length - visibleTitles.length);
@@ -601,18 +604,44 @@ export function ExploreClient({
 
       {/* Results Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#10131d] py-20 text-center px-4">
-          <p className="text-lg font-bold text-white">No matching titles found</p>
-          <p className="text-sm text-zinc-400 mt-1">
-            Try clearing a filter or broadening your search.
-          </p>
-          <button
-            type="button"
-            onClick={resetAll}
-            className="mt-5 rounded-full bg-yellow-400 px-5 py-2 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
-          >
-            Reset All Filters
-          </button>
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-white/10 bg-[#10131d] py-12 text-center px-4">
+            <p className="text-lg font-bold text-white">
+              {query.trim()
+                ? `No exact matches for “${query.trim()}”`
+                : "No matching titles found"}
+            </p>
+            <p className="text-sm text-zinc-400 mt-1">
+              {closestFallback.length > 0
+                ? "Here are the closest matches in our catalog — or clear filters to browse everything."
+                : "Try clearing a filter or broadening your search."}
+            </p>
+            <button
+              type="button"
+              onClick={resetAll}
+              className="mt-5 rounded-full bg-yellow-400 px-5 py-2 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer"
+            >
+              Reset All Filters
+            </button>
+          </div>
+
+          {closestFallback.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-yellow-300">
+                Closest Matches
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5 items-stretch">
+                {closestFallback.map((title) => (
+                  <PosterCard
+                    key={title.id}
+                    title={title}
+                    fluid
+                    highlightSource={sourceFilter === "CRITICS" ? "critics" : "founders"}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-8">

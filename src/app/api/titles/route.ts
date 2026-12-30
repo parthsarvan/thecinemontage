@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_CARD_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import type { VerdictTier } from "@/lib/scoring";
+import { findClosestTitleMatches, scoreTitleSearchMatch } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,11 @@ export async function GET(request: Request) {
     const windowParam = searchParams.get("window")?.toLowerCase();
     const sourceParam = searchParams.get("source")?.toLowerCase();
     const isCriticsSource = sourceParam === "critics";
-    const q = searchParams.get("q")?.trim().toLowerCase() ?? "";
+    const q = searchParams.get("q")?.trim() ?? "";
     const tier = searchParams.get("tier")?.toLowerCase() as VerdictTier | undefined;
     const genre = searchParams.get("genre")?.trim().toLowerCase() ?? "";
+    const limitParam = Number(searchParams.get("limit") ?? "0");
+    const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(100, Math.floor(limitParam)) : 0;
 
     const where: Prisma.TitleWhereInput = {};
     if (typeParam === "MOVIE" || typeParam === "TV_SERIES") {
@@ -89,17 +92,7 @@ export async function GET(request: Request) {
     ]);
 
     let publicTitles = titles.map((row) => toPublicCardTitle(row));
-
-    if (q) {
-      publicTitles = publicTitles.filter(
-        (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.intro.toLowerCase().includes(q) ||
-          t.language.toLowerCase().includes(q) ||
-          t.genres.some((g) => g.toLowerCase().includes(q)) ||
-          t.castMembers.some((c) => c.toLowerCase().includes(q))
-      );
-    }
+    let closestMatches: typeof publicTitles = [];
 
     if (genre) {
       publicTitles = publicTitles.filter((t) =>
@@ -107,8 +100,26 @@ export async function GET(request: Request) {
       );
     }
 
+    if (q) {
+      const scored = publicTitles
+        .map((t) => ({ item: t, score: scoreTitleSearchMatch(t, q) }))
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => b.score - a.score);
+
+      if (scored.length > 0) {
+        publicTitles = scored.map((entry) => entry.item);
+      } else {
+        closestMatches = findClosestTitleMatches(publicTitles, q, limit > 0 ? limit : 8);
+        publicTitles = [];
+      }
+    }
+
+    if (limit > 0) {
+      publicTitles = publicTitles.slice(0, limit);
+    }
+
     return NextResponse.json(
-      { titles: publicTitles, totalCount, upcomingCount },
+      { titles: publicTitles, closestMatches, totalCount, upcomingCount },
       {
         headers: {
           "Cache-Control": "no-store, no-cache, must-revalidate",

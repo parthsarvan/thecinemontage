@@ -268,54 +268,77 @@ export function PosterCard({
           </div>
         ) : (
           <div className="space-y-2">
-            {/* 3-Pillar Scores Row: Founder's Cut | Critics | The Room */}
-            <div className="grid grid-cols-3 gap-1">
-              <span
-                title="The Founder's Cut"
-                className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
-                  isCriticHighlight
-                    ? `border font-bold ${title.foundersCutVerdict.badgeClass}`
-                    : `font-black ${title.foundersCutVerdict.scoreBgClass}`
-                }`}
-              >
-                <Award className="h-3 w-3 shrink-0" />
-                {formatScore(title.foundersCutScore)}
-              </span>
+            {/* Clean Active-Pillar Scores Row (hides empty "—" pills, shows counts when rated!) */}
+            {(() => {
+              const hasCritics = title.criticScore !== null && title.criticVerdict !== null;
+              const hasRoom = title.roomScore !== null && title.roomVerdict !== null;
+              const activeCount = 1 + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0);
+              const gridCols =
+                activeCount === 3
+                  ? "grid-cols-3"
+                  : activeCount === 2
+                    ? "grid-cols-2"
+                    : "grid-cols-1";
 
-              <span
-                title={
-                  title.criticScore !== null
-                    ? `Approved Critics (${title.criticReviewCount})`
-                    : "Approved Critics — No reviews yet"
-                }
-                className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
-                  isCriticHighlight
-                    ? "bg-purple-500 text-white font-black shadow-sm shadow-purple-500/40"
-                    : title.criticScore !== null && title.criticVerdict
-                      ? `border font-bold ${title.criticVerdict.badgeClass}`
-                      : "border border-purple-400/25 bg-purple-500/10 font-bold text-purple-300/80"
-                }`}
-              >
-                <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
-                {title.criticScore !== null ? formatScore(title.criticScore) : "—"}
-              </span>
+              return (
+                <div className={`grid ${gridCols} gap-1`}>
+                  <span
+                    title="The Founder's Cut"
+                    className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                      isCriticHighlight
+                        ? `border font-bold ${title.foundersCutVerdict.badgeClass}`
+                        : `font-black ${title.foundersCutVerdict.scoreBgClass}`
+                    }`}
+                  >
+                    <Award className="h-3 w-3 shrink-0" />
+                    {formatScore(title.foundersCutScore)}
+                    {activeCount === 1 && (
+                      <span className="text-[9px] font-bold opacity-80 ml-0.5">
+                        /5
+                      </span>
+                    )}
+                  </span>
 
-              <span
-                title={
-                  title.roomScore !== null
-                    ? `The Room (${title.roomReviewCount} audience)`
-                    : "The Room — No audience reviews yet"
-                }
-                className={`inline-flex items-center justify-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                  title.roomScore !== null && title.roomVerdict
-                    ? title.roomVerdict.badgeClass
-                    : "border-white/10 bg-white/[0.04] text-zinc-400"
-                }`}
-              >
-                <Users className="h-3 w-3 shrink-0" />
-                {title.roomScore !== null ? formatScore(title.roomScore) : "—"}
-              </span>
-            </div>
+                  {hasCritics && (
+                    <span
+                      title={`Approved Critics (${title.criticReviewCount} ${
+                        title.criticReviewCount === 1 ? "review" : "reviews"
+                      })`}
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                        isCriticHighlight
+                          ? "bg-purple-500 text-white font-black shadow-sm shadow-purple-500/40"
+                          : `border font-bold ${title.criticVerdict!.badgeClass}`
+                      }`}
+                    >
+                      <Star className="h-2.5 w-2.5 shrink-0 fill-current" />
+                      <span>{formatScore(title.criticScore!)}</span>
+                      {activeCount <= 2 && title.criticReviewCount > 0 && (
+                        <span className="text-[9px] opacity-80">
+                          ({title.criticReviewCount})
+                        </span>
+                      )}
+                    </span>
+                  )}
+
+                  {hasRoom && (
+                    <span
+                      title={`The Room (${title.roomReviewCount} audience ${
+                        title.roomReviewCount === 1 ? "review" : "reviews"
+                      })`}
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${title.roomVerdict!.badgeClass}`}
+                    >
+                      <Users className="h-3 w-3 shrink-0" />
+                      <span>{formatScore(title.roomScore!)}</span>
+                      {activeCount <= 2 && title.roomReviewCount > 0 && (
+                        <span className="text-[9px] opacity-80">
+                          ({title.roomReviewCount})
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Dedicated Full-Width Verdict Tag */}
             {isCriticHighlight && title.criticVerdict ? (

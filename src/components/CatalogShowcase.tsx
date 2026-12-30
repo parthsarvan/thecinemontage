@@ -87,7 +87,27 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
   return (
     <div className="pb-12">
       {feed.heroTitles.length > 0 ? (
-        <HeroBanner featured={feed.heroTitles} />
+        <>
+          <HeroBanner featured={feed.heroTitles} />
+          {/* Static SEO H1 & Crisp Value Proposition Strip */}
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0e111b]/80 px-4 py-2.5">
+              <h1 className="text-xs sm:text-sm font-extrabold tracking-tight text-zinc-100">
+                {isMovieOnly
+                  ? "100% Ad-Free Movie Verdicts — Know if it’s IMAX, Big Screen, Couch Night, or a Hard Pass in 10 seconds."
+                  : isSeriesOnly
+                    ? "100% Ad-Free TV Series Verdicts — 4K Must-Binges, Weekend Watches & Per-Season Scores."
+                    : "100% Ad-Free Movie & TV Verdicts in 10 Seconds — Three Perspectives, One Honest 0–5 Scale."}
+              </h1>
+              <Link
+                href="/why-cinemontage"
+                className="shrink-0 text-[11px] font-bold text-yellow-300 hover:text-yellow-200 transition whitespace-nowrap"
+              >
+                How our 0–5 scale works →
+              </Link>
+            </div>
+          </div>
+        </>
       ) : (
         <section className="pt-32 pb-20 px-6 text-center max-w-2xl mx-auto">
           <h1 className="text-4xl font-black text-white">
@@ -297,7 +317,11 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
                 <em className="text-zinc-200 not-italic font-semibold">
                   where
                 </em>{" "}
-                to watch.
+                to watch.{" "}
+                <span className="text-zinc-500">
+                  (Discrete 21-step scale: 0, 0.3, 0.5, 0.7, 1.0 … 5.0 — every
+                  valid score maps cleanly into one band below.)
+                </span>
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">

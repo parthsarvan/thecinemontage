@@ -76,6 +76,7 @@ export interface PublicTitleDTO {
   roomVerdict: VerdictInfo | null;
   roomReviewCount: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface AdminTitleDTO extends Omit<PublicTitleDTO, "seasons"> {
@@ -462,6 +463,7 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
         : null,
     roomReviewCount: title.isUpcoming ? 0 : title.roomReviewCount,
     createdAt: title.createdAt.toISOString(),
+    updatedAt: title.updatedAt.toISOString(),
   };
 }
 

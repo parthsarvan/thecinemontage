@@ -81,9 +81,9 @@ export function HeroBanner({ featured }: HeroBannerProps) {
             <span className="text-zinc-300">{active.language}</span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-black tracking-tight text-white leading-[1.06] line-clamp-2">
+          <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-black tracking-tight text-white leading-[1.06] line-clamp-2">
             {active.title}
-          </h1>
+          </h2>
 
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed line-clamp-2 max-w-2xl">
             {active.intro}

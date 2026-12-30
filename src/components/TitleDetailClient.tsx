@@ -1306,8 +1306,43 @@ export function TitleDetailClient({
               mediaType={title.type}
               titleName={title.title}
               isOverallSeriesVerdict={isMultiSeasonSeries}
+              updatedAt={title.updatedAt ?? title.createdAt}
             />
           )}
+
+          {/* Compact Editorial & Scoring Methodology Note */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#10131d]/70 px-5 py-4">
+            <div className="flex items-start gap-3 min-w-0 max-w-3xl">
+              <Info className="h-4 w-4 text-yellow-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-zinc-200">
+                  How Our Scoring Works
+                </p>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  All verdicts use our 21-step 0–5 watch scale.{" "}
+                  <strong className="text-purple-300">Approved Critics</strong>{" "}
+                  are human-vetted and isolated from audience scores (with early
+                  press-screening access), while{" "}
+                  <strong className="text-indigo-300">The Room</strong> unlocks
+                  on release day (00:00 GMT) to prevent review-bombing.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 pl-7 md:pl-0">
+              <Link
+                href="/why-cinemontage"
+                className="inline-flex items-center gap-1 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3.5 py-1.5 text-xs font-bold text-yellow-300 hover:bg-yellow-400/20 transition whitespace-nowrap"
+              >
+                Our Scale →
+              </Link>
+              <Link
+                href="/critics/code-of-conduct"
+                className="inline-flex items-center gap-1 rounded-full border border-purple-400/30 bg-purple-500/12 px-3.5 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 transition whitespace-nowrap"
+              >
+                Critic Standards →
+              </Link>
+            </div>
+          </div>
 
         {/* Multi-Season Filter Strip for Approved Critics & The Room */}
         {!title.isUpcoming && isMultiSeasonSeries && (

@@ -25,6 +25,8 @@ import { useAuth } from "./AuthProvider";
 import { useTheme } from "./ThemeProvider";
 import { AppStoreBadge } from "./AppStoreBadge";
 import { UserAvatar } from "./UserAvatar";
+import type { PublicTitleDTO } from "@/lib/serializers";
+import { formatScore } from "@/lib/scoring";
 
 interface NotificationDTO {
   id: string;
@@ -55,6 +57,17 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  // Live instant search suggestions
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [suggestions, setSuggestions] = useState<PublicTitleDTO[]>([]);
+  const [closestSuggestions, setClosestSuggestions] = useState<PublicTitleDTO[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
+  const tabletSearchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   // Unified User Menu + Notifications state
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -102,9 +115,82 @@ export function Navbar() {
   // Close menus on route change
   useEffect(() => {
     setMobileOpen(false);
+    setMobileSearchOpen(false);
+    setSearchFocused(false);
     setUserMenuOpen(false);
     setMenuTab("menu");
   }, [pathname]);
+
+  // Debounced live autocomplete suggestions for Navbar search
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setSuggestions([]);
+      setClosestSuggestions([]);
+      setLoadingSuggestions(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoadingSuggestions(true);
+      try {
+        const res = await fetch(
+          `/api/titles?q=${encodeURIComponent(trimmed)}&includeUpcoming=true&limit=6`,
+          { signal: controller.signal, cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        setSuggestions(Array.isArray(data.titles) ? data.titles : []);
+        setClosestSuggestions(
+          Array.isArray(data.closestMatches) ? data.closestMatches.slice(0, 5) : []
+        );
+      } catch {
+        // aborted or network error
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingSuggestions(false);
+        }
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  // Close live search dropdown on outside click or Escape
+  useEffect(() => {
+    if (!searchFocused && !mobileSearchOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inDesktop = desktopSearchRef.current?.contains(target);
+      const inTablet = tabletSearchRef.current?.contains(target);
+      const inMobile = mobileSearchRef.current?.contains(target);
+      if (!inDesktop && !inTablet && !inMobile) {
+        setSearchFocused(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSearchFocused(false);
+        setMobileSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [searchFocused, mobileSearchOpen]);
+
+  useEffect(() => {
+    if (mobileSearchOpen) {
+      setTimeout(() => mobileSearchInputRef.current?.focus(), 40);
+    }
+  }, [mobileSearchOpen]);
 
   // Close user menu on outside click or Escape
   useEffect(() => {
@@ -168,11 +254,106 @@ export function Navbar() {
     e.preventDefault();
     const trimmed = query.trim();
     setMobileOpen(false);
+    setMobileSearchOpen(false);
+    setSearchFocused(false);
     if (trimmed) {
       router.push(`/explore?q=${encodeURIComponent(trimmed)}`);
     } else {
       router.push("/explore");
     }
+  };
+
+  const renderSearchSuggestions = (fullWidth = false) => {
+    const trimmed = query.trim();
+    if (!searchFocused || trimmed.length < 2) return null;
+    const list = suggestions.length > 0 ? suggestions : closestSuggestions;
+    const isClosest = suggestions.length === 0 && closestSuggestions.length > 0;
+
+    return (
+      <div
+        className={`absolute ${
+          fullWidth ? "left-0 right-0" : "right-0 w-80 sm:w-96"
+        } mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[#0e111b]/98 shadow-2xl shadow-black/85 backdrop-blur-xl z-50`}
+      >
+        {loadingSuggestions && list.length === 0 ? (
+          <div className="px-4 py-3.5 text-xs text-zinc-400">
+            Searching catalog…
+          </div>
+        ) : list.length === 0 ? (
+          <div className="px-4 py-3.5 text-xs text-zinc-400">
+            No matches for &ldquo;{trimmed}&rdquo; — press Enter to explore all titles.
+          </div>
+        ) : (
+          <>
+            {isClosest && (
+              <div className="border-b border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-yellow-300">
+                Closest Matches
+              </div>
+            )}
+            <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
+              {list.map((item) => (
+                <Link
+                  key={item.id}
+                  href={`/title/${item.slug}`}
+                  onClick={() => {
+                    setSearchFocused(false);
+                    setMobileSearchOpen(false);
+                    setMobileOpen(false);
+                  }}
+                  className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-white/[0.06] transition"
+                >
+                  <img
+                    src={item.posterUrl}
+                    alt={item.title}
+                    className="h-11 w-8 shrink-0 rounded-md object-cover border border-white/10"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-white truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 truncate">
+                      {item.type === "TV_SERIES" ? "TV Series" : "Movie"} ·{" "}
+                      {item.releaseYear} · {item.language}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {item.isUpcoming ? (
+                      <span className="rounded-md border border-amber-400/35 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                        Soon
+                      </span>
+                    ) : (
+                      <>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${item.foundersCutVerdict.scoreBgClass}`}
+                        >
+                          {formatScore(item.foundersCutScore)}
+                        </span>
+                        {item.criticScore !== null && (
+                          <span className="inline-flex items-center gap-0.5 rounded-md border border-purple-400/35 bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-purple-200 tabular-nums">
+                            <Star className="h-2.5 w-2.5 fill-current" />
+                            {formatScore(item.criticScore)}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleSearch}
+              className="flex w-full items-center justify-between border-t border-white/10 bg-white/[0.03] px-3.5 py-2 text-[11px] font-bold text-yellow-300 hover:bg-white/[0.07] transition cursor-pointer"
+            >
+              <span className="truncate">
+                See all results for &ldquo;{trimmed}&rdquo;
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          </>
+        )}
+      </div>
+    );
   };
 
   const navLinkClass = (active: boolean) =>
@@ -185,7 +366,7 @@ export function Navbar() {
   const isHeroPage =
     pathname === "/" || pathname === "/movies" || pathname === "/series";
 
-  const overHero = !scrolled && isHeroPage && !mobileOpen;
+  const overHero = !scrolled && isHeroPage && !mobileOpen && !mobileSearchOpen;
 
   const renderUserDropdown = () => {
     if (!user || !userMenuOpen) return null;
@@ -454,16 +635,23 @@ export function Navbar() {
 
         {/* Desktop Right Controls (Ultra-Clean: Search · Theme · Single User Menu Pill) */}
         <div className="hidden xl:flex items-center gap-2.5 shrink-0">
-          <form onSubmit={handleSearch} className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search titles, cast..."
-              className="w-40 2xl:w-52 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs 2xl:text-sm text-white placeholder-zinc-400 focus:w-52 2xl:focus:w-64 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
-            />
-          </form>
+          <div ref={desktopSearchRef} className="relative">
+            <form onSubmit={handleSearch} className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+              <input
+                type="text"
+                value={query}
+                onFocus={() => setSearchFocused(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                placeholder="Search titles, cast..."
+                className="w-44 2xl:w-56 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-xs 2xl:text-sm text-white placeholder-zinc-400 focus:w-56 2xl:focus:w-72 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
+              />
+            </form>
+            {renderSearchSuggestions(false)}
+          </div>
 
           {/* Dark / Light Theme Toggle */}
           <button
@@ -546,16 +734,47 @@ export function Navbar() {
 
         {/* Phone (Portrait & Landscape) & Tablet Right Controls (< xl) */}
         <div className="flex xl:hidden items-center gap-1.5 sm:gap-2 shrink-0">
-          <form onSubmit={handleSearch} className="hidden md:block relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search titles..."
-              className="w-44 lg:w-56 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-sm text-white placeholder-zinc-400 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
-            />
-          </form>
+          <div ref={tabletSearchRef} className="hidden md:block relative">
+            <form onSubmit={handleSearch} className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+              <input
+                type="text"
+                value={query}
+                onFocus={() => setSearchFocused(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                placeholder="Search titles..."
+                className="w-44 lg:w-56 rounded-full border border-white/10 bg-white/5 pl-8 pr-3 py-1.5 text-sm text-white placeholder-zinc-400 focus:border-yellow-400/60 focus:bg-black/60 focus:outline-none transition-all"
+              />
+            </form>
+            {renderSearchSuggestions(false)}
+          </div>
+
+          {/* Dedicated Mobile Header Search Button (< md) */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setUserMenuOpen(false);
+              setMobileSearchOpen((prev) => !prev);
+              setSearchFocused(true);
+            }}
+            className={`flex md:hidden h-9 w-9 items-center justify-center rounded-full border transition cursor-pointer shrink-0 ${
+              mobileSearchOpen
+                ? "border-yellow-400/70 bg-yellow-400/20 text-yellow-300"
+                : "border-white/15 bg-white/10 text-white hover:border-yellow-400/50 hover:text-yellow-300"
+            }`}
+            title="Search titles & cast"
+            aria-label="Search titles & cast"
+          >
+            {mobileSearchOpen ? (
+              <X className="h-4 w-4" />
+            ) : (
+              <Search className="h-4 w-4" />
+            )}
+          </button>
 
           <button
             type="button"
@@ -587,7 +806,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => openAuthModal("register")}
-                className="rounded-full bg-yellow-400 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-300 transition cursor-pointer whitespace-nowrap"
+                className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:border-yellow-400/60 hover:text-yellow-300 transition cursor-pointer whitespace-nowrap"
               >
                 Join
               </button>
@@ -636,6 +855,7 @@ export function Navbar() {
             type="button"
             onClick={() => {
               setUserMenuOpen(false);
+              setMobileSearchOpen(false);
               setMobileOpen((prev) => !prev);
             }}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white hover:bg-white/15 transition cursor-pointer shrink-0"
@@ -649,6 +869,43 @@ export function Navbar() {
           </button>
         </div>
       </div>
+
+      {/* Expandable Mobile Header Search Bar (< md) */}
+      {mobileSearchOpen && (
+        <div
+          ref={mobileSearchRef}
+          className="md:hidden border-t border-white/10 bg-[#08090d]/98 px-4 py-3 backdrop-blur-xl"
+        >
+          <div className="relative">
+            <form onSubmit={handleSearch} className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-yellow-400" />
+              <input
+                ref={mobileSearchInputRef}
+                type="text"
+                value={query}
+                onFocus={() => setSearchFocused(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                placeholder="Search movies, TV shows, cast..."
+                className="w-full rounded-xl border border-yellow-400/45 bg-white/5 pl-10 pr-10 py-2.5 text-sm text-white placeholder-zinc-400 focus:border-yellow-400 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </form>
+            {renderSearchSuggestions(true)}
+          </div>
+        </div>
+      )}
 
       {/* Mobile & Tablet Slide-Down Drawer (< xl) */}
       {mobileOpen && (

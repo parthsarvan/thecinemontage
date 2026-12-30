@@ -123,6 +123,19 @@ interface FoundersCutReviewCardProps {
   mediaType: MediaType;
   titleName: string;
   isOverallSeriesVerdict?: boolean;
+  updatedAt?: string;
+}
+
+function formatEditorialDate(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export function FoundersCutReviewCard({
@@ -131,8 +144,10 @@ export function FoundersCutReviewCard({
   mediaType,
   titleName,
   isOverallSeriesVerdict = false,
+  updatedAt,
 }: FoundersCutReviewCardProps) {
   const [readerOpen, setReaderOpen] = useState(false);
+  const formattedUpdated = formatEditorialDate(updatedAt);
 
   const parsed = parseEditorialReview(reviewText);
   const verdict = getVerdict(score, mediaType);
@@ -251,12 +266,18 @@ export function FoundersCutReviewCard({
                       Founders
                     </span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5">
+                  <p className="text-[11px] text-zinc-400 flex flex-wrap items-center gap-1.5 mt-0.5">
                     <span>
                       {isOverallSeriesVerdict
-                        ? "Overall Series Verdict • Covers all seasons"
-                        : "theCineMontage Official Critic Review"}
+                        ? "By The Sarvan Brothers • Overall Series Verdict"
+                        : "By The Sarvan Brothers • Official Verdict"}
                     </span>
+                    {formattedUpdated && (
+                      <>
+                        <span>•</span>
+                        <span>Updated {formattedUpdated}</span>
+                      </>
+                    )}
                     <span>•</span>
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
@@ -373,7 +394,9 @@ export function FoundersCutReviewCard({
                     </span>
                   </div>
                   <p className="text-xs font-bold text-white truncate">
-                    By The Sarvan Brothers · {parsed.readingMinutes} min read
+                    By The Sarvan Brothers
+                    {formattedUpdated ? ` · Updated ${formattedUpdated}` : ""} ·{" "}
+                    {parsed.readingMinutes} min read
                   </p>
                 </div>
               </div>

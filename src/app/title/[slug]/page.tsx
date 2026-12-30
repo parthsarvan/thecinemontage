@@ -214,6 +214,17 @@ export default async function TitleDetailPage({
         worstRating: 0,
         ratingCount: publicTitle.roomReviewCount,
       };
+    } else if (
+      publicTitle.criticScore !== null &&
+      publicTitle.criticReviewCount > 0
+    ) {
+      schemaObject.aggregateRating = {
+        "@type": "AggregateRating",
+        ratingValue: publicTitle.criticScore,
+        bestRating: 5,
+        worstRating: 0,
+        ratingCount: publicTitle.criticReviewCount,
+      };
     }
   }
 
