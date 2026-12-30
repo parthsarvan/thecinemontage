@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { extractSafeUrls } from "@/lib/critics";
+import { resolvePublicCriticLinks } from "@/lib/critics";
 import { snapToSteppedScale } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,7 @@ export async function GET() {
         avatarUrl: true,
         criticPublication: true,
         criticApprovedAt: true,
+        criticProfileLinks: true,
         createdAt: true,
         reviews: {
           select: { score: true },
@@ -57,7 +58,11 @@ export async function GET() {
           app?.publicationName?.trim() ||
           "Independent Critic",
         existingPlatforms: app?.existingPlatforms?.trim() || null,
-        portfolioUrls: extractSafeUrls(app?.portfolioLinks),
+        portfolioUrls: resolvePublicCriticLinks(
+          c.criticProfileLinks,
+          app?.portfolioLinks,
+          4
+        ).map((item) => item.url),
         reviewCount,
         avgScore,
         approvedAt: (c.criticApprovedAt ?? c.createdAt).toISOString(),

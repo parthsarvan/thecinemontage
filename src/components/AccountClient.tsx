@@ -23,6 +23,9 @@ import {
   Send,
   Star,
   Camera,
+  Link2,
+  Clock,
+  FileText,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
@@ -63,6 +66,11 @@ interface AccountDetails {
   isCritic: boolean;
   criticPublication: string | null;
   criticApprovedAt: string | null;
+  criticBio?: string | null;
+  approvedCriticLinks?: Array<{ url: string; label: string }>;
+  hasPendingCriticLinks?: boolean;
+  pendingCriticLinks?: Array<{ url: string; label: string }>;
+  pendingCriticLinksAt?: string | null;
   approvedImportDomains?: string[];
   approvedImportScopes?: Array<{
     kind: "DOMAIN" | "AUTHOR_PATH";
@@ -233,6 +241,16 @@ export function AccountClient() {
   const [criticError, setCriticError] = useState<string | null>(null);
   const [criticFeedback, setCriticFeedback] = useState<string | null>(null);
 
+  // Approved Critic Public Bio & Official Links (admin-verified) state
+  const [publicCriticBio, setPublicCriticBio] = useState("");
+  const [savingCriticBio, setSavingCriticBio] = useState(false);
+  const [criticBioFeedback, setCriticBioFeedback] = useState<string | null>(null);
+  const [criticBioError, setCriticBioError] = useState<string | null>(null);
+  const [criticLinksInput, setCriticLinksInput] = useState("");
+  const [submittingLinks, setSubmittingLinks] = useState(false);
+  const [linksFeedback, setLinksFeedback] = useState<string | null>(null);
+  const [linksError, setLinksError] = useState<string | null>(null);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
@@ -255,6 +273,18 @@ export function AccountClient() {
       const data = await accRes.json();
       setAccount(data.account);
       setDisplayName(data.account.name);
+      if (data.account.isCritic) {
+        setPublicCriticBio(data.account.criticBio ?? "");
+        const initialLinks =
+          data.account.hasPendingCriticLinks &&
+          Array.isArray(data.account.pendingCriticLinks) &&
+          data.account.pendingCriticLinks.length > 0
+            ? data.account.pendingCriticLinks.map((l: { url: string }) => l.url)
+            : Array.isArray(data.account.approvedCriticLinks)
+              ? data.account.approvedCriticLinks.map((l: { url: string }) => l.url)
+              : [];
+        setCriticLinksInput(initialLinks.join("\n"));
+      }
 
       if (wlRes.ok) {
         const wlData = await wlRes.json();
@@ -281,6 +311,86 @@ export function AccountClient() {
       setLoadingAccount(false);
     }
   }, [user, authLoading, loadAccount]);
+
+  const handleSaveCriticBio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCriticBio(true);
+    setCriticBioError(null);
+    setCriticBioFeedback(null);
+    try {
+      const res = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ criticBio: publicCriticBio }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCriticBioError(data.error || "Could not save critic bio.");
+        return;
+      }
+      setPublicCriticBio(data.criticBio ?? "");
+      setCriticBioFeedback(
+        data.criticBio
+          ? "Bio saved! It is now live on your public critic profile."
+          : "Bio cleared from your public critic profile."
+      );
+      await loadAccount();
+    } catch {
+      setCriticBioError("Network error while saving bio.");
+    } finally {
+      setSavingCriticBio(false);
+    }
+  };
+
+  const handleSubmitCriticLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingLinks(true);
+    setLinksError(null);
+    setLinksFeedback(null);
+    try {
+      const res = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pendingCriticLinks: criticLinksInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLinksError(data.error || "Could not submit profile links.");
+        return;
+      }
+      const skippedMsg =
+        data.skippedCompetitorCount > 0
+          ? ` (${data.skippedCompetitorCount} third-party rating site link${data.skippedCompetitorCount === 1 ? " was" : "s were"} excluded.)`
+          : "";
+      setLinksFeedback(
+        `Submitted for quick ownership verification! Once approved, your links will appear live on your critic profile and directory card.${skippedMsg}`
+      );
+      await loadAccount();
+    } catch {
+      setLinksError("Network error while submitting links.");
+    } finally {
+      setSubmittingLinks(false);
+    }
+  };
+
+  const handleWithdrawPendingLinks = async () => {
+    setSubmittingLinks(true);
+    setLinksError(null);
+    setLinksFeedback(null);
+    try {
+      const res = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cancelPendingLinks: true }),
+      });
+      if (res.ok) {
+        setLinksFeedback("Pending link request withdrawn.");
+        await loadAccount();
+      }
+    } finally {
+      setSubmittingLinks(false);
+    }
+  };
 
   const handleSendVerificationCode = async () => {
     setSendingCode(true);
@@ -880,6 +990,174 @@ export function AccountClient() {
             </button>
           )}
         </div>
+
+        {/* Approved Critic Public Bio (Instant Save) + Official Links (Admin-Verified) */}
+        {account.isCritic && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-white/10">
+            {/* Public Bio Card */}
+            <form
+              onSubmit={handleSaveCriticBio}
+              className="rounded-xl border border-white/10 bg-[#08090d] p-4 space-y-3 flex flex-col justify-between"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5 text-purple-300" />
+                    Public Critic Bio
+                  </label>
+                  <span className="text-[10px] font-bold text-emerald-300 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5">
+                    Instant Save
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  Introduce yourself and your publication. Saved immediately and shown right under your name on your{" "}
+                  <Link
+                    href={`/member/${account.userId}`}
+                    className="text-yellow-300 hover:underline font-semibold"
+                  >
+                    public critic profile
+                  </Link>
+                  .
+                </p>
+                <textarea
+                  value={publicCriticBio}
+                  onChange={(e) => setPublicCriticBio(e.target.value)}
+                  maxLength={500}
+                  rows={4}
+                  placeholder="Film & TV critic writing at Your Outlet. Covering indie cinema, sci-fi, and theatrical releases..."
+                  className="w-full rounded-xl border border-white/10 bg-[#10131d] px-3 py-2.5 text-xs text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none resize-y"
+                />
+                <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                  <span>Shown publicly on your profile</span>
+                  <span className="tabular-nums">
+                    {publicCriticBio.length} / 500
+                  </span>
+                </div>
+                {criticBioError && (
+                  <p className="text-[11px] text-rose-300">{criticBioError}</p>
+                )}
+                {criticBioFeedback && (
+                  <p className="text-[11px] text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    {criticBioFeedback}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingCriticBio}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-500 px-4 py-2 text-xs font-black text-white hover:bg-purple-400 disabled:opacity-50 transition cursor-pointer self-start"
+              >
+                {savingCriticBio && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Save Public Bio
+              </button>
+            </form>
+
+            {/* Official Profile Links Card (Admin Approval Required) */}
+            <form
+              onSubmit={handleSubmitCriticLinks}
+              className="rounded-xl border border-white/10 bg-[#08090d] p-4 space-y-3 flex flex-col justify-between"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Link2 className="h-3.5 w-3.5 text-yellow-300" />
+                    Official Profile Links
+                  </label>
+                  <span className="text-[10px] font-bold text-amber-200 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5">
+                    Verified by Team
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  Add your own website, YouTube channel, podcast, Substack, Linktree, or social profiles (1 URL per line, up to 6). We verify ownership before publishing. Third-party rating sites (IMDb, Letterboxd, Rotten Tomatoes) aren&apos;t shown publicly.
+                </p>
+
+                {/* Currently Live Approved Links */}
+                {(account.approvedCriticLinks ?? []).length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                      Currently Live on Your Profile
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(account.approvedCriticLinks ?? []).map((link) => (
+                        <a
+                          key={link.url}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20 transition"
+                        >
+                          {link.label}
+                          <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Pending Approval Banner */}
+                {account.hasPendingCriticLinks && (
+                  <div className="rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-200">
+                        <Clock className="h-3 w-3" />
+                        Pending Founder Verification
+                      </span>
+                      <button
+                        type="button"
+                        disabled={submittingLinks}
+                        onClick={handleWithdrawPendingLinks}
+                        className="text-[10px] font-bold text-zinc-300 hover:text-white underline cursor-pointer"
+                      >
+                        Withdraw
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(account.pendingCriticLinks ?? []).map((link) => (
+                        <span
+                          key={link.url}
+                          className="rounded-full border border-amber-300/30 bg-black/30 px-2 py-0.5 text-[10px] font-semibold text-amber-100"
+                        >
+                          {link.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <textarea
+                  value={criticLinksInput}
+                  onChange={(e) => setCriticLinksInput(e.target.value)}
+                  rows={3}
+                  placeholder={"https://yoursite.com\nhttps://youtube.com/@yourchannel\nhttps://instagram.com/yourhandle"}
+                  className="w-full rounded-xl border border-white/10 bg-[#10131d] px-3 py-2.5 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none resize-y"
+                />
+
+                {linksError && (
+                  <p className="text-[11px] text-rose-300">{linksError}</p>
+                )}
+                {linksFeedback && (
+                  <p className="text-[11px] text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    {linksFeedback}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingLinks}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-4 py-2 text-xs font-black text-black hover:bg-yellow-300 disabled:opacity-50 transition cursor-pointer self-start"
+              >
+                {submittingLinks && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {account.hasPendingCriticLinks
+                  ? "Update Pending Links"
+                  : "Submit Links for Approval"}
+              </button>
+            </form>
+          </div>
+        )}
 
         {!account.isCritic && criticApp && (
           <div className="rounded-xl border border-white/10 bg-[#08090d] p-4 text-xs space-y-1.5">

@@ -352,3 +352,95 @@ export async function sendCriticDecisionEmail(params: {
     return { delivered: false };
   }
 }
+
+/**
+ * Notifies the Founder via Resend when an Approved Critic submits updated
+ * profile links for ownership verification before going live.
+ */
+export async function sendCriticLinksPendingEmailToFounder(params: {
+  criticName: string;
+  criticEmail: string;
+  publication: string | null;
+  requestedLinks: string[];
+}): Promise<{ delivered: boolean }> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from =
+    process.env.EMAIL_FROM?.trim() ||
+    "theCineMontage <noreply@thecinemontage.com>";
+  const founderEmail =
+    process.env.FOUNDER_NOTIFICATION_EMAIL?.trim() || "parth.sarvan@icloud.com";
+
+  if (!apiKey) {
+    if (process.env.NODE_ENV !== "production") {
+      console.log(
+        `\n[DEV CRITIC LINKS REQUEST -> ${founderEmail}] Critic: ${params.criticName} (${params.criticEmail}) | Links: ${params.requestedLinks.join(", ")}\n`
+      );
+      return { delivered: true };
+    }
+    return { delivered: false };
+  }
+
+  const safeName = escapeHtml(params.criticName);
+  const safeOutlet = escapeHtml(params.publication || "Approved Critic");
+  const linksHtml = params.requestedLinks
+    .map(
+      (url) =>
+        `<li style="margin:4px 0;"><a href="${escapeHtml(url)}" style="color:#38bdf8;text-decoration:underline;">${escapeHtml(url)}</a></li>`
+    )
+    .join("");
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background-color:#08090d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f5f7fa;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#08090d;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#10131d;border:1px solid #232838;border-radius:20px;overflow:hidden;">
+            <tr><td style="height:4px;background:linear-gradient(90deg,#a855f7,#f5c518);"></td></tr>
+            <tr>
+              <td style="padding:28px;">
+                <p style="margin:0 0 8px;font-size:11px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#f5c518;">
+                  Critic Profile Links Verification
+                </p>
+                <h1 style="margin:0 0 12px;font-size:20px;font-weight:900;color:#ffffff;">
+                  ${safeName} (${safeOutlet}) requested profile links
+                </h1>
+                <p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#cbd5e1;">
+                  Review and verify these links belong to ${safeName}, then approve or decline them in Admin Studio:
+                </p>
+                <ul style="margin:0 0 20px;padding:12px 18px;background:#08090d;border:1px solid #1e2433;border-radius:12px;font-size:13px;">
+                  ${linksHtml || "<li style='color:#94a3b8;'>Clear all public links</li>"}
+                </ul>
+                <a href="https://thecinemontage.com/admin" style="display:inline-block;padding:11px 20px;background-color:#f5c518;color:#000000;font-size:13px;font-weight:900;text-decoration:none;border-radius:10px;">
+                  Review in Admin Studio →
+                </a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  try {
+    const res = await fetch(RESEND_API_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [founderEmail],
+        reply_to: params.criticEmail,
+        subject: `Critic Profile Links Pending Approval: ${params.criticName}`,
+        html,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+    return { delivered: res.ok };
+  } catch {
+    return { delivered: false };
+  }
+}

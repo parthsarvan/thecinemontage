@@ -10,7 +10,7 @@ import {
   Scale,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { extractSafeUrls, formatCriticLinkLabel } from "@/lib/critics";
+import { resolvePublicCriticLinks } from "@/lib/critics";
 import { snapToSteppedScale } from "@/lib/scoring";
 import {
   CriticsDirectoryClient,
@@ -35,6 +35,7 @@ export default async function CriticsDirectoryPage() {
       avatarUrl: true,
       criticPublication: true,
       criticApprovedAt: true,
+      criticProfileLinks: true,
       createdAt: true,
       reviews: {
         select: { score: true },
@@ -84,10 +85,11 @@ export default async function CriticsDirectoryPage() {
         app?.publicationName?.trim() ||
         "Independent Critic",
       platforms,
-      portfolioUrls: extractSafeUrls(app?.portfolioLinks).map((url) => ({
-        url,
-        label: formatCriticLinkLabel(url),
-      })),
+      portfolioUrls: resolvePublicCriticLinks(
+        c.criticProfileLinks,
+        app?.portfolioLinks,
+        4
+      ),
       reviewCount,
       avgScore,
       approvedDate: (c.criticApprovedAt ?? c.createdAt).toLocaleDateString(

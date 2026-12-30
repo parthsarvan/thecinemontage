@@ -42,6 +42,10 @@ model User {
   isCritic                  Boolean            @default(false)
   criticPublication         String?
   criticApprovedAt          DateTime?
+  criticBio                 String?
+  criticProfileLinks        String?
+  pendingCriticLinks        String?
+  pendingCriticLinksAt      DateTime?
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
   reviews            RoomReview[]

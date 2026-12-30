@@ -41,6 +41,52 @@ export function extractSafeUrls(
   return Array.from(unique).slice(0, maxUrls);
 }
 
+export const COMPETITOR_AGGREGATOR_HOSTS = [
+  "rottentomatoes.com",
+  "imdb.com",
+  "letterboxd.com",
+  "boxd.it",
+  "metacritic.com",
+  "themoviedb.org",
+  "trakt.tv",
+  "fandango.com",
+];
+
+export function isCompetitorAggregatorUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
+    return COMPETITOR_AGGREGATOR_HOSTS.some(
+      (blocked) => host === blocked || host.endsWith(`.${blocked}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function extractPublicCriticUrls(
+  raw: string | null | undefined,
+  maxUrls = 6
+): string[] {
+  return extractSafeUrls(raw, 20)
+    .filter((url) => !isCompetitorAggregatorUrl(url))
+    .slice(0, maxUrls);
+}
+
+export function resolvePublicCriticLinks(
+  approvedOverride: string | null | undefined,
+  fallbackApplicationLinks: string | null | undefined,
+  maxUrls = 6
+): Array<{ url: string; label: string }> {
+  const source =
+    approvedOverride !== null && approvedOverride !== undefined
+      ? approvedOverride
+      : fallbackApplicationLinks;
+  return extractPublicCriticUrls(source, maxUrls).map((url) => ({
+    url,
+    label: formatCriticLinkLabel(url),
+  }));
+}
+
 export function formatCriticLinkLabel(url: string): string {
   try {
     const parsed = new URL(url);
@@ -58,6 +104,7 @@ export function formatCriticLinkLabel(url: string): string {
     if (host.includes("tiktok.com")) return "TikTok";
     if (host.includes("facebook.com")) return "Facebook";
     if (host.includes("x.com") || host.includes("twitter.com")) return "X";
+    if (host.includes("spotify.com") || host.includes("podcasts.apple.com")) return "Podcast";
     return parsed.hostname.replace(/^www\./i, "");
   } catch {
     return "Website";

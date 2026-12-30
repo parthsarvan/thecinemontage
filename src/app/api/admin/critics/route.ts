@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { extractVerifiedImportDomains } from "@/lib/criticImporter";
+import {
+  extractPublicCriticUrls,
+  formatCriticLinkLabel,
+  resolvePublicCriticLinks,
+} from "@/lib/critics";
 
 export async function GET() {
   try {
@@ -36,6 +41,16 @@ export async function GET() {
           email: true,
           criticPublication: true,
           criticApprovedAt: true,
+          criticBio: true,
+          criticProfileLinks: true,
+          pendingCriticLinks: true,
+          pendingCriticLinksAt: true,
+          criticApplications: {
+            where: { status: "APPROVED" },
+            orderBy: { reviewedAt: "desc" },
+            take: 1,
+            select: { portfolioLinks: true },
+          },
           _count: { select: { reviews: true } },
         },
       }),
@@ -67,14 +82,33 @@ export async function GET() {
         reviewedAt: a.reviewedAt?.toISOString() ?? null,
         createdAt: a.createdAt.toISOString(),
       })),
-      approvedCritics: approvedCritics.map((c) => ({
-        userId: c.id,
-        name: c.name,
-        email: c.email,
-        publication: c.criticPublication,
-        approvedAt: c.criticApprovedAt?.toISOString() ?? null,
-        reviewCount: c._count.reviews,
-      })),
+      approvedCritics: approvedCritics.map((c) => {
+        const liveLinks = resolvePublicCriticLinks(
+          c.criticProfileLinks,
+          c.criticApplications[0]?.portfolioLinks,
+          6
+        );
+        const pendingLinks =
+          c.pendingCriticLinks !== null
+            ? extractPublicCriticUrls(c.pendingCriticLinks, 6).map((url) => ({
+                url,
+                label: formatCriticLinkLabel(url),
+              }))
+            : [];
+        return {
+          userId: c.id,
+          name: c.name,
+          email: c.email,
+          publication: c.criticPublication,
+          approvedAt: c.criticApprovedAt?.toISOString() ?? null,
+          reviewCount: c._count.reviews,
+          criticBio: c.criticBio ?? null,
+          liveLinks,
+          hasPendingLinks: c.pendingCriticLinks !== null,
+          pendingLinks,
+          pendingLinksAt: c.pendingCriticLinksAt?.toISOString() ?? null,
+        };
+      }),
     });
   } catch (error) {
     console.error("GET /api/admin/critics error:", error);

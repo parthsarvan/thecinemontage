@@ -10,6 +10,14 @@ import {
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { recalculateTitleScores } from "@/lib/recalculateScores";
 import { getApprovedCriticScopes } from "@/lib/criticImporter";
+import {
+  extractPublicCriticUrls,
+  extractSafeUrls,
+  formatCriticLinkLabel,
+  isCompetitorAggregatorUrl,
+  resolvePublicCriticLinks,
+} from "@/lib/critics";
+import { sendCriticLinksPendingEmailToFounder } from "@/lib/email";
 
 export async function GET() {
   try {
@@ -31,6 +39,16 @@ export async function GET() {
         isCritic: true,
         criticPublication: true,
         criticApprovedAt: true,
+        criticBio: true,
+        criticProfileLinks: true,
+        pendingCriticLinks: true,
+        pendingCriticLinksAt: true,
+        criticApplications: {
+          where: { status: "APPROVED" },
+          orderBy: { reviewedAt: "desc" },
+          take: 1,
+          select: { portfolioLinks: true },
+        },
         googleSub: true,
         appleSub: true,
         createdAt: true,
@@ -60,6 +78,20 @@ export async function GET() {
       ? await getApprovedCriticScopes(user.id)
       : [];
     const approvedImportDomains = approvedImportScopes.map((s) => s.label);
+    const approvedCriticLinks = user.isCritic
+      ? resolvePublicCriticLinks(
+          user.criticProfileLinks,
+          user.criticApplications[0]?.portfolioLinks,
+          6
+        )
+      : [];
+    const pendingCriticLinks =
+      user.isCritic && user.pendingCriticLinks !== null
+        ? extractPublicCriticUrls(user.pendingCriticLinks, 6).map((url) => ({
+            url,
+            label: formatCriticLinkLabel(url),
+          }))
+        : [];
 
     return NextResponse.json({
       account: {
@@ -76,6 +108,13 @@ export async function GET() {
         criticPublication: user.criticPublication,
         criticApprovedAt: user.criticApprovedAt
           ? user.criticApprovedAt.toISOString()
+          : null,
+        criticBio: user.isCritic ? user.criticBio ?? "" : null,
+        approvedCriticLinks,
+        hasPendingCriticLinks: user.isCritic && user.pendingCriticLinks !== null,
+        pendingCriticLinks,
+        pendingCriticLinksAt: user.pendingCriticLinksAt
+          ? user.pendingCriticLinksAt.toISOString()
           : null,
         approvedImportDomains,
         approvedImportScopes,
@@ -108,6 +147,129 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
+
+    // 1. Approved Critic Public Bio (instant save, max 500 chars)
+    if (body.criticBio !== undefined) {
+      const current = await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { id: true, isCritic: true },
+      });
+      if (!current?.isCritic) {
+        return NextResponse.json(
+          { error: "Critic bio is available to Approved Critics." },
+          { status: 403 }
+        );
+      }
+      const cleanedBio = String(body.criticBio ?? "")
+        .replace(/\r\n/g, "\n")
+        .trim();
+      if (cleanedBio.length > 500) {
+        return NextResponse.json(
+          { error: "Critic bio must be 500 characters or fewer." },
+          { status: 400 }
+        );
+      }
+      await prisma.user.update({
+        where: { id: session.userId },
+        data: { criticBio: cleanedBio || null },
+      });
+      return NextResponse.json({ ok: true, criticBio: cleanedBio });
+    }
+
+    // 2. Approved Critic Withdraw Pending Links
+    if (body.cancelPendingLinks === true) {
+      await prisma.user.update({
+        where: { id: session.userId },
+        data: { pendingCriticLinks: null, pendingCriticLinksAt: null },
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    // 3. Approved Critic Submit Official Profile Links (queued for Founder approval)
+    if (body.pendingCriticLinks !== undefined) {
+      const current = await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          isCritic: true,
+          criticPublication: true,
+        },
+      });
+      if (!current?.isCritic) {
+        return NextResponse.json(
+          { error: "Official profile links are available to Approved Critics." },
+          { status: 403 }
+        );
+      }
+
+      const raw = String(body.pendingCriticLinks ?? "").trim();
+      if (!raw) {
+        return NextResponse.json(
+          {
+            error:
+              "Paste at least one link to your website, YouTube channel, podcast, or social profile.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const parsedAll = extractSafeUrls(raw, 20);
+      if (parsedAll.length === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Please enter valid website or channel URLs (for example: https://yoursite.com or https://youtube.com/@yourchannel).",
+          },
+          { status: 400 }
+        );
+      }
+
+      const blockedLinks = parsedAll.filter((u) => isCompetitorAggregatorUrl(u));
+      const allowedLinks = parsedAll
+        .filter((u) => !isCompetitorAggregatorUrl(u))
+        .slice(0, 6);
+
+      if (allowedLinks.length === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Third-party rating sites (Rotten Tomatoes, IMDb, Letterboxd, TMDB, Metacritic) aren't displayed publicly on critic profiles. Please share your own website, YouTube channel, podcast, Substack, or social profiles.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const normalizedText = allowedLinks.join("\n");
+      const now = new Date();
+      await prisma.user.update({
+        where: { id: session.userId },
+        data: {
+          pendingCriticLinks: normalizedText,
+          pendingCriticLinksAt: now,
+        },
+      });
+
+      await sendCriticLinksPendingEmailToFounder({
+        criticName: current.name,
+        criticEmail: current.email,
+        publication: current.criticPublication,
+        requestedLinks: allowedLinks,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        pendingCriticLinks: allowedLinks.map((url) => ({
+          url,
+          label: formatCriticLinkLabel(url),
+        })),
+        pendingCriticLinksAt: now.toISOString(),
+        skippedCompetitorCount: blockedLinks.length,
+      });
+    }
+
+    // 4. Standard Display Name Update
     const name = String(body.name ?? "").trim();
 
     if (name.length < 2 || name.length > 60) {
@@ -143,7 +305,7 @@ export async function PATCH(request: Request) {
   } catch (error) {
     console.error("PATCH /api/account error:", error);
     return NextResponse.json(
-      { error: "Failed to update display name." },
+      { error: "Failed to update account." },
       { status: 500 }
     );
   }

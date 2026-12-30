@@ -7,7 +7,9 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Link2,
   Loader2,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -42,6 +44,11 @@ interface ApprovedCriticItem {
   publication: string | null;
   approvedAt: string | null;
   reviewCount: number;
+  criticBio: string | null;
+  liveLinks: Array<{ url: string; label: string }>;
+  hasPendingLinks: boolean;
+  pendingLinks: Array<{ url: string; label: string }>;
+  pendingLinksAt: string | null;
 }
 
 interface PendingCriticTitleItem {
@@ -69,6 +76,8 @@ export function AdminCriticsPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingQueue, setSyncingQueue] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingLinksUserId, setEditingLinksUserId] = useState<string | null>(null);
+  const [linksDraft, setLinksDraft] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -170,7 +179,44 @@ export function AdminCriticsPanel() {
     }
   };
 
+  const handleLinkAction = async (
+    userId: string,
+    action: "APPROVE" | "DECLINE" | "UPDATE",
+    links?: string
+  ) => {
+    setBusyId(`links-${userId}`);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/critics/links", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, action, ...(links !== undefined ? { links } : {}) }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update critic profile links.");
+        return;
+      }
+      setEditingLinksUserId(null);
+      setLinksDraft("");
+      setFeedback(
+        action === "APPROVE"
+          ? "Profile links approved & published live (and synced with their Critic Importer)."
+          : action === "DECLINE"
+            ? "Pending link request declined."
+            : "Critic public profile links updated."
+      );
+      await loadCritics();
+    } catch {
+      setError("Network error while updating critic profile links.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const pendingCount = applications.filter((a) => a.status === "PENDING").length;
+  const pendingLinksCount = approvedCritics.filter((c) => c.hasPendingLinks).length;
 
   return (
     <section className="rounded-2xl border border-purple-400/25 bg-gradient-to-br from-[#151226] via-[#10131d] to-[#0d1019] p-5 sm:p-6 space-y-4">
@@ -182,6 +228,11 @@ export function AdminCriticsPanel() {
             {pendingCount > 0 && (
               <span className="rounded-full bg-yellow-400 px-2.5 py-0.5 text-[11px] font-black text-black tabular-nums">
                 {pendingCount} Pending
+              </span>
+            )}
+            {pendingLinksCount > 0 && (
+              <span className="rounded-full bg-amber-400/20 border border-amber-400/45 px-2.5 py-0.5 text-[11px] font-black text-amber-200 tabular-nums">
+                {pendingLinksCount} Link {pendingLinksCount === 1 ? "Request" : "Requests"}
               </span>
             )}
           </h2>
@@ -348,6 +399,200 @@ export function AdminCriticsPanel() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Approved Critics — Public Profile Links & Bio Management */}
+      {approvedCritics.length > 0 && (
+        <div className="pt-4 border-t border-white/10 space-y-3">
+          <div>
+            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+              <Link2 className="h-4 w-4 text-purple-300" />
+              Approved Critics — Public Links &amp; Bio ({approvedCritics.length})
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Approve or decline critic-submitted profile links (website, YouTube, podcast, socials) or edit any critic&apos;s public links directly. Third-party rating sites (IMDb/Letterboxd/RT) are automatically excluded from public display.
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            {approvedCritics.map((critic) => {
+              const isEditing = editingLinksUserId === critic.userId;
+              const isBusy = busyId === `links-${critic.userId}`;
+              return (
+                <div
+                  key={critic.userId}
+                  className={`rounded-xl border p-3.5 space-y-2.5 ${
+                    critic.hasPendingLinks
+                      ? "border-amber-400/45 bg-amber-500/[0.06]"
+                      : "border-white/10 bg-[#08090d]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/member/${critic.userId}`}
+                          className="text-xs font-extrabold text-white hover:text-yellow-300 transition"
+                        >
+                          {critic.name}
+                        </Link>
+                        {critic.publication && (
+                          <span className="rounded-full border border-purple-400/30 bg-purple-500/12 px-2 py-0.5 text-[10px] font-bold text-purple-200">
+                            {critic.publication}
+                          </span>
+                        )}
+                        {critic.hasPendingLinks && (
+                          <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-black">
+                            Links Pending Approval
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        {critic.email} · {critic.reviewCount} verdicts
+                      </p>
+                      {critic.criticBio && (
+                        <p className="text-[11px] text-zinc-300 mt-1 line-clamp-2">
+                          Bio: {critic.criticBio}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isEditing) {
+                          setEditingLinksUserId(null);
+                          setLinksDraft("");
+                        } else {
+                          setEditingLinksUserId(critic.userId);
+                          const seed = critic.hasPendingLinks
+                            ? critic.pendingLinks.map((l) => l.url)
+                            : critic.liveLinks.map((l) => l.url);
+                          setLinksDraft(seed.join("\n"));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer shrink-0"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      {isEditing ? "Close" : "Edit Links"}
+                    </button>
+                  </div>
+
+                  {/* Current Live Links */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
+                      Live:
+                    </span>
+                    {critic.liveLinks.length > 0 ? (
+                      critic.liveLinks.map((link) => (
+                        <a
+                          key={link.url}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20 transition"
+                        >
+                          {link.label}
+                          <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+                        </a>
+                      ))
+                    ) : (
+                      <span className="text-[11px] text-zinc-500">
+                        No public links yet
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Pending Link Approval Box */}
+                  {critic.hasPendingLinks && !isEditing && (
+                    <div className="rounded-lg border border-amber-400/35 bg-black/35 p-3 space-y-2">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                        Requested Links to Verify
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {critic.pendingLinks.map((link) => (
+                          <a
+                            key={link.url}
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20 transition"
+                          >
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                            <span>{link.url}</span>
+                          </a>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleLinkAction(critic.userId, "APPROVE")}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-emerald-500 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3 w-3" />
+                          )}
+                          Approve &amp; Publish
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleLinkAction(critic.userId, "DECLINE")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Inline Direct Link Editor */}
+                  {isEditing && (
+                    <div className="rounded-lg border border-white/10 bg-[#10131d] p-3 space-y-2">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Public Links (1 URL per line, up to 6 — competitors auto-filtered)
+                      </label>
+                      <textarea
+                        value={linksDraft}
+                        onChange={(e) => setLinksDraft(e.target.value)}
+                        rows={3}
+                        placeholder={"https://thecosmiccircus.com\nhttps://youtube.com/@thecosmiccircus"}
+                        className="w-full rounded-lg border border-white/10 bg-[#08090d] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleLinkAction(critic.userId, "UPDATE", linksDraft)
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-yellow-400 px-3 py-1.5 text-[11px] font-black text-black hover:bg-yellow-300 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                          Save Live Links
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingLinksUserId(null);
+                            setLinksDraft("");
+                          }}
+                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

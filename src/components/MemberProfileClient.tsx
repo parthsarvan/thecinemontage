@@ -455,6 +455,12 @@ export function MemberProfileClient({
                   })}
                 </div>
               )}
+
+              {member.isCritic && member.criticBio && (
+                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-2xl pt-1.5 whitespace-pre-line break-words">
+                  {member.criticBio}
+                </p>
+              )}
             </div>
           </div>
 
