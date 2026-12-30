@@ -95,7 +95,7 @@ export interface HomeFeed {
 /**
  * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with Option A fallback
  * (released movie <= 42 days old, tagged THEATER in watchProviders, not yet on STREAM/RENT/digital).
- * Excludes old re-screenings (> 120 days), streaming releases, and Rent-only VOD movies.
+ * Excludes stale releases (> 60 days), streaming releases, and Rent-only VOD movies.
  */
 export function isMovieInTheatersNow(
   title: PublicTitleDTO,
@@ -104,8 +104,8 @@ export function isMovieInTheatersNow(
   if (title.type !== "MOVIE" || title.isUpcoming) return false;
 
   const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
-  // Exclude archival re-screenings and stale TMDB now_playing leftovers (> 4 months old)
-  if (ageDays > 120) return false;
+  // Cap wide theatrical runs at 60 days so finished releases drop off cleanly
+  if (ageDays > 60) return false;
 
   const todayIso = now.toISOString().slice(0, 10);
   const providers = title.watchProviders ?? [];
@@ -130,6 +130,33 @@ export function isMovieInTheatersNow(
   // Option A fallback: Recently released movie tagged THEATER without streaming/rent/digital release yet
   if (ageDays < -7 || ageDays > 42) return false;
   return hasTheaterProvider && !hasRentProvider && !digitalAlreadyOut;
+}
+
+/**
+ * Region-specific theatrical freshness check:
+ * - Wide / domestic releases: up to 60 days (via `isMovieInTheatersNow`)
+ * - Non-English diaspora/limited releases in US or UK (`US` / `GB`): 14-day window,
+ *   because limited regional screenings in US/UK typically wrap after 1–2 weekends
+ *   while remaining active longer in their home markets (e.g. India).
+ */
+export function isMovieInTheatersForRegion(
+  title: PublicTitleDTO,
+  region: "US" | "IN" | "GB" | "GLOBAL",
+  now: Date = new Date()
+): boolean {
+  if (!isMovieInTheatersNow(title, now)) return false;
+  if (region === "GLOBAL") return true;
+  if (!title.nowPlayingRegions.includes(region)) return false;
+
+  if (region === "US" || region === "GB") {
+    const isEnglish = title.language.trim().toLowerCase() === "english";
+    if (!isEnglish) {
+      const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
+      if (ageDays > 14) return false;
+    }
+  }
+
+  return true;
 }
 
 /**

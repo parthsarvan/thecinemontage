@@ -17,6 +17,7 @@ import {
   Calendar,
 } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
+import { isMovieInTheatersForRegion } from "@/lib/feed";
 import { formatScore } from "@/lib/scoring";
 import {
   TICKET_REGION_OPTIONS,
@@ -112,11 +113,13 @@ export function BookTicketsClient({
     saveTicketRegion(next);
   };
 
-  // Strictly filter by selected market (`US` / `IN` / `GB`) when synced regional movies exist,
-  // so UK visitors only see movies actually playing in UK cinemas (never unshown regional titles).
+  // Strictly filter by selected market (`US` / `IN` / `GB`) using regional freshness windows
+  // (60 days for wide domestic releases, 14 days for limited non-English diaspora runs in US/UK).
   const regionMovies = useMemo(() => {
     if (region === "GLOBAL") return movies;
-    const matched = movies.filter((m) => m.nowPlayingRegions.includes(region));
+    const matched = movies.filter((m) =>
+      isMovieInTheatersForRegion(m, region)
+    );
     return matched.length > 0 ? matched : movies;
   }, [movies, region]);
 
@@ -128,9 +131,9 @@ export function BookTicketsClient({
       GLOBAL: movies.length,
     };
     for (const m of movies) {
-      if (m.nowPlayingRegions.includes("US")) map.US += 1;
-      if (m.nowPlayingRegions.includes("IN")) map.IN += 1;
-      if (m.nowPlayingRegions.includes("GB")) map.GB += 1;
+      if (isMovieInTheatersForRegion(m, "US")) map.US += 1;
+      if (isMovieInTheatersForRegion(m, "IN")) map.IN += 1;
+      if (isMovieInTheatersForRegion(m, "GB")) map.GB += 1;
     }
     return map;
   }, [movies]);

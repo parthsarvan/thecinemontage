@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Ticket, MapPin, ArrowRight } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
+import { isMovieInTheatersForRegion } from "@/lib/feed";
 import { PosterCard } from "./PosterCard";
 import {
   TICKET_REGION_OPTIONS,
@@ -44,9 +45,9 @@ export function InTheatersSpotlightGrid({
       GLOBAL: movies.length,
     };
     for (const m of movies) {
-      if (m.nowPlayingRegions.includes("US")) map.US += 1;
-      if (m.nowPlayingRegions.includes("IN")) map.IN += 1;
-      if (m.nowPlayingRegions.includes("GB")) map.GB += 1;
+      if (isMovieInTheatersForRegion(m, "US")) map.US += 1;
+      if (isMovieInTheatersForRegion(m, "IN")) map.IN += 1;
+      if (isMovieInTheatersForRegion(m, "GB")) map.GB += 1;
     }
     return map;
   }, [movies]);
@@ -54,7 +55,9 @@ export function InTheatersSpotlightGrid({
   // Filter strictly to selected market when synced regional movies exist; otherwise show all markets
   const { visibleMovies, totalForView, usingFallbackAll } = useMemo(() => {
     if (region !== "GLOBAL") {
-      const matched = movies.filter((m) => m.nowPlayingRegions.includes(region));
+      const matched = movies.filter((m) =>
+        isMovieInTheatersForRegion(m, region)
+      );
       if (matched.length > 0) {
         return {
           visibleMovies: matched.slice(0, 12),

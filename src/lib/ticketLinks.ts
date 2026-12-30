@@ -142,9 +142,9 @@ export function buildTicketLinks(
   region: TicketRegionCode
 ): TicketPartnerLink[] {
   const cleanTitle = title.trim();
-  // Natural unquoted "<Movie Title> showtimes" triggers Google's interactive local Showtimes widget
-  // (quotes or extra keywords like "UK cinema tickets" suppress the interactive showtime card).
-  const qShowtimes = encodeURIComponent(`${cleanTitle} showtimes`);
+  // Natural unquoted "<Movie Title> movie showtimes near me" reliably triggers Google's
+  // interactive local Showtimes widget — even for short or ambiguous titles like "King" or "INK".
+  const qShowtimes = encodeURIComponent(`${cleanTitle} movie showtimes near me`);
 
   if (region === "US") {
     return [
