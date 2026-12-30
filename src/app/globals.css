@@ -116,11 +116,14 @@ html[data-theme="light"] header[data-navbar-over-hero="false"] {
   box-shadow: 0 4px 20px rgba(15, 23, 42, 0.07) !important;
 }
 
-html[data-theme="light"] .bg-\[\#08090d\]\/98 {
+html[data-theme="light"] .bg-\[\#08090d\]\/98,
+html[data-theme="light"] .bg-\[\#08090d\]\/95,
+html[data-theme="light"] .bg-\[\#08090d\]\/90 {
   background-color: rgba(238, 240, 245, 0.98) !important;
 }
 
 html[data-theme="light"] .bg-\[\#10131d\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#10131d\]\/80:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#10131d\]\/70:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#10131d\]\/60:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#0d1019\]:not([data-cinema-hero="true"] *),
@@ -129,16 +132,22 @@ html[data-theme="light"] .bg-\[\#121623\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#121521\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#12141e\]\/95:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#12141e\]\/90:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0e111b\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0e111b\]\/80:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#0e111b\]\/98:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#0e111a\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#0e1017\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#11131b\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#111420\]\/95:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#111523\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#111524\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#131724\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#141827\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#151927\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#171b29\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0b0e17\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#0b0d14\]:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .bg-\[\#0b0d12\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#0a0d16\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#090b12\]:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .bg-\[\#090b12\]\/80:not([data-cinema-hero="true"] *),

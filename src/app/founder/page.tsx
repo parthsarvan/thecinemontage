@@ -86,7 +86,10 @@ export default async function FounderPage() {
                 alt="Parth and Raj Sarvan — The Sarvan Brothers, Founders of theCineMontage"
                 className="w-full aspect-[3/4] object-cover object-center transition duration-500 group-hover:scale-[1.02]"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pt-12 pb-3.5">
+              <div
+                data-keep-dark="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pt-12 pb-3.5"
+              >
                 <p className="text-xs font-extrabold tracking-wide text-white">
                   Parth &amp; Raj Sarvan
                 </p>
