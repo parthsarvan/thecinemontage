@@ -6,6 +6,7 @@ import { Ticket, MapPin, ArrowRight } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import { isMovieInTheatersForRegion } from "@/lib/feed";
 import { PosterCard } from "./PosterCard";
+import { PosterRow } from "./PosterRow";
 import {
   TICKET_REGION_OPTIONS,
   resolveClientTicketRegion,
@@ -13,16 +14,26 @@ import {
   type TicketRegionCode,
 } from "@/lib/ticketLinks";
 
+export interface LatestSectionConfig {
+  heading: string;
+  titles: PublicTitleDTO[];
+  latest30DayCount: number;
+  seeAllHref: string;
+  isMovieOnly: boolean;
+}
+
 interface InTheatersSpotlightGridProps {
   movies: PublicTitleDTO[];
   isMovieOnly?: boolean;
   initialRegion?: TicketRegionCode | null;
+  latestSection?: LatestSectionConfig;
 }
 
 export function InTheatersSpotlightGrid({
   movies,
   isMovieOnly = false,
   initialRegion = null,
+  latestSection,
 }: InTheatersSpotlightGridProps) {
   const [region, setRegion] = useState<TicketRegionCode>(
     initialRegion ?? "GLOBAL"
@@ -81,9 +92,21 @@ export function InTheatersSpotlightGrid({
   const activeRegionLabel =
     TICKET_REGION_OPTIONS.find((r) => r.code === region)?.shortLabel ?? "Global";
 
+  // Smart Visible-Only Dedup for Latest on theCineMontage:
+  // Exclude ONLY the exact <= 12 movie cards currently displayed above in the selected region's
+  // Movies in Theaters grid so zero cards repeat on screen AND zero new releases ever vanish!
+  const dedupedLatestTitles = useMemo(() => {
+    if (!latestSection) return [];
+    const visibleIds = new Set(visibleMovies.map((m) => m.id));
+    return latestSection.titles
+      .filter((t) => !visibleIds.has(t.id))
+      .slice(0, 30);
+  }, [latestSection, visibleMovies]);
+
   if (movies.length === 0) return null;
 
   return (
+    <>
     <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 md:pt-28 space-y-5">
       {/* Compact Static SEO H1 Value-Prop Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0e111b]/80 px-4 py-2.5">
@@ -163,5 +186,25 @@ export function InTheatersSpotlightGrid({
         ))}
       </div>
     </section>
+
+    {latestSection && dedupedLatestTitles.length > 0 && (
+      <div className="mt-8">
+        <PosterRow
+          heading={latestSection.heading}
+          subtitle={
+            latestSection.latest30DayCount > dedupedLatestTitles.length
+              ? `Showing ${dedupedLatestTitles.length} of ${latestSection.latest30DayCount} from the last 30 days · tap See All →`
+              : latestSection.latest30DayCount >= 14
+                ? `${latestSection.latest30DayCount} new releases from the last 30 days`
+                : latestSection.latest30DayCount > 0
+                  ? `Real latest releases — ${latestSection.latest30DayCount} from the last 30 days & this year`
+                  : `Newest ${latestSection.isMovieOnly ? "Movies" : "Movies & TV Series"} sorted by release date`
+          }
+          titles={dedupedLatestTitles}
+          seeAllHref={latestSection.seeAllHref}
+        />
+      </div>
+    )}
+    </>
   );
 }

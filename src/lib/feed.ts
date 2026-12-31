@@ -132,12 +132,28 @@ export function isMovieInTheatersNow(
   return hasTheaterProvider && !hasRentProvider && !digitalAlreadyOut;
 }
 
+const INDIAN_THEATRICAL_LANGUAGES = new Set([
+  "hindi",
+  "telugu",
+  "tamil",
+  "malayalam",
+  "kannada",
+  "marathi",
+  "punjabi",
+  "bengali",
+  "gujarati",
+  "odia",
+  "assamese",
+]);
+
 /**
  * Region-specific theatrical freshness check:
  * - Wide / domestic releases: up to 60 days (via `isMovieInTheatersNow`)
  * - Non-English diaspora/limited releases in US or UK (`US` / `GB`): 14-day window,
  *   because limited regional screenings in US/UK typically wrap after 1–2 weekends
  *   while remaining active longer in their home markets (e.g. India).
+ * - Opening-week fallback when TMDB's regional `now_playing` hasn't populated yet (`[]`):
+ *   Indian-language releases fall back to `IN` only; English releases fall back to `US`/`GB`.
  */
 export function isMovieInTheatersForRegion(
   title: PublicTitleDTO,
@@ -146,11 +162,24 @@ export function isMovieInTheatersForRegion(
 ): boolean {
   if (!isMovieInTheatersNow(title, now)) return false;
   if (region === "GLOBAL") return true;
-  if (!title.nowPlayingRegions.includes(region)) return false;
+
+  const lang = title.language.trim().toLowerCase();
+  const regions = title.nowPlayingRegions ?? [];
+
+  if (regions.length === 0) {
+    if (INDIAN_THEATRICAL_LANGUAGES.has(lang)) {
+      return region === "IN";
+    }
+    if (lang === "english") {
+      return region === "US" || region === "GB";
+    }
+    return false;
+  }
+
+  if (!regions.includes(region)) return false;
 
   if (region === "US" || region === "GB") {
-    const isEnglish = title.language.trim().toLowerCase() === "english";
-    if (!isEnglish) {
+    if (lang !== "english") {
       const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
       if (ageDays > 14) return false;
     }
@@ -284,20 +313,21 @@ export function buildHomeFeed(
   // Deduplicate ALL lower showcase rows against Movies in Theaters so cinema titles never repeat down the page
   const nonTheaterPool = pool.filter((t) => !inTheatersIds.has(t.id));
 
-  // 1. Latest on theCineMontage (Last 30 days newest -> oldest, excluding Movies in Theaters)
-  const last30Days = nonTheaterPool
+  // 1. Latest on theCineMontage (ALL released titles from last 30 days, strictly newest -> oldest regardless of score;
+  // Home & Movies client-side dedupes ONLY against the exact visible cards in the user's selected region's Movies in Theaters grid!)
+  const last30Days = pool
     .filter((t) => getReleaseTimestamp(t) >= thirtyDaysAgoMs)
     .sort(sortByNewestThenStars);
 
   const latestIds = new Set(last30Days.map((t) => t.id));
-  const latestPadding = nonTheaterPool
+  const latestPadding = pool
     .filter((t) => !latestIds.has(t.id))
     .sort(sortByNewestThenStars);
 
   const latestTitles =
     last30Days.length >= 14
-      ? last30Days.slice(0, 30)
-      : [...last30Days, ...latestPadding].slice(0, 14);
+      ? last30Days.slice(0, 40)
+      : [...last30Days, ...latestPadding].slice(0, 20);
 
   // 2. All-Time 4.0 - 5.0 Pool + 14d / 30d / 60d slices
   const allPremium = pool.filter(

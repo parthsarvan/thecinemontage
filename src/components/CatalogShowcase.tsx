@@ -127,11 +127,18 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
           </Link>
         </section>
       ) : !isSeriesOnly && feed.inTheatersTitles.length > 0 ? (
-        /* Home & Movies: Replace rotating Hero Banner with 2-row Movies in Theaters (Highest -> Lowest Founder's Cut) */
+        /* Home & Movies: 2-row Movies in Theaters + Smart Visible-Only Deduped Latest on theCineMontage */
         <InTheatersSpotlightGrid
           movies={feed.inTheatersTitles}
           isMovieOnly={isMovieOnly}
           initialRegion={initialRegion}
+          latestSection={{
+            heading: latestHeading,
+            titles: feed.latestTitles,
+            latest30DayCount: feed.latest30DayCount,
+            seeAllHref: exploreLatestHref,
+            isMovieOnly,
+          }}
         />
       ) : (
         /* TV Series (or fallback if no theatrical titles): Clean compact SEO H1 strip directly into Latest */
@@ -156,21 +163,23 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
       {/* Clean Non-Overlapping Carousels across Home, Movies & TV Series */}
       <div className="space-y-11 mt-8">
-        {/* Row 1: Latest on theCineMontage (deduped against Movies in Theaters above) */}
-        <PosterRow
-          heading={latestHeading}
-          subtitle={
-            feed.latest30DayCount > feed.latestTitles.length
-              ? `Showing ${feed.latestTitles.length} of ${feed.latest30DayCount} from the last 30 days · tap See All →`
-              : feed.latest30DayCount >= 14
-                ? `${feed.latest30DayCount} new releases from the last 30 days`
-                : feed.latest30DayCount > 0
-                  ? `Real latest releases — ${feed.latest30DayCount} from the last 30 days & this year`
-                  : `Newest ${isSeriesOnly ? "TV Series" : isMovieOnly ? "Streaming & Digital Movies" : "Movies & TV Series"} sorted by release date`
-          }
-          titles={feed.latestTitles}
-          seeAllHref={exploreLatestHref}
-        />
+        {/* Row 1: Standalone Latest on TV Series (or fallback when no Movies in Theaters grid is shown) */}
+        {(isSeriesOnly || feed.inTheatersTitles.length === 0) && (
+          <PosterRow
+            heading={latestHeading}
+            subtitle={
+              feed.latest30DayCount > feed.latestTitles.length
+                ? `Showing ${Math.min(30, feed.latestTitles.length)} of ${feed.latest30DayCount} from the last 30 days · tap See All →`
+                : feed.latest30DayCount >= 14
+                  ? `${feed.latest30DayCount} new releases from the last 30 days`
+                  : feed.latest30DayCount > 0
+                    ? `Real latest releases — ${feed.latest30DayCount} from the last 30 days & this year`
+                    : `Newest ${isSeriesOnly ? "TV Series" : isMovieOnly ? "Streaming & Digital Movies" : "Movies & TV Series"} sorted by release date`
+            }
+            titles={feed.latestTitles.slice(0, 30)}
+            seeAllHref={exploreLatestHref}
+          />
+        )}
 
         {/* Row 2: Coming Soon (Next 60 Days, up to 30 tiles) */}
         {feed.upcomingTitles.length > 0 && (
