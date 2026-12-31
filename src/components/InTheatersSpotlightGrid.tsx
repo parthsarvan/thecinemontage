@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Ticket, MapPin, ArrowRight } from "lucide-react";
+import {
+  Ticket,
+  MapPin,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
-import { isMovieInTheatersForRegion } from "@/lib/feed";
+import { getReleaseTimestamp, isMovieInTheatersForRegion } from "@/lib/feed";
 import { PosterCard } from "./PosterCard";
 import { PosterRow } from "./PosterRow";
 import {
@@ -29,23 +35,48 @@ interface InTheatersSpotlightGridProps {
   latestSection?: LatestSectionConfig;
 }
 
+type TheaterSortMode = "latest" | "top_rated";
+
 export function InTheatersSpotlightGrid({
   movies,
   isMovieOnly = false,
   initialRegion = null,
   latestSection,
 }: InTheatersSpotlightGridProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [region, setRegion] = useState<TicketRegionCode>(
     initialRegion ?? "GLOBAL"
   );
+  const [sortBy, setSortBy] = useState<TheaterSortMode>("latest");
 
   useEffect(() => {
     setRegion(resolveClientTicketRegion(initialRegion));
   }, [initialRegion]);
 
+  const scrollToStart = () => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({ left: 0, behavior: "smooth" });
+    }
+  };
+
   const handleRegionChange = (next: TicketRegionCode) => {
     setRegion(next);
     saveTicketRegion(next);
+    scrollToStart();
+  };
+
+  const handleSortChange = (next: TheaterSortMode) => {
+    setSortBy(next);
+    scrollToStart();
+  };
+
+  const scrollByAmount = (direction: "left" | "right") => {
+    if (!scrollRef.current) return;
+    const distance = scrollRef.current.clientWidth * 0.78;
+    scrollRef.current.scrollBy({
+      left: direction === "left" ? -distance : distance,
+      behavior: "smooth",
+    });
   };
 
   const regionCounts = useMemo(() => {
@@ -63,45 +94,52 @@ export function InTheatersSpotlightGrid({
     return map;
   }, [movies]);
 
-  // Filter strictly to selected market when synced regional movies exist; otherwise show all markets
-  const { visibleMovies, totalForView, usingFallbackAll } = useMemo(() => {
+  // Filter to selected market (fallback to all markets only if a market has 0 movies),
+  // then sort by Release Date (Latest, default) or Founder's Cut (Top Rated).
+  const { sortedMovies, usingFallbackAll } = useMemo(() => {
+    let base: PublicTitleDTO[] = movies;
+    let fallback = false;
     if (region !== "GLOBAL") {
       const matched = movies.filter((m) =>
         isMovieInTheatersForRegion(m, region)
       );
       if (matched.length > 0) {
-        return {
-          visibleMovies: matched.slice(0, 12),
-          totalForView: matched.length,
-          usingFallbackAll: false,
-        };
+        base = matched;
+      } else {
+        fallback = true;
       }
-      return {
-        visibleMovies: movies.slice(0, 12),
-        totalForView: movies.length,
-        usingFallbackAll: true,
-      };
     }
-    return {
-      visibleMovies: movies.slice(0, 12),
-      totalForView: movies.length,
-      usingFallbackAll: false,
-    };
-  }, [movies, region]);
+
+    const sorted = [...base].sort((a, b) => {
+      if (sortBy === "latest") {
+        const diff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
+        if (diff !== 0) return diff;
+        return b.foundersCutScore - a.foundersCutScore;
+      }
+      if (Math.abs(b.foundersCutScore - a.foundersCutScore) > 1e-6) {
+        return b.foundersCutScore - a.foundersCutScore;
+      }
+      return getReleaseTimestamp(b) - getReleaseTimestamp(a);
+    });
+
+    return { sortedMovies: sorted, usingFallbackAll: fallback };
+  }, [movies, region, sortBy]);
 
   const activeRegionLabel =
     TICKET_REGION_OPTIONS.find((r) => r.code === region)?.shortLabel ?? "Global";
 
-  // Smart Visible-Only Dedup for Latest on theCineMontage:
-  // Exclude ONLY the exact <= 12 movie cards currently displayed above in the selected region's
-  // Movies in Theaters grid so zero cards repeat on screen AND zero new releases ever vanish!
+  // Because ALL movies in theaters for the selected region are directly browsable inside
+  // the 2-row horizontal slider above, exclude ALL of them from Latest on theCineMontage
+  // so zero titles ever duplicate between Movies in Theaters and Latest.
   const dedupedLatestTitles = useMemo(() => {
     if (!latestSection) return [];
-    const visibleIds = new Set(visibleMovies.map((m) => m.id));
+    const activeTheaterIds = new Set(sortedMovies.map((m) => m.id));
     return latestSection.titles
-      .filter((t) => !visibleIds.has(t.id))
+      .filter((t) => !activeTheaterIds.has(t.id))
       .slice(0, 30);
-  }, [latestSection, visibleMovies]);
+  }, [latestSection, sortedMovies]);
+
+  const useTwoRows = sortedMovies.length > 6;
 
   if (movies.length === 0) return null;
 
@@ -123,8 +161,8 @@ export function InTheatersSpotlightGrid({
         </Link>
       </div>
 
-      {/* Section Header + Region Filter + Clean See All Link */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+      {/* Section Header + Region Filter + Latest/Top Rated Toggle + Scroll Arrows */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
@@ -137,15 +175,27 @@ export function InTheatersSpotlightGrid({
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-zinc-400">
-            Ranked highest to lowest by{" "}
-            <span className="text-yellow-300 font-semibold">
-              theCineMontage (Founder&apos;s Cut)
-            </span>{" "}
-            · Top {visibleMovies.length} of {totalForView}
+            {sortBy === "latest" ? (
+              <>
+                Newest theatrical releases first ·{" "}
+                <span className="text-zinc-200 font-semibold">
+                  {sortedMovies.length} playing now
+                </span>
+              </>
+            ) : (
+              <>
+                Ranked highest to lowest by{" "}
+                <span className="text-yellow-300 font-semibold">
+                  theCineMontage (Founder&apos;s Cut)
+                </span>{" "}
+                · {sortedMovies.length} playing now
+              </>
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 shrink-0">
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 shrink-0">
+          {/* Region Switcher */}
           <div className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#10131d] p-1">
             <MapPin className="h-3.5 w-3.5 text-yellow-400 ml-2 mr-0.5 shrink-0" />
             {TICKET_REGION_OPTIONS.map((opt) => {
@@ -169,20 +219,76 @@ export function InTheatersSpotlightGrid({
             })}
           </div>
 
-          <Link
-            href="/book-tickets"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-yellow-400 hover:text-yellow-300 transition whitespace-nowrap"
+          {/* Sort Toggle: Latest (default) | Top Rated */}
+          <div
+            className="inline-flex items-center gap-0.5 rounded-full border border-white/10 bg-[#10131d] p-1"
+            role="group"
+            aria-label="Sort movies in theaters"
           >
-            See All
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+            <button
+              type="button"
+              onClick={() => handleSortChange("latest")}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
+                sortBy === "latest"
+                  ? "bg-emerald-400/20 text-emerald-200 border border-emerald-400/40"
+                  : "text-zinc-400 hover:text-white border border-transparent"
+              }`}
+            >
+              Latest
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSortChange("top_rated")}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
+                sortBy === "top_rated"
+                  ? "bg-yellow-400/20 text-yellow-200 border border-yellow-400/40"
+                  : "text-zinc-400 hover:text-white border border-transparent"
+              }`}
+            >
+              Top Rated
+            </button>
+          </div>
+
+          {/* See All + Horizontal Scroll Arrows */}
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/book-tickets"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-yellow-400 hover:text-yellow-300 transition whitespace-nowrap mr-1"
+            >
+              See All
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => scrollByAmount("left")}
+              className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              aria-label="Scroll movies in theaters left"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollByAmount("right")}
+              className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              aria-label="Scroll movies in theaters right"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Crisp 2-Row Grid (12 titles on desktop = 2 rows × 6 cards, highest -> lowest Founder's Cut) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5 sm:gap-4">
-        {visibleMovies.map((movie) => (
-          <PosterCard key={movie.id} title={movie} fluid />
+      {/* Crisp 2-Row Horizontal Scrollable Grid (all regional theatrical movies accessible without leaving Home) */}
+      <div
+        ref={scrollRef}
+        className={`no-scrollbar grid ${
+          useTwoRows ? "grid-rows-2" : "grid-rows-1"
+        } grid-flow-col auto-cols-[156px] sm:auto-cols-[188px] lg:auto-cols-[190px] gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory pb-3 pt-1`}
+      >
+        {sortedMovies.map((movie) => (
+          <div key={movie.id} className="snap-start">
+            <PosterCard title={movie} fluid />
+          </div>
         ))}
       </div>
     </section>

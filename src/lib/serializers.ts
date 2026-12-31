@@ -304,6 +304,8 @@ export const PUBLIC_CARD_SELECT = {
   directorOrCreator: true,
   networkOrStudio: true,
   digitalReleaseDate: true,
+  budget: true,
+  revenue: true,
   genres: true,
   castMembers: true,
   intro: true,
@@ -393,8 +395,8 @@ export function toPublicCardTitle(
       options?.includeCompactSeasons && title.seasons
         ? normalizeCompactSeasons(title.seasons)
         : [],
-    budget: null,
-    revenue: null,
+    budget: title.budget !== null ? Number(title.budget) : null,
+    revenue: title.revenue !== null ? Number(title.revenue) : null,
     genres: title.genres,
     castMembers: title.castMembers,
     castDetails: [],

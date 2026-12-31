@@ -93,9 +93,10 @@ export interface HomeFeed {
 }
 
 /**
- * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with Option A fallback
- * (released movie <= 60 days old, tagged THEATER in watchProviders, with no STREAM or RENT providers yet).
- * Excludes stale releases (> 60 days), streaming releases, and Rent-only VOD movies.
+ * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with a strict Option A fallback
+ * for wide theatrical releases that drop off TMDB's top pages (requires real box-office revenue > 0
+ * within 60 days, or an opening-10-day studio release with budget >= $1M and no digital release yet).
+ * Excludes stale releases (> 60 days), streaming releases, Rent-only VOD, and $0-revenue micro-indies.
  */
 export function isMovieInTheatersNow(
   title: PublicTitleDTO,
@@ -122,11 +123,24 @@ export function isMovieInTheatersNow(
     return true;
   }
 
-  // Option A fallback: Released within the 60-day theatrical window, still tagged THEATER,
-  // and not yet showing real STREAM or RENT watch providers (ignores PVOD-only digital dates
-  // while major studio releases are still playing in cinemas).
+  // Option A fallback: Require real theatrical proof so $0-revenue YouTube/micro-indies
+  // never sneak into cinemas when TMDB has no OTT providers yet:
+  // 1. Real box-office revenue (> $0) within the 60-day theatrical window, OR
+  // 2. Opening-week studio release (<= 10 days old, budget >= $1M, no digital release yet).
   if (ageDays < -7) return false;
-  return hasTheaterProvider && !hasRentProvider;
+  if (!hasTheaterProvider || hasRentProvider) return false;
+
+  const revenue = typeof title.revenue === "number" ? title.revenue : 0;
+  if (revenue > 0) {
+    return true;
+  }
+
+  const todayIso = now.toISOString().slice(0, 10);
+  const digitalAlreadyOut = Boolean(
+    title.digitalReleaseDate && title.digitalReleaseDate <= todayIso
+  );
+  const budget = typeof title.budget === "number" ? title.budget : 0;
+  return ageDays <= 10 && !digitalAlreadyOut && budget >= 1_000_000;
 }
 
 const INDIAN_THEATRICAL_LANGUAGES = new Set([
