@@ -129,7 +129,7 @@ export function InTheatersSpotlightGrid({
     TICKET_REGION_OPTIONS.find((r) => r.code === region)?.shortLabel ?? "Global";
 
   // Because ALL movies in theaters for the selected region are directly browsable inside
-  // the 2-row horizontal slider above, exclude ALL of them from Latest on theCineMontage
+  // the 1-row horizontal carousel above, exclude ALL of them from Latest on theCineMontage
   // so zero titles ever duplicate between Movies in Theaters and Latest.
   const dedupedLatestTitles = useMemo(() => {
     if (!latestSection) return [];
@@ -138,8 +138,6 @@ export function InTheatersSpotlightGrid({
       .filter((t) => !activeTheaterIds.has(t.id))
       .slice(0, 30);
   }, [latestSection, sortedMovies]);
-
-  const useTwoRows = sortedMovies.length > 6;
 
   if (movies.length === 0) return null;
 
@@ -278,17 +276,13 @@ export function InTheatersSpotlightGrid({
         </div>
       </div>
 
-      {/* Crisp 2-Row Horizontal Scrollable Grid (all regional theatrical movies accessible without leaving Home) */}
+      {/* Crisp 1-Row Horizontal Carousel (matches PosterRow height & card sizing across desktop & mobile) */}
       <div
         ref={scrollRef}
-        className={`no-scrollbar grid ${
-          useTwoRows ? "grid-rows-2" : "grid-rows-1"
-        } grid-flow-col auto-cols-[156px] sm:auto-cols-[188px] lg:auto-cols-[190px] gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory pb-3 pt-1`}
+        className="no-scrollbar flex gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory pb-3 pt-1"
       >
         {sortedMovies.map((movie) => (
-          <div key={movie.id} className="snap-start">
-            <PosterCard title={movie} fluid />
-          </div>
+          <PosterCard key={movie.id} title={movie} />
         ))}
       </div>
     </section>
