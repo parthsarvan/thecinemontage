@@ -233,6 +233,45 @@ function resolveEffectiveReleaseDate(details: TmdbFullDetails): Date | null {
   return baseDate;
 }
 
+/**
+ * Quality gate for automated daily discovery sync of already-released titles.
+ * Prevents zero-distribution YouTube/Minecraft/micro-indie projects from entering
+ * the catalog automatically, while never blocking Upcoming releases, manual Admin
+ * imports, RSS editorial reviews, or Critic Queue imports.
+ *
+ * Passes if ANY real-distribution or multi-platform rating signal exists:
+ *  1. Confirmed in TMDB `now_playing` theaters (`nowPlayingMap.has(tmdbId)`), OR
+ *  2. Real box-office revenue (`revenue > 0`), OR
+ *  3. Available on at least one real `STREAM` or `RENT` platform, OR
+ *  4. Rated across at least 2 external rating platforms (IMDb, RT, Metacritic, Letterboxd, Trakt).
+ */
+function passesAutoSyncQualityGate(
+  details: TmdbFullDetails,
+  nowPlayingMap: Map<number, string[]>
+): boolean {
+  if (details.type === "MOVIE" && nowPlayingMap.has(details.tmdbId)) {
+    return true;
+  }
+  if (typeof details.revenue === "number" && details.revenue > 0) {
+    return true;
+  }
+  const hasRealPlatform = details.watchProviders.some(
+    (p) => p.type === "STREAM" || p.type === "RENT"
+  );
+  if (hasRealPlatform) {
+    return true;
+  }
+  const externalSourceCount = [
+    details.imdbScore,
+    details.rottenTomatoesScore,
+    details.metacriticScore,
+    details.letterboxdScore,
+    details.traktScore,
+  ].filter((v) => typeof v === "number").length;
+
+  return externalSourceCount >= 2;
+}
+
 async function createTitleFromDetails(params: {
   details: TmdbFullDetails;
   extraScores?: Partial<PlatformScoresInput>;
@@ -425,6 +464,7 @@ export async function runIndustrySync(
     // ------------------------------------------------------------------
     // STEP A: Rolling 21-Day New & Returning Releases (Movies + TV Series)
     // ------------------------------------------------------------------
+    const nowPlayingMap = await fetchNowPlayingByRegions();
     const quotas: Array<{ type: MediaType; maxNew: number }> = [
       { type: "MOVIE", maxNew: 14 },
       { type: "TV_SERIES", maxNew: 10 },
@@ -502,6 +542,11 @@ export async function runIndustrySync(
           });
 
           if (!resolved) {
+            skippedCount += 1;
+            continue;
+          }
+
+          if (!existingByTmdb && !passesAutoSyncQualityGate(details, nowPlayingMap)) {
             skippedCount += 1;
             continue;
           }
