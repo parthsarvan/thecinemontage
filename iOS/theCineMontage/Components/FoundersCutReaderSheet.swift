@@ -170,7 +170,7 @@ struct FoundersCutPreviewCard: View {
                                 .font(.caption2.weight(.black))
                                 .foregroundStyle(CinemaTheme.goldText)
                             Text(
-                                title.formattedUpdatedDate.map { "• Updated \($0)" }
+                                title.formattedUpdatedDate.map { "• Published \($0)" }
                                     ?? "• The Sarvan Brothers"
                             )
                                 .font(.caption2.weight(.semibold))
@@ -285,7 +285,7 @@ struct FoundersCutReaderSheet: View {
                                 .foregroundStyle(CinemaTheme.textPrimary)
                             Text(
                                 title.formattedUpdatedDate.map {
-                                    "By The Sarvan Brothers • Updated \($0)"
+                                    "By The Sarvan Brothers • Published \($0)"
                                 } ?? "By The Sarvan Brothers"
                             )
                                 .font(.caption2.weight(.semibold))

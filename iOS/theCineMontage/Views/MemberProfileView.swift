@@ -4,6 +4,7 @@ struct MemberProfileView: View {
     let memberId: String
 
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
 
     @State private var profile: MemberPublicProfileDTO?
     @State private var isLoading = true
@@ -544,6 +545,51 @@ struct MemberProfileView: View {
                         Image(systemName: "ellipsis.circle")
                             .font(.title3)
                             .foregroundStyle(CinemaTheme.textSecondary)
+                    }
+                }
+            }
+
+            // Approved Critic Bio & Official Links (Matches Website)
+            if profile.isApprovedCritic {
+                let bio = profile.criticBio?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !bio.isEmpty {
+                    Text(bio)
+                        .font(.footnote)
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !profile.publicCriticLinks.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(profile.publicCriticLinks) { item in
+                                if let url = item.resolvedURL {
+                                    Button {
+                                        Haptics.light()
+                                        openURL(url)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "globe")
+                                                .font(.system(size: 10, weight: .bold))
+                                            Text(item.label)
+                                                .lineLimit(1)
+                                            Image(systemName: "arrow.up.right")
+                                                .font(.system(size: 9, weight: .bold))
+                                        }
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.purpleAccent)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5.5)
+                                        .background(CinemaTheme.purpleAccent.opacity(0.14), in: Capsule())
+                                        .overlay(
+                                            Capsule().strokeBorder(CinemaTheme.purpleAccent.opacity(0.35), lineWidth: 0.8)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1106,6 +1152,7 @@ private struct MemberConnectionsSheet: View {
     let onCountChanged: () -> Void
 
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
 
     @State private var tab: MemberProfileView.ConnectionsTab

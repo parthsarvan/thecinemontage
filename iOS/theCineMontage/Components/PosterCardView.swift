@@ -240,42 +240,46 @@ struct PosterCardView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    // Clean Active-Pillar Scores Row (hides empty "—" pills, always shows (n) sample size!)
+                    // Clean Active-Pillar Scores Row (hides empty "—" pills & omits Founder's Cut on Critics-Only titles!)
+                    let hasFounder = title.hasFoundersCutScore
                     let fcTier = title.foundersCutVerdict.tier
                     let hasCritics = title.criticScore != nil && title.criticVerdict != nil
                     let hasRoom = title.roomScore != nil && title.roomVerdict != nil
-                    let activeCount = 1 + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0)
+                    let activeCount = (hasFounder ? 1 : 0) + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0)
                     let isThreePills = activeCount == 3
+                    let highlightCriticsCard = isCriticHighlight || (!hasFounder && hasCritics)
 
                     HStack(spacing: isThreePills ? 3 : 4) {
-                        // Pillar 1: Founder's Cut
-                        HStack(spacing: 2) {
-                            Image(systemName: "rosette")
-                                .font(.system(size: isThreePills ? 8.5 : 9, weight: .bold))
-                            Text(
-                                activeCount == 1
-                                    ? "\(CineScoring.format(title.foundersCutScore)) / 5"
-                                    : CineScoring.format(title.foundersCutScore)
-                            )
-                            .font(.system(size: isThreePills ? 10 : 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        }
-                        .foregroundStyle(isCriticHighlight ? fcTier.badgeForeground : fcTier.scoreBadgeText)
-                        .frame(maxWidth: isThreePills ? nil : .infinity)
-                        .padding(.vertical, 3.5)
-                        .padding(.horizontal, isThreePills ? 5 : 3)
-                        .background(
-                            isCriticHighlight ? fcTier.badgeBackground : fcTier.scoreBadgeFill,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(
-                                    isCriticHighlight ? fcTier.badgeBorder : fcTier.badgeBorder.opacity(fcTier == .premium ? 0.9 : 0),
-                                    lineWidth: 0.8
+                        // Pillar 1: Founder's Cut (omitted cleanly on Critics-Only festival/indie titles)
+                        if hasFounder {
+                            HStack(spacing: 2) {
+                                Image(systemName: "rosette")
+                                    .font(.system(size: isThreePills ? 8.5 : 9, weight: .bold))
+                                Text(
+                                    activeCount == 1
+                                        ? "\(CineScoring.format(title.foundersCutScore)) / 5"
+                                        : CineScoring.format(title.foundersCutScore)
                                 )
-                        )
+                                .font(.system(size: isThreePills ? 10 : 11, weight: isCriticHighlight ? .bold : .black).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                            }
+                            .foregroundStyle(isCriticHighlight ? fcTier.badgeForeground : fcTier.scoreBadgeText)
+                            .frame(maxWidth: isThreePills ? nil : .infinity)
+                            .padding(.vertical, 3.5)
+                            .padding(.horizontal, isThreePills ? 5 : 3)
+                            .background(
+                                isCriticHighlight ? fcTier.badgeBackground : fcTier.scoreBadgeFill,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(
+                                        isCriticHighlight ? fcTier.badgeBorder : fcTier.badgeBorder.opacity(fcTier == .premium ? 0.9 : 0),
+                                        lineWidth: 0.8
+                                    )
+                            )
+                        }
 
                         // Pillar 2: Approved Critics (always shows (n) count)
                         if hasCritics, let cScore = title.criticScore, let cVerdict = title.criticVerdict {
@@ -287,12 +291,12 @@ struct PosterCardView: View {
                                         ? "\(CineScoring.format(cScore)) (\(title.criticCount))"
                                         : CineScoring.format(cScore)
                                 )
-                                .font(.system(size: isThreePills ? 10 : 11, weight: isCriticHighlight ? .black : .bold).monospacedDigit())
+                                .font(.system(size: isThreePills ? 10 : 11, weight: highlightCriticsCard ? .black : .bold).monospacedDigit())
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.68)
                             }
                             .foregroundStyle(
-                                isCriticHighlight
+                                highlightCriticsCard
                                     ? Color.white
                                     : cVerdict.tier.badgeForeground
                             )
@@ -300,7 +304,7 @@ struct PosterCardView: View {
                             .padding(.vertical, 3.5)
                             .padding(.horizontal, 3)
                             .background(
-                                isCriticHighlight
+                                highlightCriticsCard
                                     ? CinemaTheme.purpleAccent
                                     : cVerdict.tier.badgeBackground,
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -308,7 +312,7 @@ struct PosterCardView: View {
                             .overlay(
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .strokeBorder(
-                                        isCriticHighlight
+                                        highlightCriticsCard
                                             ? CinemaTheme.purpleAccent
                                             : cVerdict.tier.badgeBorder,
                                         lineWidth: 0.8
@@ -349,7 +353,7 @@ struct PosterCardView: View {
                     }
 
                     // Centered Verdict Tag
-                    if isCriticHighlight, let cv = title.criticVerdict {
+                    if highlightCriticsCard, let cv = title.criticVerdict {
                         Text("★ \(cv.shortTag)")
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(CinemaTheme.purpleAccent)
@@ -365,7 +369,7 @@ struct PosterCardView: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(CinemaTheme.purpleAccent.opacity(0.45), lineWidth: 0.9)
                             )
-                    } else {
+                    } else if hasFounder {
                         Text(title.foundersCutVerdict.shortTag)
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(fcTier.badgeForeground)
@@ -380,6 +384,38 @@ struct PosterCardView: View {
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(fcTier.badgeBorder, lineWidth: 0.9)
+                            )
+                    } else if let rv = title.roomVerdict {
+                        Text(rv.shortTag)
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(rv.tier.badgeForeground)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4.5)
+                            .padding(.horizontal, 6)
+                            .background(
+                                rv.tier.badgeBackground,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(rv.tier.badgeBorder, lineWidth: 0.9)
+                            )
+                    } else {
+                        Text("Not Yet Scored")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4.5)
+                            .padding(.horizontal, 6)
+                            .background(
+                                CinemaTheme.subtleFill,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.9)
                             )
                     }
                 }

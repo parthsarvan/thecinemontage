@@ -234,6 +234,7 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
     let isFeatured: Bool
     let isUpcoming: Bool?
     let notifyCount: Int?
+    let hasFoundersCut: Bool?
     let foundersCutScore: Double
     let foundersCutVerdict: VerdictInfo
     let foundersCutReview: String?
@@ -274,6 +275,10 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
         isUpcoming ?? false
     }
 
+    var hasFoundersCutScore: Bool {
+        hasFoundersCut ?? true
+    }
+
     var waitingCount: Int {
         notifyCount ?? 0
     }
@@ -298,7 +303,14 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
         )
     }
 
-    /// Mirrors web `isMovieInTheatersNow`: 60-day cap, excludes STREAM and RENT-only VOD, honors TMDB `inTheaters`.
+    private static let indianTheatricalLanguages: Set<String> = [
+        "hindi", "telugu", "tamil", "malayalam", "kannada",
+        "marathi", "punjabi", "bengali", "gujarati", "odia", "assamese"
+    ]
+
+    /// Mirrors web `isMovieInTheatersNow`: 60-day cap, excludes STREAM and RENT-only VOD,
+    /// honors TMDB `inTheaters`, and requires box-office revenue > 0 (or opening-10-day studio
+    /// budget >= $1M with no digital release) for Option A fallback.
     var isInTheatersNow: Bool {
         guard type == .movie, !isUpcomingRelease else { return false }
         let now = Date()
@@ -315,20 +327,44 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
 
         if isInTheatersFlag { return true }
 
-        if ageDays < -7 || ageDays > 42 { return false }
+        if ageDays < -7 { return false }
+        if !hasTheater || hasRent { return false }
+
+        if let rev = revenue, rev > 0 {
+            return true
+        }
+
         let todayISO = CineDateFormatters.formatYMD(now)
         let digitalAlreadyOut = (digitalReleaseDate != nil) && (digitalReleaseDate! <= todayISO)
-        return hasTheater && !hasRent && !digitalAlreadyOut
+        let bud = budget ?? 0
+        return ageDays <= 10 && !digitalAlreadyOut && bud >= 1_000_000
     }
 
-    /// Mirrors web `isMovieInTheatersForRegion`: 60-day wide domestic window, 14-day diaspora window in US/UK.
+    /// Mirrors web `isMovieInTheatersForRegion`:
+    /// - Wide / domestic releases: up to 60 days
+    /// - Non-English diaspora releases in US/UK: 14-day window
+    /// - Opening-week / holdover fallback when TMDB `nowPlayingRegions` is empty:
+    ///   Indian languages -> IN only; English -> US or GB.
     func isInTheaters(for region: TicketRegionCode) -> Bool {
         guard isInTheatersNow else { return false }
         if region == .global { return true }
-        guard nowPlayingRegionsList.contains(region.rawValue) else { return false }
+
+        let lang = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let regions = nowPlayingRegionsList
+
+        if regions.isEmpty {
+            if Self.indianTheatricalLanguages.contains(lang) {
+                return region == .india
+            }
+            if lang == "english" {
+                return region == .us || region == .gb
+            }
+            return false
+        }
+
+        guard regions.contains(region.rawValue) else { return false }
         if region == .us || region == .gb {
-            let isEnglish = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "english"
-            if !isEnglish {
+            if lang != "english" {
                 let ageDays = (Date().timeIntervalSince1970 - releaseTimestamp) / 86_400.0
                 if ageDays > 14 { return false }
             }
@@ -600,6 +636,19 @@ struct AccountReviewDTO: Codable, Hashable, Identifiable {
     let title: AccountReviewTitleRef
 }
 
+struct CriticPortfolioLinkDTO: Codable, Hashable, Identifiable {
+    var id: String { url }
+    let url: String
+    let label: String
+
+    var resolvedURL: URL? {
+        guard let parsed = URL(string: url),
+              let scheme = parsed.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return parsed
+    }
+}
+
 struct AccountDetailsDTO: Codable {
     let userId: String
     let email: String
@@ -611,6 +660,11 @@ struct AccountDetailsDTO: Codable {
     let isCritic: Bool?
     let criticPublication: String?
     let criticApprovedAt: String?
+    let criticBio: String?
+    let approvedCriticLinks: [CriticPortfolioLinkDTO]?
+    let hasPendingCriticLinks: Bool?
+    let pendingCriticLinks: [CriticPortfolioLinkDTO]?
+    let pendingCriticLinksAt: String?
     let hasOAuthProvider: Bool?
     let createdAt: String
     let reviewCount: Int
@@ -620,6 +674,20 @@ struct AccountDetailsDTO: Codable {
     var isVerifiedMember: Bool { emailVerified ?? false }
     var isApprovedCritic: Bool { isCritic ?? false }
     var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(avatarUrl) }
+    var publicApprovedLinks: [CriticPortfolioLinkDTO] { approvedCriticLinks ?? [] }
+    var pendingLinksList: [CriticPortfolioLinkDTO] { pendingCriticLinks ?? [] }
+}
+
+struct CriticBioSaveResponse: Codable {
+    let ok: Bool?
+    let criticBio: String?
+}
+
+struct CriticLinksSubmitResponse: Codable {
+    let ok: Bool?
+    let message: String?
+    let blockedCount: Int?
+    let pendingCriticLinks: [CriticPortfolioLinkDTO]?
 }
 
 struct AvatarUploadResponse: Codable {
@@ -762,8 +830,11 @@ struct MemberReviewTitleDTO: Codable, Hashable {
     let releaseYear: Int
     let posterUrl: String
     let language: String
+    let hasFoundersCut: Bool?
     let foundersCutScore: Double
     let foundersCutVerdict: VerdictInfo
+
+    var hasFoundersCutScore: Bool { hasFoundersCut ?? true }
 }
 
 struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {
@@ -793,6 +864,8 @@ struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
     let emailVerified: Bool?
     let isCritic: Bool?
     let criticPublication: String?
+    let criticBio: String?
+    let criticLinks: [CriticPortfolioLinkDTO]?
     let memberSince: String
     let reviewCount: Int
     let movieCount: Int
@@ -810,6 +883,7 @@ struct MemberPublicProfileDTO: Codable, Hashable, Identifiable {
     var isVerifiedMember: Bool { emailVerified ?? false }
     var isApprovedCritic: Bool { isCritic ?? false }
     var resolvedAvatarURL: String? { CineURLResolver.absoluteAvatarURL(avatarUrl) }
+    var publicCriticLinks: [CriticPortfolioLinkDTO] { criticLinks ?? [] }
 }
 
 struct MemberProfileResponse: Codable {

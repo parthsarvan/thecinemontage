@@ -380,6 +380,36 @@ actor APIClient {
         return res.user
     }
 
+    func updateCriticBio(_ bio: String) async throws -> CriticBioSaveResponse {
+        let req = try makeRequest(
+            path: "/api/account",
+            method: "PATCH",
+            body: ["criticBio": bio],
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func submitPendingCriticLinks(_ linksText: String) async throws -> CriticLinksSubmitResponse {
+        let req = try makeRequest(
+            path: "/api/account",
+            method: "PATCH",
+            body: ["pendingCriticLinks": linksText],
+            requiresAuth: true
+        )
+        return try await send(req)
+    }
+
+    func cancelPendingCriticLinks() async throws {
+        let req = try makeRequest(
+            path: "/api/account",
+            method: "PATCH",
+            body: ["cancelPendingLinks": true],
+            requiresAuth: true
+        )
+        let _: BasicOkResponse = try await send(req)
+    }
+
     func changePassword(currentPassword: String, newPassword: String) async throws {
         let req = try makeRequest(
             path: "/api/account/password",

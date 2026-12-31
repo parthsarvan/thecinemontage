@@ -44,11 +44,60 @@ struct ShowcaseFeedView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    private enum TheaterSortMode: String, CaseIterable, Identifiable {
+        case latest = "Latest"
+        case topRated = "Top Rated"
+        var id: String { rawValue }
+    }
+
     @State private var feedsByMode: [ShowcaseMode: HomeFeedDTO] = [:]
     @State private var loadingMode: ShowcaseMode? = nil
     @State private var errorMessage: String?
     @State private var selectedTitle: PublicTitleDTO?
     @State private var showWrapped = false
+    @State private var theaterSortMode: TheaterSortMode = .latest
+
+    private func activeTheatersMovies(from feed: HomeFeedDTO) -> (movies: [PublicTitleDTO], usingFallbackAll: Bool) {
+        let all = feed.inTheatersList
+        guard !all.isEmpty else { return ([], false) }
+        let region = appState.selectedTicketRegion
+        let base: [PublicTitleDTO]
+        let fallback: Bool
+        if region == .global {
+            base = all
+            fallback = false
+        } else {
+            let filtered = all.filter { $0.isInTheaters(for: region) }
+            if !filtered.isEmpty {
+                base = filtered
+                fallback = false
+            } else {
+                base = all
+                fallback = true
+            }
+        }
+        let sorted = base.sorted { a, b in
+            switch theaterSortMode {
+            case .latest:
+                if abs(a.releaseTimestamp - b.releaseTimestamp) > 1e-3 {
+                    return a.releaseTimestamp > b.releaseTimestamp
+                }
+                if abs(a.foundersCutScore - b.foundersCutScore) > 1e-6 {
+                    return a.foundersCutScore > b.foundersCutScore
+                }
+                return a.title < b.title
+            case .topRated:
+                if abs(a.foundersCutScore - b.foundersCutScore) > 1e-6 {
+                    return a.foundersCutScore > b.foundersCutScore
+                }
+                if abs(a.releaseTimestamp - b.releaseTimestamp) > 1e-3 {
+                    return a.releaseTimestamp > b.releaseTimestamp
+                }
+                return a.title < b.title
+            }
+        }
+        return (sorted, fallback)
+    }
 
     private var mode: ShowcaseMode {
         appState.selectedHomeMode
@@ -108,18 +157,30 @@ struct ShowcaseFeedView: View {
                         Spacer()
                     } else if let feed = currentFeed {
                         ScrollView(.vertical, showsIndicators: true) {
+                            let theaterResult = mode != .series
+                                ? activeTheatersMovies(from: feed)
+                                : (movies: [PublicTitleDTO](), usingFallbackAll: false)
+                            let activeTheaterIDs = Set(theaterResult.movies.map(\.id))
+                            let dedupedLatestTitles = mode != .series && !activeTheaterIDs.isEmpty
+                                ? Array(feed.latestTitles.filter { !activeTheaterIDs.contains($0.id) }.prefix(30))
+                                : feed.latestTitles
+
                             VStack(spacing: 28) {
-                                // Compact Value-Prop Strip + Movies in Theaters 2-Row Spotlight (Home & Movies)
+                                // Compact Value-Prop Strip + Movies in Theaters 1-Row Carousel (Home & Movies)
                                 if mode != .series && !feed.inTheatersList.isEmpty {
-                                    inTheatersSpotlightSection(movies: feed.inTheatersList)
+                                    inTheatersSpotlightSection(
+                                        allMovies: feed.inTheatersList,
+                                        sortedMovies: theaterResult.movies,
+                                        usingFallbackAll: theaterResult.usingFallbackAll
+                                    )
                                 } else {
                                     compactValuePropStrip
                                 }
 
-                                // Row 1: Real Latest (Last 30 Days & Current Year)
+                                // Row 1: Real Latest (Zero overlap with active Movies in Theaters for selected region)
                                 let latestSubtitle: String = {
-                                    if feed.latest30DayCount > feed.latestTitles.count {
-                                        return "Showing \(feed.latestTitles.count) of \(feed.latest30DayCount) from the last 30 days · See All →"
+                                    if feed.latest30DayCount > dedupedLatestTitles.count {
+                                        return "Showing \(dedupedLatestTitles.count) of \(feed.latest30DayCount) from the last 30 days · See All →"
                                     } else if feed.latest30DayCount >= 14 {
                                         return "\(feed.latest30DayCount) new releases from the last 30 days"
                                     } else if feed.latest30DayCount > 0 {
@@ -134,7 +195,7 @@ struct ShowcaseFeedView: View {
                                             ? "Latest TV Series on theCineMontage"
                                             : "Latest on theCineMontage",
                                     subtitle: latestSubtitle,
-                                    titles: feed.latestTitles,
+                                    titles: dedupedLatestTitles,
                                     onSelect: { selectedTitle = $0 },
                                     onSeeAll: {
                                         appState.openExplore(preset: ExploreFilterPreset(
@@ -510,26 +571,23 @@ struct ShowcaseFeedView: View {
         .padding(.horizontal, sizeClass == .regular ? 28 : 16)
     }
 
-    // MARK: - Movies in Theaters 2-Row Top Grid (Matches Web)
-    private func inTheatersSpotlightSection(movies: [PublicTitleDTO]) -> some View {
+    // MARK: - Movies in Theaters 1-Row Horizontal Carousel (Exact Web Parity)
+    private func inTheatersSpotlightSection(
+        allMovies: [PublicTitleDTO],
+        sortedMovies: [PublicTitleDTO],
+        usingFallbackAll: Bool
+    ) -> some View {
         let region = appState.selectedTicketRegion
-        let regionalMatched: [PublicTitleDTO] = {
-            if region == .global { return movies }
-            let filtered = movies.filter { $0.isInTheaters(for: region) }
-            return filtered.isEmpty ? movies : filtered
-        }()
-        let visible = Array(regionalMatched.prefix(sizeClass == .regular ? 12 : 6))
-        let columnCount = sizeClass == .regular ? 4 : 2
-        let rows: [[PublicTitleDTO]] = stride(from: 0, to: visible.count, by: columnCount).map {
-            Array(visible[$0..<min($0 + columnCount, visible.count)])
-        }
+        let hPad: CGFloat = sizeClass == .regular ? 28 : 16
+        let cardWidth: CGFloat = sizeClass == .regular ? 186 : 158
+        let scrollKey = "\(region.rawValue)-\(theaterSortMode.rawValue)"
 
         return VStack(alignment: .leading, spacing: 12) {
             compactValuePropStrip
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             HStack(spacing: 4) {
                                 Image(systemName: "ticket.fill")
@@ -542,15 +600,62 @@ struct ShowcaseFeedView: View {
                             .padding(.vertical, 3)
                             .background(CinemaTheme.emeraldText.opacity(0.14), in: Capsule())
                             .overlay(Capsule().strokeBorder(CinemaTheme.emeraldText.opacity(0.35), lineWidth: 0.7))
+
+                            // Sort Toggle: Latest (default) | Top Rated
+                            HStack(spacing: 2) {
+                                ForEach(TheaterSortMode.allCases) { opt in
+                                    let active = theaterSortMode == opt
+                                    Button {
+                                        Haptics.light()
+                                        theaterSortMode = opt
+                                    } label: {
+                                        Text(opt.rawValue)
+                                            .font(.system(size: 10, weight: .heavy))
+                                            .foregroundStyle(
+                                                active
+                                                    ? (opt == .latest ? CinemaTheme.emeraldText : CinemaTheme.goldText)
+                                                    : CinemaTheme.textMuted
+                                            )
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3.5)
+                                            .background(
+                                                active
+                                                    ? (opt == .latest ? CinemaTheme.emeraldText.opacity(0.16) : CinemaTheme.gold.opacity(0.16))
+                                                    : Color.clear,
+                                                in: Capsule()
+                                            )
+                                            .overlay(
+                                                Capsule().strokeBorder(
+                                                    active
+                                                        ? (opt == .latest ? CinemaTheme.emeraldText.opacity(0.4) : CinemaTheme.goldText.opacity(0.4))
+                                                        : Color.clear,
+                                                    lineWidth: 0.7
+                                                )
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(2)
+                            .background(CinemaTheme.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.7))
                         }
 
-                        Text("Movies in Theaters (\(region.shortLabel))")
-                            .font(.title3.weight(.black))
-                            .foregroundStyle(CinemaTheme.textPrimary)
+                        Text(
+                            region != .global && !usingFallbackAll
+                                ? "Movies in Theaters (\(region.shortLabel))"
+                                : "Movies in Theaters"
+                        )
+                        .font(.title3.weight(.black))
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
-                        Text("Ranked highest to lowest by Founder's Cut · showing \(visible.count) of \(regionalMatched.count)")
-                            .font(.caption2)
-                            .foregroundStyle(CinemaTheme.textMuted)
+                        Text(
+                            theaterSortMode == .latest
+                                ? "Newest theatrical releases first · \(sortedMovies.count) playing now"
+                                : "Ranked highest to lowest by Founder's Cut · \(sortedMovies.count) playing now"
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(CinemaTheme.textMuted)
                     }
 
                     Spacer()
@@ -579,12 +684,12 @@ struct ShowcaseFeedView: View {
                     HStack(spacing: 6) {
                         ForEach(TicketRegionCode.allCases) { opt in
                             let active = region == opt
-                            let c = opt == .global ? movies.count : movies.filter { $0.isInTheaters(for: opt) }.count
+                            let c = opt == .global ? allMovies.count : allMovies.filter { $0.isInTheaters(for: opt) }.count
                             Button {
                                 Haptics.light()
                                 appState.selectedTicketRegion = opt
                             } label: {
-                                Text(c > 0 ? "\(opt.shortLabel) (\(c))" : opt.shortLabel)
+                                Text(c > 0 && opt != .global ? "\(opt.shortLabel) (\(c))" : opt.shortLabel)
                                     .font(.caption2.weight(.heavy).monospacedDigit())
                                     .foregroundStyle(active ? .black : CinemaTheme.textSecondary)
                                     .padding(.horizontal, 10)
@@ -604,29 +709,29 @@ struct ShowcaseFeedView: View {
                         }
                     }
                 }
+            }
+            .padding(.horizontal, hPad)
 
-                // Non-lazy 2-Column Mobile / 4-Column iPad Theatrical Grid
-                // (Using static VStack+HStack rows avoids SwiftUI's LazyVGrid-inside-VStack scroll jump!)
-                VStack(spacing: 12) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, rowItems in
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(rowItems) { movie in
-                                PosterCardView(title: movie) {
-                                    selectedTitle = movie
-                                }
-                                .frame(maxWidth: .infinity)
+            // Crisp 1-Row Horizontal Carousel (matches PosterCarouselView & Website)
+            ScrollViewReader { scrollProxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(sortedMovies) { movie in
+                            PosterCardView(title: movie, fixedWidth: cardWidth) {
+                                selectedTitle = movie
                             }
-                            if rowItems.count < columnCount {
-                                ForEach(0..<(columnCount - rowItems.count), id: \.self) { _ in
-                                    Color.clear
-                                        .frame(maxWidth: .infinity)
-                                }
-                            }
+                            .id(movie.id)
                         }
+                    }
+                    .padding(.horizontal, hPad)
+                    .padding(.vertical, 2)
+                }
+                .onChange(of: scrollKey) { _, _ in
+                    if let firstId = sortedMovies.first?.id {
+                        scrollProxy.scrollTo(firstId, anchor: .leading)
                     }
                 }
             }
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
         }
     }
 

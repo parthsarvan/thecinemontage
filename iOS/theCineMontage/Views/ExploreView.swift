@@ -185,8 +185,10 @@ struct ExploreView: View {
                 }
             case .foundersCut:
                 keyed.sort {
-                    if abs($0.item.foundersCutScore - $1.item.foundersCutScore) > 1e-6 {
-                        return $0.item.foundersCutScore > $1.item.foundersCutScore
+                    let f0 = $0.item.hasFoundersCutScore ? $0.item.foundersCutScore : -1
+                    let f1 = $1.item.hasFoundersCutScore ? $1.item.foundersCutScore : -1
+                    if abs(f0 - f1) > 1e-6 {
+                        return f0 > f1
                     }
                     return $0.ts > $1.ts
                 }

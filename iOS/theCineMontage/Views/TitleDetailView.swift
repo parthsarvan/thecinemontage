@@ -214,7 +214,7 @@ struct TitleDetailView: View {
                             .frame(height: 1)
                             .padding(.horizontal, horizontalPadding)
 
-                        if !title.isUpcomingRelease {
+                        if !title.isUpcomingRelease && title.hasFoundersCutScore {
                             // Row 1: Founder's Cut Editorial Card -> Reader Sheet
                             if let note = title.foundersCutReview?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !note.isEmpty {
@@ -837,21 +837,29 @@ struct TitleDetailView: View {
                 } label: {
                     VStack(spacing: 0) {
                         scoreGridLayout {
-                            // Panel 1: The Founder's Cut
+                            // Panel 1: The Founder's Cut (shows honest "Not Yet Scored" on Critics-Only titles)
                             VStack(alignment: .leading, spacing: 11) {
                                 HStack(spacing: 12) {
                                     HStack(alignment: .firstTextBaseline, spacing: 1.5) {
-                                        Text(CineScoring.format(title.foundersCutScore))
+                                        Text(title.hasFoundersCutScore ? CineScoring.format(title.foundersCutScore) : "—")
                                             .font(.title3.weight(.black).monospacedDigit())
-                                        Text("/5")
-                                            .font(.caption2.weight(.bold))
-                                            .opacity(0.75)
+                                        if title.hasFoundersCutScore {
+                                            Text("/5")
+                                                .font(.caption2.weight(.bold))
+                                                .opacity(0.75)
+                                        }
                                     }
-                                    .foregroundStyle(title.foundersCutVerdict.tier.scoreBadgeText)
+                                    .foregroundStyle(
+                                        title.hasFoundersCutScore
+                                            ? title.foundersCutVerdict.tier.scoreBadgeText
+                                            : .white.opacity(0.7)
+                                    )
                                     .frame(minWidth: 64, minHeight: 46)
                                     .padding(.horizontal, 10)
                                     .background(
-                                        title.foundersCutVerdict.tier.scoreBadgeFill,
+                                        title.hasFoundersCutScore
+                                            ? title.foundersCutVerdict.tier.scoreBadgeFill
+                                            : Color.white.opacity(0.08),
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     )
 
@@ -863,9 +871,13 @@ struct TitleDetailView: View {
                                             .font(.system(size: 10.5, weight: .black))
                                             .foregroundStyle(CinemaTheme.gold)
                                             .lineLimit(1)
-                                        Text(title.foundersCutVerdict.shortTag)
+                                        Text(title.hasFoundersCutScore ? title.foundersCutVerdict.shortTag : "Not Yet Scored")
                                             .font(.subheadline.weight(.heavy))
-                                            .foregroundStyle(title.foundersCutVerdict.tier.heroBadgeForeground)
+                                            .foregroundStyle(
+                                                title.hasFoundersCutScore
+                                                    ? title.foundersCutVerdict.tier.heroBadgeForeground
+                                                    : .white.opacity(0.75)
+                                            )
                                             .lineLimit(1)
                                     }
                                     Spacer(minLength: 0)
@@ -874,26 +886,43 @@ struct TitleDetailView: View {
                                 GeometryReader { geo in
                                     ZStack(alignment: .leading) {
                                         Capsule().fill(Color.white.opacity(0.1))
-                                        Capsule()
-                                            .fill(title.foundersCutVerdict.tier.barFill)
-                                            .frame(width: geo.size.width * CGFloat(title.foundersCutScore / 5.0))
+                                        if title.hasFoundersCutScore {
+                                            Capsule()
+                                                .fill(title.foundersCutVerdict.tier.barFill)
+                                                .frame(width: geo.size.width * CGFloat(title.foundersCutScore / 5.0))
+                                        }
                                     }
                                 }
                                 .frame(height: 6)
 
-                                Text(title.foundersCutVerdict.message)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(title.foundersCutVerdict.tier.heroBadgeForeground)
+                                Text(
+                                    title.hasFoundersCutScore
+                                        ? title.foundersCutVerdict.message
+                                        : "Independent or festival release — Approved Critics & The Room verdicts stand on their own"
+                                )
+                                    .font(.caption.weight(title.hasFoundersCutScore ? .bold : .semibold))
+                                    .foregroundStyle(
+                                        title.hasFoundersCutScore
+                                            ? title.foundersCutVerdict.tier.heroBadgeForeground
+                                            : Color.white.opacity(0.65)
+                                    )
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 8)
                                     .background(
-                                        title.foundersCutVerdict.tier.heroBadgeBackground,
+                                        title.hasFoundersCutScore
+                                            ? title.foundersCutVerdict.tier.heroBadgeBackground
+                                            : Color.white.opacity(0.06),
                                         in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                            .strokeBorder(title.foundersCutVerdict.tier.badgeBorder, lineWidth: 0.9)
+                                            .strokeBorder(
+                                                title.hasFoundersCutScore
+                                                    ? title.foundersCutVerdict.tier.badgeBorder
+                                                    : Color.white.opacity(0.1),
+                                                lineWidth: 0.9
+                                            )
                                     )
                             }
                             .padding(14)

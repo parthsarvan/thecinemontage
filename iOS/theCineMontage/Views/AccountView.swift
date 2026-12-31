@@ -5,6 +5,7 @@ struct AccountView: View {
     var onDismiss: (() -> Void)? = nil
 
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
 
     @State private var account: AccountDetailsDTO?
     @State private var isLoading = false
@@ -49,6 +50,17 @@ struct AccountView: View {
     @State private var criticError: String?
     @State private var showCodeOfConduct = false
     @State private var showLocalAuthSheet = false
+
+    // Approved Critic Public Bio & Official Profile Links
+    @State private var publicCriticBioDraft = ""
+    @State private var isSavingCriticBio = false
+    @State private var criticBioFeedback: String?
+    @State private var criticBioError: String?
+    @State private var pendingLinksInput = ""
+    @State private var isSubmittingLinks = false
+    @State private var isCancellingLinks = false
+    @State private var criticLinksFeedback: String?
+    @State private var criticLinksError: String?
 
     // Profile Photo Upload (v1.6)
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -450,10 +462,18 @@ struct AccountView: View {
                                         Text("Coming Soon • \(item.countdownBadge)")
                                             .font(.caption2.weight(.bold))
                                             .foregroundStyle(CinemaTheme.goldText)
-                                    } else {
+                                    } else if item.hasFoundersCutScore {
                                         Text("\(CineScoring.format(item.foundersCutScore)) / 5 • \(item.foundersCutVerdict.shortTag)")
                                             .font(.caption2.weight(.bold))
                                             .foregroundStyle(item.foundersCutVerdict.tier.accentColor)
+                                    } else if let cScore = item.criticScore, let cVerdict = item.criticVerdict {
+                                        Text("★ \(CineScoring.format(cScore)) / 5 • \(cVerdict.shortTag)")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.purpleAccent)
+                                    } else {
+                                        Text("Not Yet Scored")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(CinemaTheme.textMuted)
                                     }
                                 }
                                 .contentShape(Rectangle())
@@ -843,7 +863,7 @@ struct AccountView: View {
             }
 
             if isApprovedCritic {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 14) {
                     if let pub = criticPublicationName, !pub.isEmpty {
                         Text("Publication / Outlet: \(pub)")
                             .font(.subheadline.weight(.bold))
@@ -853,6 +873,196 @@ struct AccountView: View {
                         .font(.caption)
                         .foregroundStyle(CinemaTheme.textSecondary)
                         .lineSpacing(3)
+
+                    // 1. Public Critic Bio (Instant Save)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("PUBLIC CRITIC BIO")
+                                .font(.caption2.weight(.black))
+                                .foregroundStyle(CinemaTheme.purpleAccent)
+                            Spacer()
+                            Text("\(publicCriticBioDraft.count)/500")
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(publicCriticBioDraft.count > 500 ? CinemaTheme.dangerRed : CinemaTheme.textMuted)
+                        }
+
+                        TextField("Write a short public bio shown on your Critic profile…", text: $publicCriticBioDraft, axis: .vertical)
+                            .lineLimit(3...6)
+                            .font(.subheadline)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .padding(10)
+                            .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                            )
+
+                        if let err = criticBioError {
+                            Text(err)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.dangerRed)
+                        }
+                        if let ok = criticBioFeedback {
+                            Text(ok)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.emeraldText)
+                        }
+
+                        Button {
+                            Haptics.light()
+                            Task { await savePublicCriticBio() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isSavingCriticBio {
+                                    ProgressView().controlSize(.small).tint(.black)
+                                }
+                                Text(isSavingCriticBio ? "Saving Bio…" : "Save Public Bio")
+                                    .font(.caption.weight(.black))
+                            }
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(CinemaTheme.gold, in: Capsule())
+                        }
+                        .disabled(isSavingCriticBio || publicCriticBioDraft.count > 500)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(12)
+                    .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                    )
+
+                    // 2. Official Profile Links (Founder Verified)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("OFFICIAL PROFILE LINKS")
+                            .font(.caption2.weight(.black))
+                            .foregroundStyle(CinemaTheme.purpleAccent)
+
+                        Text("Share your website, YouTube channel, podcast, or social profiles. Submitted links appear publicly once verified by the Founder.")
+                            .font(.caption2)
+                            .foregroundStyle(CinemaTheme.textMuted)
+                            .lineSpacing(2)
+
+                        if let approved = account?.publicApprovedLinks, !approved.isEmpty {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Live on your profile:")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textSecondary)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach(approved) { item in
+                                            if let url = item.resolvedURL {
+                                                Button {
+                                                    Haptics.light()
+                                                    openURL(url)
+                                                } label: {
+                                                    HStack(spacing: 4) {
+                                                        Text(item.label)
+                                                        Image(systemName: "arrow.up.right")
+                                                            .font(.system(size: 8.5, weight: .bold))
+                                                    }
+                                                    .font(.caption2.weight(.bold))
+                                                    .foregroundStyle(CinemaTheme.emeraldText)
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 4.5)
+                                                    .background(CinemaTheme.emeraldText.opacity(0.14), in: Capsule())
+                                                    .overlay(Capsule().strokeBorder(CinemaTheme.emeraldText.opacity(0.35), lineWidth: 0.8))
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if account?.hasPendingCriticLinks == true,
+                           let pending = account?.pendingLinksList,
+                           !pending.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Label("Pending Verification", systemImage: "clock.fill")
+                                        .font(.caption2.weight(.black))
+                                        .foregroundStyle(CinemaTheme.goldText)
+                                    Spacer()
+                                    Button {
+                                        Haptics.light()
+                                        Task { await cancelPendingCriticLinks() }
+                                    } label: {
+                                        Text(isCancellingLinks ? "Withdrawing…" : "Withdraw")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.dangerRed)
+                                    }
+                                    .disabled(isCancellingLinks)
+                                    .buttonStyle(.plain)
+                                }
+                                ForEach(pending) { item in
+                                    Text("• \(item.url)")
+                                        .font(.caption2)
+                                        .foregroundStyle(CinemaTheme.textSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(10)
+                            .background(CinemaTheme.gold.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(CinemaTheme.goldText.opacity(0.3), lineWidth: 0.8)
+                            )
+                        }
+
+                        TextField("https://yoursite.com\nhttps://youtube.com/@yourchannel", text: $pendingLinksInput, axis: .vertical)
+                            .lineLimit(2...5)
+                            .font(.caption)
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .padding(10)
+                            .background(CinemaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                            )
+
+                        if let err = criticLinksError {
+                            Text(err)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.dangerRed)
+                        }
+                        if let ok = criticLinksFeedback {
+                            Text(ok)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CinemaTheme.emeraldText)
+                        }
+
+                        Button {
+                            Haptics.light()
+                            Task { await submitOfficialCriticLinks() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isSubmittingLinks {
+                                    ProgressView().controlSize(.small).tint(.white)
+                                }
+                                Text(isSubmittingLinks ? "Submitting…" : "Submit Links for Verification")
+                                    .font(.caption.weight(.black))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(CinemaTheme.purpleAccent, in: Capsule())
+                        }
+                        .disabled(isSubmittingLinks || pendingLinksInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(12)
+                    .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                    )
 
                     if let criticImportURL = URL(string: "https://thecinemontage.com/account#critic-import") {
                         Link(destination: criticImportURL) {
@@ -1256,6 +1466,9 @@ struct AccountView: View {
         if let acc = try? await accTask {
             self.account = acc
             self.displayName = acc.name
+            if acc.isApprovedCritic {
+                self.publicCriticBioDraft = acc.criticBio ?? ""
+            }
             // Keep appState.user fresh with latest verification, critic & avatar status
             appState.user = AuthUser(
                 userId: acc.userId,
@@ -1381,6 +1594,62 @@ struct AccountView: View {
                     verifyCooldown -= 1
                 }
             }
+        }
+    }
+
+    private func savePublicCriticBio() async {
+        criticBioError = nil
+        criticBioFeedback = nil
+        let trimmed = publicCriticBioDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= 500 else {
+            criticBioError = "Critic bio must be 500 characters or fewer."
+            return
+        }
+        isSavingCriticBio = true
+        defer { isSavingCriticBio = false }
+        do {
+            _ = try await APIClient.shared.updateCriticBio(trimmed)
+            await loadAccount()
+            criticBioFeedback = trimmed.isEmpty ? "Public bio cleared." : "Public bio saved!"
+            Haptics.success()
+        } catch {
+            criticBioError = error.localizedDescription
+        }
+    }
+
+    private func submitOfficialCriticLinks() async {
+        criticLinksError = nil
+        criticLinksFeedback = nil
+        let raw = pendingLinksInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else {
+            criticLinksError = "Paste at least one website, YouTube, podcast, or social link."
+            return
+        }
+        isSubmittingLinks = true
+        defer { isSubmittingLinks = false }
+        do {
+            let res = try await APIClient.shared.submitPendingCriticLinks(raw)
+            pendingLinksInput = ""
+            await loadAccount()
+            criticLinksFeedback = res.message ?? "Links submitted for Founder verification!"
+            Haptics.success()
+        } catch {
+            criticLinksError = error.localizedDescription
+        }
+    }
+
+    private func cancelPendingCriticLinks() async {
+        criticLinksError = nil
+        criticLinksFeedback = nil
+        isCancellingLinks = true
+        defer { isCancellingLinks = false }
+        do {
+            try await APIClient.shared.cancelPendingCriticLinks()
+            await loadAccount()
+            criticLinksFeedback = "Pending link request withdrawn."
+            Haptics.light()
+        } catch {
+            criticLinksError = error.localizedDescription
         }
     }
 
