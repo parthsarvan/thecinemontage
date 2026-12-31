@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
 
   const where: Record<string, unknown> = {
     isUpcoming: false,
+    hasFoundersCut: true,
     foundersCutScore: { gte: Number.isNaN(minScore) ? 3 : minScore },
   };
   if (mediaType === "MOVIE" || mediaType === "TV_SERIES") {

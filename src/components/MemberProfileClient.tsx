@@ -813,18 +813,22 @@ export function MemberProfileClient({
                             {rev.title.title}
                           </h2>
                           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-                            <span className="inline-flex items-center gap-1">
-                              <Award className="h-3 w-3 text-yellow-400" />
-                              Founder&apos;s Cut:{" "}
-                              <strong
-                                className={
-                                  rev.title.foundersCutVerdict.accentText
-                                }
-                              >
-                                {formatScore(rev.title.foundersCutScore)}/5
-                              </strong>
-                            </span>
-                            <span>•</span>
+                            {rev.title.hasFoundersCut !== false && (
+                              <>
+                                <span className="inline-flex items-center gap-1">
+                                  <Award className="h-3 w-3 text-yellow-400" />
+                                  Founder&apos;s Cut:{" "}
+                                  <strong
+                                    className={
+                                      rev.title.foundersCutVerdict.accentText
+                                    }
+                                  >
+                                    {formatScore(rev.title.foundersCutScore)}/5
+                                  </strong>
+                                </span>
+                                <span>•</span>
+                              </>
+                            )}
                             <span>
                               Reviewed {formatRelativeDate(rev.updatedAt)}
                             </span>

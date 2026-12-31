@@ -230,6 +230,7 @@ export function buildHomeFeed(
       releaseYear: Number(nextSeason.airDate.slice(0, 4)) || t.releaseYear,
       posterUrl: nextSeason.posterUrl || t.posterUrl,
       isUpcoming: true,
+      hasFoundersCut: false,
       foundersCutScore: 0,
       foundersCutVerdict: UPCOMING_VERDICT,
       foundersCutReview: null,
@@ -299,7 +300,9 @@ export function buildHomeFeed(
       : [...last30Days, ...latestPadding].slice(0, 14);
 
   // 2. All-Time 4.0 - 5.0 Pool + 14d / 30d / 60d slices
-  const allPremium = pool.filter((t) => t.foundersCutScore >= 4);
+  const allPremium = pool.filter(
+    (t) => t.hasFoundersCut !== false && t.foundersCutScore >= 4
+  );
   const premiumLast14 = allPremium
     .filter((t) => getReleaseTimestamp(t) >= fourteenDaysAgoMs)
     .sort(sortByNewestThenStars);
@@ -376,29 +379,33 @@ export function buildHomeFeed(
     .sort(sortByCriticStarsThenNewest)
     .slice(0, 20);
 
-  // 4. Five Non-Overlapping All-Time Verdict Tiers (20 tiles each, deduped against In Theaters)
-  const topRatedTitles = nonTheaterPool
+  // 4. Five Non-Overlapping All-Time Verdict Tiers (20 tiles each, deduped against In Theaters, strictly titles with a Founder's Cut score)
+  const foundersScoredPool = nonTheaterPool.filter(
+    (t) => t.hasFoundersCut !== false
+  );
+
+  const topRatedTitles = foundersScoredPool
     .filter((t) => t.foundersCutScore >= 4)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
-  const bigScreenPicks = nonTheaterPool
+  const bigScreenPicks = foundersScoredPool
     .filter((t) => t.foundersCutScore >= 3.5 && t.foundersCutScore <= 3.7)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
-  const flexPicks = nonTheaterPool
+  const flexPicks = foundersScoredPool
     .filter((t) => t.foundersCutScore >= 3 && t.foundersCutScore <= 3.3)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
-  const homeOnlyPicks = nonTheaterPool
+  const homeOnlyPicks = foundersScoredPool
     .filter((t) => t.foundersCutScore >= 2 && t.foundersCutScore <= 2.7)
     .sort(sortByStarsThenNewest)
     .slice(0, 20);
 
   // Hard Passes / Leave It on the Shelf (0 - 1.7): Newest -> Lowest score
-  const skipPicks = nonTheaterPool
+  const skipPicks = foundersScoredPool
     .filter((t) => t.foundersCutScore <= 1.7)
     .sort((a, b) => {
       const dateDiff = getReleaseTimestamp(b) - getReleaseTimestamp(a);
@@ -419,7 +426,12 @@ export function buildHomeFeed(
     .slice(0, 16);
 
   const couchAndWeekend = pool
-    .filter((t) => t.foundersCutScore >= 2 && t.foundersCutScore <= 3.3)
+    .filter(
+      (t) =>
+        t.hasFoundersCut !== false &&
+        t.foundersCutScore >= 2 &&
+        t.foundersCutScore <= 3.3
+    )
     .sort(sortByStarsThenNewest)
     .slice(0, 16);
 

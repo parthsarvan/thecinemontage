@@ -117,6 +117,7 @@ model Title {
   notifyCount           Int          @default(0)
 
   // Public "The Founder's Cut" fields
+  hasFoundersCut         Boolean      @default(true)
   foundersCutScore       Float
   foundersCutReview      String?
   foundersCutPublishedAt DateTime?

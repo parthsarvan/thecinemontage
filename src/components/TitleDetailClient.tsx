@@ -1034,12 +1034,22 @@ export function TitleDetailClient({
                     <div className="p-4 sm:p-5 space-y-3">
                       <div className="flex items-center gap-3">
                         <span
-                          className={`flex h-12 min-w-[62px] items-center justify-center rounded-xl px-2.5 text-xl font-black tabular-nums shadow-md ${title.foundersCutVerdict.scoreBgClass}`}
+                          className={`flex h-12 min-w-[62px] items-center justify-center rounded-xl px-2.5 text-xl font-black tabular-nums shadow-md ${
+                            title.hasFoundersCut !== false
+                              ? title.foundersCutVerdict.scoreBgClass
+                              : "border border-white/10 bg-white/5 text-zinc-400"
+                          }`}
                         >
-                          {formatScore(title.foundersCutScore)}
-                          <span className="text-xs font-bold opacity-75 ml-0.5">
-                            /5
-                          </span>
+                          {title.hasFoundersCut !== false ? (
+                            <>
+                              {formatScore(title.foundersCutScore)}
+                              <span className="text-xs font-bold opacity-75 ml-0.5">
+                                /5
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
                         </span>
                         <div className="min-w-0 leading-tight space-y-0.5">
                           <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-yellow-400">
@@ -1049,27 +1059,47 @@ export function TitleDetailClient({
                               : "Founder's Cut"}
                           </p>
                           <p
-                            className={`text-xs sm:text-sm font-extrabold truncate ${title.foundersCutVerdict.accentText}`}
+                            className={`text-xs sm:text-sm font-extrabold truncate ${
+                              title.hasFoundersCut !== false
+                                ? title.foundersCutVerdict.accentText
+                                : "text-zinc-400"
+                            }`}
                           >
-                            {title.foundersCutVerdict.shortTag}
+                            {title.hasFoundersCut !== false
+                              ? title.foundersCutVerdict.shortTag
+                              : "Not Yet Scored"}
                           </p>
                         </div>
                       </div>
 
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                         <div
-                          className={`h-full rounded-full ${title.foundersCutVerdict.barClass}`}
+                          className={`h-full rounded-full ${
+                            title.hasFoundersCut !== false
+                              ? title.foundersCutVerdict.barClass
+                              : "bg-white/15"
+                          }`}
                           style={{
-                            width: `${(title.foundersCutScore / 5) * 100}%`,
+                            width: `${
+                              title.hasFoundersCut !== false
+                                ? (title.foundersCutScore / 5) * 100
+                                : 0
+                            }%`,
                           }}
                         />
                       </div>
 
-                      <div
-                        className={`rounded-xl border px-3 py-2 text-[11px] font-bold leading-snug ${title.foundersCutVerdict.badgeClass}`}
-                      >
-                        {title.foundersCutVerdict.message}
-                      </div>
+                      {title.hasFoundersCut !== false ? (
+                        <div
+                          className={`rounded-xl border px-3 py-2 text-[11px] font-bold leading-snug ${title.foundersCutVerdict.badgeClass}`}
+                        >
+                          {title.foundersCutVerdict.message}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] font-semibold leading-snug text-zinc-400">
+                          Awaiting Founder&apos;s Cut — scored by Approved Critics &amp; The Room
+                        </div>
+                      )}
                     </div>
 
                     {/* Pillar 2: Approved Critics */}

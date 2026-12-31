@@ -181,31 +181,33 @@ export default async function TitleDetailPage({
   };
 
   if (!publicTitle.isUpcoming) {
-    schemaObject.review = {
-      "@type": "Review",
-      name: `${publicTitle.title} — The Founder's Cut Review`,
-      url: pageUrl,
-      datePublished: (title.foundersCutPublishedAt ?? title.createdAt).toISOString(),
-      author: {
-        "@type": "Organization",
-        name: "The Sarvan Brothers",
-        url: "https://thecinemontage.com/founder",
-      },
-      publisher: {
-        "@type": "Organization",
-        name: "theCineMontage",
-        url: "https://thecinemontage.com",
-      },
-      reviewBody:
-        publicTitle.foundersCutReview ||
-        `The Founder's Cut verdict: ${publicTitle.foundersCutVerdict.message}.`,
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: publicTitle.foundersCutScore,
-        bestRating: 5,
-        worstRating: 0,
-      },
-    };
+    if (publicTitle.hasFoundersCut !== false) {
+      schemaObject.review = {
+        "@type": "Review",
+        name: `${publicTitle.title} — The Founder's Cut Review`,
+        url: pageUrl,
+        datePublished: (title.foundersCutPublishedAt ?? title.createdAt).toISOString(),
+        author: {
+          "@type": "Organization",
+          name: "The Sarvan Brothers",
+          url: "https://thecinemontage.com/founder",
+        },
+        publisher: {
+          "@type": "Organization",
+          name: "theCineMontage",
+          url: "https://thecinemontage.com",
+        },
+        reviewBody:
+          publicTitle.foundersCutReview ||
+          `The Founder's Cut verdict: ${publicTitle.foundersCutVerdict.message}.`,
+        reviewRating: {
+          "@type": "Rating",
+          ratingValue: publicTitle.foundersCutScore,
+          bestRating: 5,
+          worstRating: 0,
+        },
+      };
+    }
 
     if (publicTitle.roomScore !== null && publicTitle.roomReviewCount > 0) {
       schemaObject.aggregateRating = {

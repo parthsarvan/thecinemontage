@@ -25,6 +25,7 @@ export interface MemberPublicReviewDTO {
     releaseYear: number;
     posterUrl: string;
     language: string;
+    hasFoundersCut: boolean;
     foundersCutScore: number;
     foundersCutVerdict: VerdictInfo;
   };
@@ -116,6 +117,7 @@ export async function loadPublicMemberProfile(
                 releaseYear: true,
                 posterUrl: true,
                 language: true,
+                hasFoundersCut: true,
                 foundersCutScore: true,
                 isUpcoming: true,
                 inTheaters: true,
@@ -215,6 +217,7 @@ export async function loadPublicMemberProfile(
           releaseYear: r.title.releaseYear,
           posterUrl: r.title.posterUrl,
           language: r.title.language,
+          hasFoundersCut: r.title.hasFoundersCut,
           foundersCutScore: r.title.foundersCutScore,
           foundersCutVerdict: getVerdict(
             r.title.foundersCutScore,

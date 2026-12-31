@@ -283,13 +283,10 @@ async function main() {
                   ? snapToSteppedScale(details.tmdbVoteAverage / 2)
                   : null;
 
-            if (!isUpcoming && resolvedScore === null) {
-              skippedNoScoreOrMedia += 1;
-              skippedList.push(`${details.title} (${details.releaseYear}) — no platform scores`);
-              continue;
-            }
-
-            const finalScore = resolvedScore ?? 0;
+            const hasFoundersCut = !isUpcoming && resolvedScore !== null;
+            const finalScore = isUpcoming
+              ? 0
+              : resolvedScore ?? snapToSteppedScale(row.score ?? 3.0);
 
             const calibratedSeasons =
               details.type === "TV_SERIES" && details.seasons.length > 0
@@ -346,6 +343,7 @@ async function main() {
                 isFeatured: false,
                 isUpcoming,
                 isPersonalReview: false,
+                hasFoundersCut,
                 foundersCutScore: finalScore,
                 foundersCutReview: null, // 0 Gemini calls!
                 imdbScore: isUpcoming ? null : details.imdbScore,

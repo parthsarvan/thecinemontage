@@ -347,12 +347,14 @@ export function Navbar() {
                       </span>
                     ) : (
                       <>
-                        <span
-                          title="The Founder's Cut"
-                          className={`rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${item.foundersCutVerdict.scoreBgClass}`}
-                        >
-                          {formatScore(item.foundersCutScore)}
-                        </span>
+                        {item.hasFoundersCut !== false && (
+                          <span
+                            title="The Founder's Cut"
+                            className={`rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${item.foundersCutVerdict.scoreBgClass}`}
+                          >
+                            {formatScore(item.foundersCutScore)}
+                          </span>
+                        )}
                         {item.criticScore !== null && (
                           <span
                             title={`Approved Critics (${item.criticReviewCount} ${item.criticReviewCount === 1 ? "verdict" : "verdicts"})`}

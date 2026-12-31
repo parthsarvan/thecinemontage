@@ -271,9 +271,11 @@ export function PosterCard({
           <div className="space-y-2">
             {/* Clean Active-Pillar Scores Row (hides empty "—" pills, shows counts when rated!) */}
             {(() => {
+              const hasFounder = title.hasFoundersCut !== false;
               const hasCritics = title.criticScore !== null && title.criticVerdict !== null;
               const hasRoom = title.roomScore !== null && title.roomVerdict !== null;
-              const activeCount = 1 + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0);
+              const activeCount =
+                (hasFounder ? 1 : 0) + (hasCritics ? 1 : 0) + (hasRoom ? 1 : 0);
               const isThreePills = activeCount === 3;
               const containerClass = isThreePills
                 ? "flex items-center gap-1"
@@ -286,22 +288,24 @@ export function PosterCard({
 
               return (
                 <div className={containerClass}>
-                  <span
-                    title="The Founder's Cut"
-                    className={`inline-flex items-center justify-center gap-0.5 rounded-md tabular-nums ${pillSizeClass} ${
-                      isCriticHighlight
-                        ? `border font-bold ${title.foundersCutVerdict.badgeClass}`
-                        : `font-black ${title.foundersCutVerdict.scoreBgClass}`
-                    }`}
-                  >
-                    <Award className={`${isThreePills ? "h-2.5 w-2.5" : "h-3 w-3"} shrink-0`} />
-                    {formatScore(title.foundersCutScore)}
-                    {activeCount === 1 && (
-                      <span className="text-[9px] font-bold opacity-80 ml-0.5">
-                        /5
-                      </span>
-                    )}
-                  </span>
+                  {hasFounder && (
+                    <span
+                      title="The Founder's Cut"
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md tabular-nums ${pillSizeClass} ${
+                        isCriticHighlight
+                          ? `border font-bold ${title.foundersCutVerdict.badgeClass}`
+                          : `font-black ${title.foundersCutVerdict.scoreBgClass}`
+                      }`}
+                    >
+                      <Award className={`${isThreePills ? "h-2.5 w-2.5" : "h-3 w-3"} shrink-0`} />
+                      {formatScore(title.foundersCutScore)}
+                      {activeCount === 1 && (
+                        <span className="text-[9px] font-bold opacity-80 ml-0.5">
+                          /5
+                        </span>
+                      )}
+                    </span>
+                  )}
 
                   {hasCritics && (
                     <span
@@ -345,9 +349,19 @@ export function PosterCard({
             })()}
 
             {/* Dedicated Full-Width Verdict Tag */}
-            {isCriticHighlight && title.criticVerdict ? (
+            {(isCriticHighlight || title.hasFoundersCut === false) && title.criticVerdict ? (
               <div className="w-full truncate rounded-lg border border-purple-400/35 bg-purple-500/15 px-2 py-1 text-center text-[11px] font-bold tracking-wide text-purple-200">
                 ★ {title.criticVerdict.shortTag}
+              </div>
+            ) : title.hasFoundersCut === false && title.roomVerdict ? (
+              <div
+                className={`w-full truncate rounded-lg border px-2 py-1 text-center text-[11px] font-bold tracking-wide ${title.roomVerdict.badgeClass}`}
+              >
+                {title.roomVerdict.shortTag}
+              </div>
+            ) : title.hasFoundersCut === false ? (
+              <div className="w-full truncate rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-center text-[11px] font-bold tracking-wide text-zinc-400">
+                Not Yet Scored
               </div>
             ) : (
               <div

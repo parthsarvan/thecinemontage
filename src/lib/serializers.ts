@@ -73,6 +73,7 @@ export interface PublicTitleDTO {
   isFeatured: boolean;
   isUpcoming: boolean;
   notifyCount: number;
+  hasFoundersCut: boolean;
   foundersCutScore: number;
   foundersCutVerdict: VerdictInfo;
   foundersCutReview: string | null;
@@ -315,6 +316,7 @@ export const PUBLIC_CARD_SELECT = {
   isFeatured: true,
   isUpcoming: true,
   notifyCount: true,
+  hasFoundersCut: true,
   foundersCutScore: true,
   criticScore: true,
   criticReviewCount: true,
@@ -408,6 +410,7 @@ export function toPublicCardTitle(
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,
+    hasFoundersCut: title.hasFoundersCut,
     foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
     foundersCutVerdict: title.isUpcoming
       ? UPCOMING_VERDICT
@@ -475,6 +478,7 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,
+    hasFoundersCut: title.hasFoundersCut,
     foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
     foundersCutVerdict: title.isUpcoming
       ? UPCOMING_VERDICT

@@ -281,6 +281,7 @@ export async function PATCH(
               : existing.isFeatured,
         isUpcoming: nextIsUpcoming,
         isPersonalReview: nextIsPersonalReview,
+        hasFoundersCut: !nextIsUpcoming,
         foundersCutScore,
         foundersCutReview: syncedReview,
         ...(existing.foundersCutPublishedAt === null &&
