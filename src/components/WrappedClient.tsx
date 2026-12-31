@@ -320,14 +320,12 @@ export function WrappedClient() {
     );
   }
 
-  const totalVenue = wrapped
-    ? Math.max(
-        1,
-        wrapped.venueCounts.IMAX +
-          wrapped.venueCounts.THEATER +
-          wrapped.venueCounts.COUCH
-      )
-    : 1;
+  const loggedVenueTotal = wrapped
+    ? wrapped.venueCounts.IMAX +
+      wrapped.venueCounts.THEATER +
+      wrapped.venueCounts.COUCH
+    : 0;
+  const totalVenue = Math.max(1, loggedVenueTotal);
 
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-24 md:pt-32 pb-20 space-y-8">
@@ -431,11 +429,14 @@ export function WrappedClient() {
                 IMAX &amp; Theater Split
               </p>
               <p className="mt-1.5 text-3xl font-black text-white tabular-nums">
-                {wrapped.venueCounts.IMAX + wrapped.venueCounts.THEATER}
+                {loggedVenueTotal > 0
+                  ? wrapped.venueCounts.IMAX + wrapped.venueCounts.THEATER
+                  : "—"}
               </p>
               <p className="text-[11px] text-zinc-400 mt-0.5">
-                {wrapped.venueCounts.IMAX} IMAX · {wrapped.venueCounts.COUCH}{" "}
-                Couch
+                {loggedVenueTotal > 0
+                  ? `${wrapped.venueCounts.IMAX} IMAX · ${wrapped.venueCounts.COUCH} Couch`
+                  : "Log venues in Watch Diary"}
               </p>
             </div>
           </div>
@@ -448,42 +449,51 @@ export function WrappedClient() {
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400">
                 Where You Watched ({year})
               </h2>
-              <div className="space-y-3">
-                {[
-                  {
-                    label: "IMAX / Dolby / 4DX",
-                    count: wrapped.venueCounts.IMAX,
-                    bar: "bg-emerald-500",
-                  },
-                  {
-                    label: "Regular Theater",
-                    count: wrapped.venueCounts.THEATER,
-                    bar: "bg-yellow-400",
-                  },
-                  {
-                    label: "Couch / OTT Streaming",
-                    count: wrapped.venueCounts.COUCH,
-                    bar: "bg-indigo-500",
-                  },
-                ].map((row) => (
-                  <div key={row.label} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-zinc-300">{row.label}</span>
-                      <span className="text-white tabular-nums">
-                        {row.count}
-                      </span>
+              {loggedVenueTotal === 0 ? (
+                <p className="text-xs text-zinc-400 leading-relaxed rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
+                  No Watch Diary venues logged for {year} yet. Imported reviews
+                  aren&apos;t assumed to be home viewings — log any title in your{" "}
+                  <strong className="text-zinc-200">Watch Diary</strong> to track
+                  your IMAX, Theater &amp; Couch split.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {[
+                    {
+                      label: "IMAX / Dolby / 4DX",
+                      count: wrapped.venueCounts.IMAX,
+                      bar: "bg-emerald-500",
+                    },
+                    {
+                      label: "Regular Theater",
+                      count: wrapped.venueCounts.THEATER,
+                      bar: "bg-yellow-400",
+                    },
+                    {
+                      label: "Couch / OTT Streaming",
+                      count: wrapped.venueCounts.COUCH,
+                      bar: "bg-indigo-500",
+                    },
+                  ].map((row) => (
+                    <div key={row.label} className="space-y-1">
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span className="text-zinc-300">{row.label}</span>
+                        <span className="text-white tabular-nums">
+                          {row.count}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${row.bar}`}
+                          style={{
+                            width: `${Math.round((row.count / totalVenue) * 100)}%`,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${row.bar}`}
-                        style={{
-                          width: `${Math.round((row.count / totalVenue) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
               {wrapped.topGenres.length > 0 && (
                 <div className="pt-2 flex flex-wrap gap-1.5">
                   {wrapped.topGenres.map((g) => (

@@ -399,6 +399,13 @@ async function main() {
     });
 
     if (!existingRev) {
+      const validPubDate =
+        row.publishedAt &&
+        row.publishedAt.getTime() >= Date.UTC(1990, 0, 1) &&
+        row.publishedAt.getTime() <= Date.now() + 24 * 60 * 60 * 1000
+          ? row.publishedAt
+          : null;
+
       await prisma.roomReview.create({
         data: {
           titleId: titleRow.id,
@@ -407,6 +414,9 @@ async function main() {
           score: row.score!,
           comment: row.excerpt ? row.excerpt.slice(0, 10000) : null,
           externalReviewUrl: isCsv ? null : row.sourceUrl,
+          ...(validPubDate
+            ? { createdAt: validPubDate, updatedAt: validPubDate }
+            : {}),
         },
       });
       reviewsCreated += 1;

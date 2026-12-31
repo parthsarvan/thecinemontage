@@ -18,6 +18,17 @@ interface PublishItemInput {
   score: number;
   excerpt?: string | null;
   externalReviewUrl?: string | null;
+  publishedAt?: string | null;
+}
+
+function parseSafeHistoricalDate(raw?: string | null): Date | null {
+  if (!raw || typeof raw !== "string") return null;
+  const d = new Date(raw.trim());
+  if (Number.isNaN(d.getTime())) return null;
+  const minMs = Date.UTC(1990, 0, 1);
+  const maxMs = Date.now() + 24 * 60 * 60 * 1000;
+  if (d.getTime() < minMs || d.getTime() > maxMs) return null;
+  return d;
 }
 
 interface QueueUnmatchedInput {
@@ -192,6 +203,7 @@ export async function POST(request: Request) {
 
       const key = `${target.id}:${seasonNumber}`;
       const alreadyExisted = existingKeySet.has(key);
+      const originalPublishedAt = parseSafeHistoricalDate(item.publishedAt);
 
       await prisma.roomReview.upsert({
         where: {
@@ -205,6 +217,7 @@ export async function POST(request: Request) {
           score: numericScore,
           comment,
           externalReviewUrl: safeExternalUrl,
+          ...(originalPublishedAt ? { createdAt: originalPublishedAt } : {}),
         },
         create: {
           titleId: target.id,
@@ -213,6 +226,9 @@ export async function POST(request: Request) {
           score: numericScore,
           comment,
           externalReviewUrl: safeExternalUrl,
+          ...(originalPublishedAt
+            ? { createdAt: originalPublishedAt, updatedAt: originalPublishedAt }
+            : {}),
         },
       });
 

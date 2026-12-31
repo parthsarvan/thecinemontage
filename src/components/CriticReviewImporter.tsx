@@ -285,6 +285,7 @@ export function CriticReviewImporter({
           score: Number(edit.score),
           excerpt: edit.excerpt.trim(),
           externalReviewUrl: m.sourceUrl,
+          publishedAt: m.publishedAt,
         };
       });
 

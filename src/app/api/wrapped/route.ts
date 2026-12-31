@@ -109,10 +109,10 @@ export async function GET(req: NextRequest) {
   const genreCounts = new Map<string, number>();
 
   for (const item of items) {
+    // Only count viewing venues (IMAX / Theater / Couch) when explicitly logged in Watch Diary,
+    // so imported or unlogged reviews are never falsely categorized as "Home Viewing".
     if (item.inDiary) {
       venueCounts[item.venue] = (venueCounts[item.venue] || 0) + 1;
-    } else {
-      venueCounts.COUCH += 1;
     }
     langCounts.set(
       item.title.language,
