@@ -1070,7 +1070,7 @@ export function AccountClient() {
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Add your own website, YouTube channel, podcast, Substack, Linktree, or social profiles (1 URL per line, up to 6). We verify ownership before publishing. Third-party rating sites (IMDb, Letterboxd, Rotten Tomatoes) aren&apos;t shown publicly.
+                  We spotlight your own independent publications, website, YouTube channel, podcast, and social profiles — sending readers straight to your home rather than third-party aggregators. Add up to 6 links (1 URL per line); we verify ownership before publishing.
                 </p>
 
                 {/* Currently Live Approved Links */}
@@ -1224,6 +1224,9 @@ export function AccountClient() {
                   placeholder="e.g. Rotten Tomatoes, IMDb, IGN, Letterboxd"
                   className="w-full rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-purple-400 focus:outline-none"
                 />
+                <p className="mt-1 text-[10px] text-zinc-500">
+                  Used privately for accreditation verification only — not displayed publicly.
+                </p>
               </div>
             </div>
 

@@ -69,12 +69,6 @@ export default async function CriticsDirectoryPage() {
             c.reviews.reduce((sum, r) => sum + r.score, 0) / reviewCount
           )
         : null;
-    const platforms = (app?.existingPlatforms ?? "")
-      .split(/[,•|/\n]+/)
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0 && p.length <= 42)
-      .slice(0, 4);
-
     return {
       id: c.id,
       joinOrder: idx + 1,
@@ -84,7 +78,7 @@ export default async function CriticsDirectoryPage() {
         c.criticPublication?.trim() ||
         app?.publicationName?.trim() ||
         "Independent Critic",
-      platforms,
+      platforms: [],
       portfolioUrls: resolvePublicCriticLinks(
         c.criticProfileLinks,
         app?.portfolioLinks,
@@ -123,6 +117,12 @@ export default async function CriticsDirectoryPage() {
               dedicated Critics Score — listed in Founding join order, isolated
               from audience review-bombing, 100% ad-free, and unlocked early for
               press screenings.
+            </p>
+            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-2xl">
+              We spotlight each critic&apos;s own independent publication,
+              website, YouTube channel, podcast, and social profiles — sending
+              readers straight to their home rather than third-party
+              aggregators.
             </p>
           </div>
 

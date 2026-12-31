@@ -45,8 +45,7 @@ export function CriticsDirectoryClient({
       ? critics.filter(
           (c) =>
             c.name.toLowerCase().includes(q) ||
-            c.publication.toLowerCase().includes(q) ||
-            c.platforms.some((p) => p.toLowerCase().includes(q))
+            c.publication.toLowerCase().includes(q)
         )
       : critics;
 
@@ -112,7 +111,7 @@ export function CriticsDirectoryClient({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search critic, outlet..."
+              placeholder="Search critic, publication..."
               className="w-full sm:w-52 rounded-full border border-white/10 bg-[#10131d] pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-purple-400/60 focus:outline-none"
             />
           </div>
@@ -180,13 +179,6 @@ export function CriticsDirectoryClient({
                     #{critic.joinOrder}
                   </span>
                 </div>
-
-                {/* Compact Platform Tags (inline, max 3) */}
-                {critic.platforms.length > 0 && (
-                  <p className="text-[11px] font-medium text-zinc-400 truncate">
-                    {critic.platforms.slice(0, 3).join(" · ")}
-                  </p>
-                )}
 
                 {/* Compact Portfolio Link Pills */}
                 {critic.portfolioUrls.length > 0 && (

@@ -940,7 +940,7 @@ struct AccountView: View {
                             .font(.caption2.weight(.black))
                             .foregroundStyle(CinemaTheme.purpleAccent)
 
-                        Text("Share your website, YouTube channel, podcast, or social profiles. Submitted links appear publicly once verified by the Founder.")
+                        Text("We spotlight your own independent publications, website, YouTube channel, podcast, and social profiles — sending readers straight to your home rather than third-party aggregators. Submitted links appear publicly once verified by the Founder.")
                             .font(.caption2)
                             .foregroundStyle(CinemaTheme.textMuted)
                             .lineSpacing(2)
@@ -1174,10 +1174,16 @@ struct AccountView: View {
                             .padding(11)
                             .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                        TextField("Existing Platforms (e.g. RT, IGN, IMDb, YouTube)", text: $criticPlatforms)
-                            .foregroundStyle(CinemaTheme.textPrimary)
-                            .padding(11)
-                            .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField("Existing Platforms (e.g. RT, IGN, IMDb, YouTube)", text: $criticPlatforms)
+                                .foregroundStyle(CinemaTheme.textPrimary)
+                                .padding(11)
+                                .background(CinemaTheme.inputFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Text("Used privately for accreditation verification only — not displayed publicly.")
+                                .font(.caption2)
+                                .foregroundStyle(CinemaTheme.textMuted)
+                                .padding(.horizontal, 4)
+                        }
 
                         TextField("Links to Past Reviews / Portfolio *", text: $criticLinks, axis: .vertical)
                             .lineLimit(2...4)

@@ -24,7 +24,6 @@ struct CriticsDirectoryView: View {
         let matched = q.isEmpty ? critics : critics.filter { c in
             c.name.lowercased().contains(q)
                 || c.publication.lowercased().contains(q)
-                || (c.existingPlatforms?.lowercased().contains(q) ?? false)
         }
         switch sortBy {
         case .joinOrder:
@@ -57,7 +56,7 @@ struct CriticsDirectoryView: View {
                                 Image(systemName: "magnifyingglass")
                                     .font(.footnote.weight(.semibold))
                                     .foregroundStyle(CinemaTheme.textMuted)
-                                TextField("Search critic, publication, or platform…", text: $searchText)
+                                TextField("Search critic or publication…", text: $searchText)
                                     .font(.subheadline)
                                     .foregroundStyle(CinemaTheme.textPrimary)
                                     .autocorrectionDisabled()
@@ -236,6 +235,11 @@ struct CriticsDirectoryView: View {
                 .foregroundStyle(CinemaTheme.textSecondary)
                 .lineSpacing(3)
 
+            Text("We spotlight each critic's own independent publication, website, YouTube channel, podcast, and social profiles — sending readers straight to their home rather than third-party aggregators.")
+                .font(.caption)
+                .foregroundStyle(CinemaTheme.textMuted)
+                .lineSpacing(2.5)
+
             HStack(spacing: 8) {
                 statChip(icon: "star.fill", color: CinemaTheme.purpleAccent, text: "\(critics.count) \(critics.count == 1 ? "Critic" : "Critics")")
                 statChip(icon: "text.quote", color: CinemaTheme.goldText, text: "\(totalCriticReviews) Verdicts")
@@ -348,13 +352,6 @@ struct CriticsDirectoryView: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(CinemaTheme.purpleAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            }
-
-            if !critic.platformList.isEmpty {
-                Text(critic.platformList.joined(separator: " · "))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(CinemaTheme.textMuted)
-                    .lineLimit(1)
             }
 
             if !critic.portfolioUrls.isEmpty {

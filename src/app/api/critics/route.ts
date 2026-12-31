@@ -57,7 +57,8 @@ export async function GET() {
           c.criticPublication?.trim() ||
           app?.publicationName?.trim() ||
           "Independent Critic",
-        existingPlatforms: app?.existingPlatforms?.trim() || null,
+        // Keep existingPlatforms private for accreditation verification only (never display competitor names publicly)
+        existingPlatforms: null,
         portfolioUrls: resolvePublicCriticLinks(
           c.criticProfileLinks,
           app?.portfolioLinks,
