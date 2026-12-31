@@ -319,7 +319,7 @@ struct FindTheaterView: View {
                     } label: {
                         Text("All Verdicts (\(regionMovies.count))")
                             .font(.caption.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(selectedTier == nil ? .black : CinemaTheme.textSecondary)
+                            .foregroundStyle(selectedTier == nil ? CinemaTheme.background : CinemaTheme.textSecondary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background(
