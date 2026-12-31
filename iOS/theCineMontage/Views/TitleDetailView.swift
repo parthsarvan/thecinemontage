@@ -2639,6 +2639,32 @@ struct TitleDetailView: View {
 
     // MARK: - Helpers & Actions
     private func openHeroShareCard() {
+        let primaryScore: Double
+        let primaryVerdict: VerdictInfo
+        let primarySourceLabel: String
+        let primaryReviewerName: String
+        if title.hasFoundersCutScore {
+            primaryScore = title.foundersCutScore
+            primaryVerdict = title.foundersCutVerdict
+            primarySourceLabel = "The Founder's Cut"
+            primaryReviewerName = "The Sarvan Brothers"
+        } else if let cScore = title.criticScore, let cVerdict = title.criticVerdict {
+            primaryScore = cScore
+            primaryVerdict = cVerdict
+            primarySourceLabel = "★ Approved Critics (\(title.criticCount))"
+            primaryReviewerName = "theCineMontage Critics"
+        } else if let rScore = title.roomScore, let rVerdict = title.roomVerdict {
+            primaryScore = rScore
+            primaryVerdict = rVerdict
+            primarySourceLabel = "The Room (\(title.roomReviewCount))"
+            primaryReviewerName = "theCineMontage Room"
+        } else {
+            primaryScore = title.foundersCutScore
+            primaryVerdict = title.foundersCutVerdict
+            primarySourceLabel = "theCineMontage"
+            primaryReviewerName = "theCineMontage"
+        }
+
         let founderCard = VerdictCardPayload(
             title: title.title,
             slug: title.slug,
@@ -2646,10 +2672,10 @@ struct TitleDetailView: View {
             mediaType: title.type,
             language: title.language,
             posterUrl: title.posterUrl,
-            score: title.foundersCutScore,
-            verdict: title.foundersCutVerdict,
-            sourceLabel: "The Founder's Cut",
-            reviewerName: "The Sarvan Brothers",
+            score: primaryScore,
+            verdict: primaryVerdict,
+            sourceLabel: primarySourceLabel,
+            reviewerName: primaryReviewerName,
             quote: nil,
             criticScore: title.criticScore,
             criticCount: title.criticCount,

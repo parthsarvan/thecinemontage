@@ -936,13 +936,22 @@ struct CastActorProfileSheet: View {
                                                     .font(.caption2)
                                                     .foregroundStyle(CinemaTheme.textMuted)
                                                 if !item.isUpcomingRelease {
-                                                    let t = item.foundersCutVerdict.tier
-                                                    Text("\(CineScoring.format(item.foundersCutScore))/5 • \(item.foundersCutVerdict.shortTag)")
-                                                        .font(.caption2.weight(.black))
-                                                        .foregroundStyle(t.scoreBadgeText)
-                                                        .padding(.horizontal, 7)
-                                                        .padding(.vertical, 3)
-                                                        .background(t.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                    if item.hasFoundersCutScore {
+                                                        let t = item.foundersCutVerdict.tier
+                                                        Text("\(CineScoring.format(item.foundersCutScore))/5 • \(item.foundersCutVerdict.shortTag)")
+                                                            .font(.caption2.weight(.black))
+                                                            .foregroundStyle(t.scoreBadgeText)
+                                                            .padding(.horizontal, 7)
+                                                            .padding(.vertical, 3)
+                                                            .background(t.scoreBadgeFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                    } else if let cScore = item.criticScore, let cVerdict = item.criticVerdict {
+                                                        Text("★ \(CineScoring.format(cScore))/5 • \(cVerdict.shortTag)")
+                                                            .font(.caption2.weight(.black))
+                                                            .foregroundStyle(.white)
+                                                            .padding(.horizontal, 7)
+                                                            .padding(.vertical, 3)
+                                                            .background(CinemaTheme.purpleAccent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                    }
                                                 }
                                             }
                                             Spacer()
