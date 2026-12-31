@@ -53,21 +53,21 @@ export function InTheatersSpotlightGrid({
     setRegion(resolveClientTicketRegion(initialRegion));
   }, [initialRegion]);
 
-  const scrollToStart = () => {
+  // Reset scroll immediately to card #1 whenever sort or region changes
+  // (using direct scrollLeft = 0 after commit so CSS scroll-snap never catches it mid-animation).
+  useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollTo({ left: 0, behavior: "smooth" });
+      scrollRef.current.scrollLeft = 0;
     }
-  };
+  }, [region, sortBy]);
 
   const handleRegionChange = (next: TicketRegionCode) => {
     setRegion(next);
     saveTicketRegion(next);
-    scrollToStart();
   };
 
   const handleSortChange = (next: TheaterSortMode) => {
     setSortBy(next);
-    scrollToStart();
   };
 
   const scrollByAmount = (direction: "left" | "right") => {
@@ -159,10 +159,10 @@ export function InTheatersSpotlightGrid({
         </Link>
       </div>
 
-      {/* Section Header + Region Filter + Latest/Top Rated Toggle + Scroll Arrows */}
+      {/* Section Header + Latest/Top Rated Toggle (left) + Region Filter & Scroll Arrows (right) */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
               <Ticket className="h-2.5 w-2.5" />
               In Cinemas Now
@@ -171,6 +171,35 @@ export function InTheatersSpotlightGrid({
               Movies in Theaters
               {region !== "GLOBAL" && !usingFallbackAll ? ` (${activeRegionLabel})` : ""}
             </h2>
+            {/* Sort Toggle: Latest (default) | Top Rated */}
+            <div
+              className="inline-flex items-center gap-0.5 rounded-full border border-white/10 bg-[#10131d] p-0.5"
+              role="group"
+              aria-label="Sort movies in theaters"
+            >
+              <button
+                type="button"
+                onClick={() => handleSortChange("latest")}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
+                  sortBy === "latest"
+                    ? "bg-emerald-400/20 text-emerald-200 border border-emerald-400/40"
+                    : "text-zinc-400 hover:text-white border border-transparent"
+                }`}
+              >
+                Latest
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSortChange("top_rated")}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
+                  sortBy === "top_rated"
+                    ? "bg-yellow-400/20 text-yellow-200 border border-yellow-400/40"
+                    : "text-zinc-400 hover:text-white border border-transparent"
+                }`}
+              >
+                Top Rated
+              </button>
+            </div>
           </div>
           <p className="text-xs sm:text-sm text-zinc-400">
             {sortBy === "latest" ? (
@@ -215,36 +244,6 @@ export function InTheatersSpotlightGrid({
                 </button>
               );
             })}
-          </div>
-
-          {/* Sort Toggle: Latest (default) | Top Rated */}
-          <div
-            className="inline-flex items-center gap-0.5 rounded-full border border-white/10 bg-[#10131d] p-1"
-            role="group"
-            aria-label="Sort movies in theaters"
-          >
-            <button
-              type="button"
-              onClick={() => handleSortChange("latest")}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
-                sortBy === "latest"
-                  ? "bg-emerald-400/20 text-emerald-200 border border-emerald-400/40"
-                  : "text-zinc-400 hover:text-white border border-transparent"
-              }`}
-            >
-              Latest
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSortChange("top_rated")}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
-                sortBy === "top_rated"
-                  ? "bg-yellow-400/20 text-yellow-200 border border-yellow-400/40"
-                  : "text-zinc-400 hover:text-white border border-transparent"
-              }`}
-            >
-              Top Rated
-            </button>
           </div>
 
           {/* See All + Horizontal Scroll Arrows */}
