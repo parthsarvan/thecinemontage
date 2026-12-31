@@ -1495,8 +1495,8 @@ export const NOW_PLAYING_REGIONS = ["US", "IN", "GB", "KR", "JP"] as const;
 
 /**
  * Fetches TMDB's official free `/3/movie/now_playing` list across key global markets
- * (US, IN, GB, KR, JP — 7 lightweight free calls total) and returns a map of
- * `tmdbId -> array of region codes` currently playing in theaters.
+ * (US, IN, GB pages 1–4; KR, JP pages 1–2 — 16 lightweight free calls total) and
+ * returns a map of `tmdbId -> array of region codes` currently playing in theaters.
  */
 export async function fetchNowPlayingByRegions(): Promise<
   Map<number, string[]>
@@ -1507,10 +1507,16 @@ export async function fetchNowPlayingByRegions(): Promise<
   const tasks: Array<{ region: string; page: number }> = [
     { region: "US", page: 1 },
     { region: "US", page: 2 },
+    { region: "US", page: 3 },
+    { region: "US", page: 4 },
     { region: "IN", page: 1 },
     { region: "IN", page: 2 },
+    { region: "IN", page: 3 },
+    { region: "IN", page: 4 },
     { region: "GB", page: 1 },
     { region: "GB", page: 2 },
+    { region: "GB", page: 3 },
+    { region: "GB", page: 4 },
     { region: "KR", page: 1 },
     { region: "KR", page: 2 },
     { region: "JP", page: 1 },

@@ -94,7 +94,7 @@ export interface HomeFeed {
 
 /**
  * Option B (TMDB `/movie/now_playing` synced `inTheaters` flag) with Option A fallback
- * (released movie <= 42 days old, tagged THEATER in watchProviders, not yet on STREAM/RENT/digital).
+ * (released movie <= 60 days old, tagged THEATER in watchProviders, with no STREAM or RENT providers yet).
  * Excludes stale releases (> 60 days), streaming releases, and Rent-only VOD movies.
  */
 export function isMovieInTheatersNow(
@@ -107,7 +107,6 @@ export function isMovieInTheatersNow(
   // Cap wide theatrical runs at 60 days so finished releases drop off cleanly
   if (ageDays > 60) return false;
 
-  const todayIso = now.toISOString().slice(0, 10);
   const providers = title.watchProviders ?? [];
   const hasStreamProvider = providers.some((p) => p.type === "STREAM");
   // Any movie already streaming on Netflix, Prime Video, Disney+, Max, etc. is NOT a theater-only ticket pick
@@ -118,18 +117,16 @@ export function isMovieInTheatersNow(
   // Exclude VOD-only releases that are already on Prime/YouTube/Apple Rent with no THEATER tag
   if (hasRentProvider && !hasTheaterProvider) return false;
 
-  const digitalAlreadyOut = Boolean(
-    title.digitalReleaseDate && title.digitalReleaseDate <= todayIso
-  );
-
   // Option B: Confirmed active theatrical run from TMDB now_playing
   if (title.inTheaters) {
     return true;
   }
 
-  // Option A fallback: Recently released movie tagged THEATER without streaming/rent/digital release yet
-  if (ageDays < -7 || ageDays > 42) return false;
-  return hasTheaterProvider && !hasRentProvider && !digitalAlreadyOut;
+  // Option A fallback: Released within the 60-day theatrical window, still tagged THEATER,
+  // and not yet showing real STREAM or RENT watch providers (ignores PVOD-only digital dates
+  // while major studio releases are still playing in cinemas).
+  if (ageDays < -7) return false;
+  return hasTheaterProvider && !hasRentProvider;
 }
 
 const INDIAN_THEATRICAL_LANGUAGES = new Set([
