@@ -281,7 +281,7 @@ export function FoundersCutReviewCard({
                     {formattedUpdated && (
                       <>
                         <span>•</span>
-                        <span>Updated {formattedUpdated}</span>
+                        <span>Published {formattedUpdated}</span>
                       </>
                     )}
                     <span>•</span>
@@ -401,7 +401,7 @@ export function FoundersCutReviewCard({
                   </div>
                   <p className="text-xs font-bold text-white truncate">
                     By The Sarvan Brothers
-                    {formattedUpdated ? ` · Updated ${formattedUpdated}` : ""} ·{" "}
+                    {formattedUpdated ? ` · Published ${formattedUpdated}` : ""} ·{" "}
                     {parsed.readingMinutes} min read
                   </p>
                 </div>

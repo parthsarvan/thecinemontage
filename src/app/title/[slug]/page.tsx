@@ -185,7 +185,7 @@ export default async function TitleDetailPage({
       "@type": "Review",
       name: `${publicTitle.title} — The Founder's Cut Review`,
       url: pageUrl,
-      datePublished: title.updatedAt.toISOString(),
+      datePublished: (title.foundersCutPublishedAt ?? title.createdAt).toISOString(),
       author: {
         "@type": "Organization",
         name: "The Sarvan Brothers",

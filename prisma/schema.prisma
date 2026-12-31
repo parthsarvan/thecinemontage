@@ -117,9 +117,10 @@ model Title {
   notifyCount           Int          @default(0)
 
   // Public "The Founder's Cut" fields
-  foundersCutScore      Float
-  foundersCutReview     String?
-  isPersonalReview      Boolean      @default(false)
+  foundersCutScore       Float
+  foundersCutReview      String?
+  foundersCutPublishedAt DateTime?
+  isPersonalReview       Boolean      @default(false)
 
   // Private platform inputs (Admin portal only — never exposed on public APIs)
   imdbScore             Float?

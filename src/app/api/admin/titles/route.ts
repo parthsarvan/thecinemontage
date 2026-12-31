@@ -245,6 +245,11 @@ export async function POST(request: Request) {
               isUpcoming,
               foundersCutScore,
               foundersCutReview,
+              ...(existing.foundersCutPublishedAt === null &&
+              !isUpcoming &&
+              foundersCutReview
+                ? { foundersCutPublishedAt: new Date() }
+                : {}),
               isPersonalReview,
               ...platformInputs,
             },
@@ -319,6 +324,8 @@ export async function POST(request: Request) {
         isUpcoming,
         foundersCutScore,
         foundersCutReview,
+        foundersCutPublishedAt:
+          !isUpcoming && foundersCutReview ? new Date() : null,
         isPersonalReview,
         ...platformInputs,
       },

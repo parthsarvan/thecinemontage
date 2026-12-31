@@ -494,7 +494,7 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
         : null,
     roomReviewCount: title.isUpcoming ? 0 : title.roomReviewCount,
     createdAt: title.createdAt.toISOString(),
-    updatedAt: title.updatedAt.toISOString(),
+    updatedAt: (title.foundersCutPublishedAt ?? title.createdAt).toISOString(),
   };
 }
 

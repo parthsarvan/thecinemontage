@@ -283,6 +283,11 @@ export async function PATCH(
         isPersonalReview: nextIsPersonalReview,
         foundersCutScore,
         foundersCutReview: syncedReview,
+        ...(existing.foundersCutPublishedAt === null &&
+        !nextIsUpcoming &&
+        syncedReview
+          ? { foundersCutPublishedAt: new Date() }
+          : {}),
         ...platformInputs,
       },
     });
