@@ -179,6 +179,7 @@ export function UserReviewImporter({
           score: scoreOverrides[m.titleId] ?? m.convertedScore,
           comment: m.comment,
           externalReviewUrl: isCritic ? m.externalReviewUrl : null,
+          publishedAt: m.publishedAt,
         })),
         ...(isCritic && scanResult?.unmatchedForCriticQueue?.length
           ? { unmatchedToQueue: scanResult.unmatchedForCriticQueue }

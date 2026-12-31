@@ -29,6 +29,7 @@ export interface ParsedUserImportRow {
   convertedScore: number;
   comment: string | null;
   externalReviewUrl: string | null;
+  publishedAt: string | null;
 }
 
 export interface MatchedUserImportItem extends ParsedUserImportRow {
@@ -53,6 +54,23 @@ export interface UnmatchedCriticCsvItem {
   convertedScore: number;
   comment: string | null;
   externalReviewUrl: string | null;
+  publishedAt?: string | null;
+}
+
+function parseSafeImportDate(raw?: string | null): Date | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Support YYYY-MM-DD cleanly at noon UTC so timezone conversion never shifts the calendar day
+  const ymd = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = ymd
+    ? new Date(Date.UTC(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]), 12, 0, 0))
+    : new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return null;
+  const minMs = Date.UTC(1990, 0, 1);
+  const maxMs = Date.now() + 24 * 60 * 60 * 1000;
+  if (d.getTime() < minMs || d.getTime() > maxMs) return null;
+  return d;
 }
 
 export interface UserImportScanResult {
@@ -562,6 +580,16 @@ function parseTableToRows(
     "external review url",
     "link",
   ]);
+  const dateIdx = findCol([
+    "watched date",
+    "date rated",
+    "published_utc",
+    "published at",
+    "published",
+    "review date",
+    "date reviewed",
+    "date",
+  ]);
 
   if (titleIdx === -1 && imdbIdx === -1) {
     throw new Error(
@@ -624,6 +652,9 @@ function parseTableToRows(
     const externalReviewUrl = /^https?:\/\//i.test(rawExternal)
       ? rawExternal
       : null;
+    const rawDate = dateIdx >= 0 ? (line[dateIdx] ?? "").trim() : "";
+    const parsedDate = parseSafeImportDate(rawDate);
+    const publishedAt = parsedDate ? parsedDate.toISOString() : null;
 
     parsed.push({
       rowKey: `${i}-${imdbId || normalizeTitleForKey(rawTitle)}-${releaseYear ?? ""}`,
@@ -635,6 +666,7 @@ function parseTableToRows(
       convertedScore: scoreInfo.convertedScore,
       comment,
       externalReviewUrl,
+      publishedAt,
     });
   }
 
@@ -880,6 +912,7 @@ export async function scanUserImportFile(params: {
             convertedScore: row.convertedScore,
             comment: row.comment,
             externalReviewUrl: row.externalReviewUrl,
+            publishedAt: row.publishedAt,
           });
         }
       }
@@ -929,6 +962,7 @@ export interface PublishUserImportItem {
   score: number;
   comment?: string | null;
   externalReviewUrl?: string | null;
+  publishedAt?: string | null;
 }
 
 export async function publishUserImportItems(params: {
@@ -1037,6 +1071,8 @@ export async function publishUserImportItems(params: {
       }
     }
 
+    const originalPublishedAt = parseSafeImportDate(item.publishedAt);
+
     await prisma.roomReview.upsert({
       where: {
         titleId_userId_seasonNumber: {
@@ -1049,6 +1085,7 @@ export async function publishUserImportItems(params: {
         score: item.score,
         ...(comment !== null ? { comment } : {}),
         ...(safeExternalUrl ? { externalReviewUrl: safeExternalUrl } : {}),
+        ...(originalPublishedAt ? { createdAt: originalPublishedAt } : {}),
       },
       create: {
         titleId: item.titleId,
@@ -1057,6 +1094,9 @@ export async function publishUserImportItems(params: {
         score: item.score,
         comment,
         externalReviewUrl: safeExternalUrl,
+        ...(originalPublishedAt
+          ? { createdAt: originalPublishedAt, updatedAt: originalPublishedAt }
+          : {}),
       },
     });
 
@@ -1107,6 +1147,7 @@ export async function publishUserImportItems(params: {
       }
 
       const cleanExcerpt = cleanCommentText(u.comment ?? undefined);
+      const pendingPubDate = parseSafeImportDate(u.publishedAt);
       await prisma.pendingCriticImport.upsert({
         where: {
           userId_sourceUrl: {
@@ -1122,6 +1163,7 @@ export async function publishUserImportItems(params: {
           originalRating: u.originalRating?.slice(0, 40) ?? null,
           score: u.convertedScore,
           ...(cleanExcerpt !== null ? { excerpt: cleanExcerpt } : {}),
+          ...(pendingPubDate ? { publishedAt: pendingPubDate } : {}),
         },
         create: {
           userId: params.userId,
@@ -1134,6 +1176,7 @@ export async function publishUserImportItems(params: {
           originalRating: u.originalRating?.slice(0, 40) ?? null,
           score: u.convertedScore,
           excerpt: cleanExcerpt,
+          publishedAt: pendingPubDate,
           status: "PENDING",
         },
       });
