@@ -21,6 +21,7 @@ import {
   CheckCheck,
   Star,
   Users,
+  BarChart3,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { useTheme } from "./ThemeProvider";
@@ -494,17 +495,30 @@ export function Navbar() {
               </Link>
 
               {user.role === "ADMIN" && (
-                <Link
-                  href="/admin"
-                  onClick={() => setUserMenuOpen(false)}
-                  className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-yellow-300 hover:bg-yellow-400/10 transition"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ShieldCheck className="h-4 w-4 text-yellow-400 shrink-0" />
-                    Admin Studio
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 text-yellow-400/60" />
-                </Link>
+                <>
+                  <Link
+                    href="/admin"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-yellow-300 hover:bg-yellow-400/10 transition"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <ShieldCheck className="h-4 w-4 text-yellow-400 shrink-0" />
+                      Admin Studio
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-yellow-400/60" />
+                  </Link>
+                  <Link
+                    href="/admin/monitoring"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-sky-300 hover:bg-sky-500/10 transition"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <BarChart3 className="h-4 w-4 text-sky-400 shrink-0" />
+                      Admin Monitoring
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-sky-400/60" />
+                  </Link>
+                </>
               )}
             </div>
 

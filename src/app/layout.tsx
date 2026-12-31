@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Navbar } from "@/components/Navbar";
+import { PageViewBeacon } from "@/components/PageViewBeacon";
 import {
   APP_STORE_ID,
   APP_STORE_URL,
@@ -141,6 +142,7 @@ export default function RootLayout({
         />
         <ThemeProvider>
           <AuthProvider>
+            <PageViewBeacon />
             <Navbar />
             <main className="min-h-screen">{children}</main>
           <footer className="border-t border-white/10 bg-[#06070a] py-10 mt-16">

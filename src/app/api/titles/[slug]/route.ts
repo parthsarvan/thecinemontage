@@ -8,15 +8,30 @@ import {
   toRoomReviewDTO,
 } from "@/lib/serializers";
 import { findSimilarTitles } from "@/lib/feed";
+import { isNativeIosAppUserAgent, recordTrafficHits } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
     const { slug } = await context.params;
+    const ua = request.headers.get("user-agent");
+    if (isNativeIosAppUserAgent(ua)) {
+      const cfCountry = (request.headers.get("cf-ipcountry") || "").trim().toUpperCase();
+      const entries = [
+        { kind: "TOTAL", key: "all" },
+        { kind: "PAGE", key: "/title/[slug]" },
+        { kind: "TITLE", key: slug },
+        { kind: "DEVICE", key: "iOS App" },
+      ];
+      if (/^[A-Z]{2}$/.test(cfCountry) && cfCountry !== "XX" && cfCountry !== "T1") {
+        entries.push({ kind: "COUNTRY", key: cfCountry });
+      }
+      void recordTrafficHits(entries).catch(() => {});
+    }
     const title = await prisma.title.findUnique({
       where: { slug },
       include: {

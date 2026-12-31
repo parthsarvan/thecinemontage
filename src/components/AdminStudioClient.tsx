@@ -25,6 +25,7 @@ import {
   RefreshCw,
   Maximize2,
   X,
+  BarChart3,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
@@ -995,14 +996,23 @@ export function AdminStudioClient() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="h-4 w-4 text-yellow-400" />
-          New Title
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <Link
+            href="/admin/monitoring"
+            className="inline-flex items-center gap-2 rounded-full border border-sky-400/35 bg-sky-500/12 px-4 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/22 hover:border-sky-300/60 transition"
+          >
+            <BarChart3 className="h-4 w-4 text-sky-400" />
+            Admin Monitoring
+          </Link>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition cursor-pointer"
+          >
+            <Plus className="h-4 w-4 text-yellow-400" />
+            New Title
+          </button>
+        </div>
       </div>
 
       {/* Approved Critics & Applications Queue */}

@@ -205,6 +205,19 @@ model PendingCriticImport {
   @@index([status, createdAt])
 }
 
+model DailyTrafficStat {
+  id        String   @id @default(cuid())
+  day       String   // YYYY-MM-DD (UTC)
+  kind      String   // "TOTAL" | "PAGE" | "COUNTRY" | "REFERRER" | "DEVICE" | "TITLE" | "CRITIC"
+  key       String
+  views     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([day, kind, key])
+  @@index([day, kind])
+  @@index([kind, day])
+}
+
 model WatchlistItem {
   id        String   @id @default(cuid())
   userId    String
