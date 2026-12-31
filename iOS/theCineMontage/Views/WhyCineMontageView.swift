@@ -171,66 +171,18 @@ struct WhyCineMontageView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Text("Swipe horizontally to compare platforms →")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(CinemaTheme.textMuted)
+                    if sizeClass != .regular {
+                        Text("Swipe horizontally to compare platforms →")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CinemaTheme.textMuted)
+                    }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            // Header Row
-                            HStack(spacing: 0) {
-                                Text("FEATURE")
-                                    .font(.system(size: 10, weight: .black))
-                                    .foregroundStyle(CinemaTheme.textMuted)
-                                    .frame(width: 156, alignment: .leading)
-                                    .padding(.horizontal, 12)
-
-                                Text("CineMontage")
-                                    .font(.caption2.weight(.black))
-                                    .foregroundStyle(CinemaTheme.goldText)
-                                    .frame(width: 86)
-                                    .padding(.vertical, 12)
-                                    .background(CinemaTheme.gold.opacity(0.14))
-
-                                ForEach(platforms, id: \.self) { name in
-                                    Text(name)
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(CinemaTheme.textSecondary)
-                                        .frame(width: 78)
-                                        .multilineTextAlignment(.center)
-                                }
-                            }
-                            .background(CinemaTheme.elevated)
-
-                            ForEach(rows) { row in
-                                Divider().overlay(CinemaTheme.subtleBorder)
-                                HStack(spacing: 0) {
-                                    Text(row.feature)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(CinemaTheme.textPrimary)
-                                        .frame(width: 156, alignment: .leading)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 11)
-
-                                    statusCell(row.cm, highlight: true)
-                                        .frame(width: 86)
-                                        .padding(.vertical, 10)
-                                        .background(CinemaTheme.gold.opacity(0.08))
-
-                                    ForEach(Array(row.others.enumerated()), id: \.offset) { _, status in
-                                        statusCell(status, highlight: false)
-                                            .frame(width: 78)
-                                            .padding(.vertical, 10)
-                                    }
-                                }
-                            }
+                    if sizeClass == .regular {
+                        comparisonTableContent(isWide: true)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            comparisonTableContent(isWide: false)
                         }
-                        .background(CinemaTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
-                        )
                     }
                 }
 
@@ -472,6 +424,90 @@ struct WhyCineMontageView: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .cinemaCard(cornerRadius: 18)
+    }
+
+    @ViewBuilder
+    private func comparisonTableContent(isWide: Bool) -> some View {
+        VStack(spacing: 0) {
+            // Header Row
+            HStack(spacing: 0) {
+                Text("FEATURE")
+                    .font(.system(size: 10, weight: .black))
+                    .foregroundStyle(CinemaTheme.textMuted)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .frame(width: isWide ? 210 : 156, alignment: .leading)
+
+                Text("CineMontage")
+                    .font(.caption2.weight(.black))
+                    .foregroundStyle(CinemaTheme.goldText)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 4)
+                    .frame(
+                        minWidth: isWide ? 0 : 90,
+                        maxWidth: isWide ? .infinity : 90,
+                        maxHeight: .infinity
+                    )
+                    .background(CinemaTheme.gold.opacity(0.14))
+
+                ForEach(platforms, id: \.self) { name in
+                    Text(name)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 4)
+                        .frame(
+                            minWidth: isWide ? 0 : 78,
+                            maxWidth: isWide ? .infinity : 78,
+                            maxHeight: .infinity
+                        )
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .background(CinemaTheme.elevated)
+
+            ForEach(rows) { row in
+                Divider().overlay(CinemaTheme.subtleBorder)
+                HStack(spacing: 0) {
+                    Text(row.feature)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .frame(width: isWide ? 210 : 156, alignment: .leading)
+
+                    statusCell(row.cm, highlight: true)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 4)
+                        .frame(
+                            minWidth: isWide ? 0 : 90,
+                            maxWidth: isWide ? .infinity : 90,
+                            maxHeight: .infinity
+                        )
+                        .background(CinemaTheme.gold.opacity(0.08))
+
+                    ForEach(Array(row.others.enumerated()), id: \.offset) { _, status in
+                        statusCell(status, highlight: false)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 4)
+                            .frame(
+                                minWidth: isWide ? 0 : 78,
+                                maxWidth: isWide ? .infinity : 78,
+                                maxHeight: .infinity
+                            )
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: isWide ? .infinity : nil)
+        .background(CinemaTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+        )
     }
 
     @ViewBuilder
