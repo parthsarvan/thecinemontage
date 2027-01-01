@@ -39,6 +39,10 @@ model User {
   verificationCodeExpiresAt DateTime?
   verificationLastSentAt    DateTime?
   verificationAttempts      Int                @default(0)
+  passwordResetCodeHash     String?
+  passwordResetExpiresAt    DateTime?
+  passwordResetLastSentAt   DateTime?
+  passwordResetAttempts     Int                @default(0)
   isCritic                  Boolean            @default(false)
   criticPublication         String?
   criticApprovedAt          DateTime?

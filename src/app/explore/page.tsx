@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_CARD_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { ExploreClient } from "@/components/ExploreClient";
+import { sortUpcomingCriticsFirst } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 
@@ -140,10 +141,15 @@ export default async function ExplorePage({
     params.year ?? "",
   ].join("|");
 
+  const initialTitles = dbTitles.map((row) => toPublicCardTitle(row));
+  if (normalizedStatus === "UPCOMING") {
+    initialTitles.sort(sortUpcomingCriticsFirst);
+  }
+
   return (
     <ExploreClient
       key={clientKey}
-      initialTitles={dbTitles.map((row) => toPublicCardTitle(row))}
+      initialTitles={initialTitles}
       totalCatalogCount={totalCatalogCount}
       totalUpcomingCount={totalUpcomingCount}
       isServerFiltered={isServerFiltered}

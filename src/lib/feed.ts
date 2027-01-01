@@ -214,11 +214,38 @@ export function getDisplayWatchProviders(
 }
 
 /**
+ * Sorts Coming Soon titles so ALL Approved Critic-rated upcoming titles
+ * (early press / festival screenings) always float to the front,
+ * ordered soonest release date first (undated after dated), followed by
+ * all other upcoming titles ordered soonest release date first.
+ */
+export function sortUpcomingCriticsFirst(
+  a: PublicTitleDTO,
+  b: PublicTitleDTO
+): number {
+  const aHasCritic = (a.criticReviewCount ?? 0) > 0 ? 1 : 0;
+  const bHasCritic = (b.criticReviewCount ?? 0) > 0 ? 1 : 0;
+  if (aHasCritic !== bHasCritic) return bHasCritic - aHasCritic;
+
+  const aHasDate = Boolean(a.releaseDate) ? 1 : 0;
+  const bHasDate = Boolean(b.releaseDate) ? 1 : 0;
+  if (aHasDate !== bHasDate) return bHasDate - aHasDate;
+
+  const dateDiff = getReleaseTimestamp(a) - getReleaseTimestamp(b);
+  if (dateDiff !== 0) return dateDiff;
+
+  const criticCountDiff = (b.criticReviewCount ?? 0) - (a.criticReviewCount ?? 0);
+  if (criticCountDiff !== 0) return criticCountDiff;
+
+  return (b.notifyCount ?? 0) - (a.notifyCount ?? 0);
+}
+
+/**
  * Computes the curated Home / Movies / TV Series Feed:
  * 1. Hero Spotlight: 4.0-5.0 standouts from the last 14 days (+ manual isFeatured),
  *    cascading cleanly to 30d -> 60d -> all-time 4.0+ only if fewer than 5 exist.
  * 2. Latest: Released in the last 30 days (newest -> oldest), up to 30 tiles.
- * 3. Coming Soon: Next 60 days (soonest first, including returning TV seasons), up to 30 tiles.
+ * 3. Coming Soon: All critic-rated upcoming titles first, then next 60 days (soonest first, including returning TV seasons), up to 30 tiles.
  * 4. Five non-overlapping All-Time Verdict Tiers (20 tiles each):
  *    4.0-5.0, 3.5-3.7, 3.0-3.3, 2.0-2.7, and 0-1.7 Hard Passes (newest -> lowest).
  * Legacy fields (premiumRecentTitles, movies, tvSeries, couchAndWeekend) are preserved
@@ -286,26 +313,42 @@ export function buildHomeFeed(
     });
   }
 
-  // Coming Soon: strictly prioritize next 60 days (soonest first), up to 30 tiles.
-  // Pad gently up to 12 only if fewer than 6 releases exist in the next 60 days.
+  // Coming Soon: float ALL Approved Critic-rated upcoming titles to the very front
+  // (including early festival/press screenings >60 days out), then fill with next 60 days
+  // (soonest first), up to 30 tiles. Pad gently up to 12 only if fewer than 6 exist.
   const allFutureUpcoming = [...pureUpcoming, ...returningSeasonUpcoming]
     .filter((t) => !t.releaseDate || t.releaseDate >= todayIso)
-    .sort((a, b) => getReleaseTimestamp(a) - getReleaseTimestamp(b));
+    .sort(sortUpcomingCriticsFirst);
 
-  const upcomingNext60 = allFutureUpcoming.filter(
-    (t) => Boolean(t.releaseDate) && t.releaseDate! <= sixtyDaysAheadIso
+  const criticRatedUpcoming = allFutureUpcoming.filter(
+    (t) => (t.criticReviewCount ?? 0) > 0
   );
-  const upcoming60DayCount = upcomingNext60.length;
+  const criticRatedKeys = new Set(
+    criticRatedUpcoming.map((t) => `${t.id}-${t.title}`)
+  );
 
+  const upcomingNext60NonCritic = allFutureUpcoming.filter(
+    (t) =>
+      !criticRatedKeys.has(`${t.id}-${t.title}`) &&
+      Boolean(t.releaseDate) &&
+      t.releaseDate! <= sixtyDaysAheadIso
+  );
+  const upcoming60DayCount = allFutureUpcoming.filter(
+    (t) => Boolean(t.releaseDate) && t.releaseDate! <= sixtyDaysAheadIso
+  ).length;
+
+  const prioritizedUpcoming = [...criticRatedUpcoming, ...upcomingNext60NonCritic];
   let upcomingTitles: PublicTitleDTO[];
-  if (upcomingNext60.length >= 6) {
-    upcomingTitles = upcomingNext60.slice(0, 30);
+  if (prioritizedUpcoming.length >= 6) {
+    upcomingTitles = prioritizedUpcoming.slice(0, 30);
   } else {
-    const seenUpcoming = new Set(upcomingNext60.map((t) => `${t.id}-${t.title}`));
+    const seenUpcoming = new Set(
+      prioritizedUpcoming.map((t) => `${t.id}-${t.title}`)
+    );
     const laterUpcoming = allFutureUpcoming.filter(
       (t) => !seenUpcoming.has(`${t.id}-${t.title}`)
     );
-    upcomingTitles = [...upcomingNext60, ...laterUpcoming].slice(0, 12);
+    upcomingTitles = [...prioritizedUpcoming, ...laterUpcoming].slice(0, 12);
   }
 
   // Released (or opening within 7 days) scored titles

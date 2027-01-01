@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
@@ -29,6 +30,13 @@ export async function verifyPassword(
   hash: string
 ): Promise<boolean> {
   return bcrypt.compare(password, hash);
+}
+
+export function hashPasswordResetCode(userId: string, code: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(`${userId}:${code}:tcm-password-reset`)
+    .digest("hex");
 }
 
 export interface SessionPayload {

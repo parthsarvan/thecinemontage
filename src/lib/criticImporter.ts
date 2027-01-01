@@ -600,6 +600,34 @@ export function extractRatingFromPost(
     }
   }
 
+  // 2c. Explicit platform rating summaries inside review pages
+  // e.g. "Letterboxd (2.5/5)", "Imdb.com (5/10)", "TMDB.com (5/10)", "Metacritic (6/10)"
+  const platformOutOf5 = combinedText.match(
+    /\b(?:Letterboxd|Rotten\s*Tomatoes|CineMontage)\s*\(\s*(\d(?:\.\d{1,2})?)\s*\/\s*5\s*\)/i
+  );
+  if (platformOutOf5) {
+    const val = parseFloat(platformOutOf5[1]);
+    if (Number.isFinite(val) && val >= 0 && val <= 5) {
+      return {
+        originalRating: `${val} / 5`,
+        convertedScore: snapToSteppedScale(val),
+      };
+    }
+  }
+
+  const platformOutOf10 = combinedText.match(
+    /\b(?:IMDb(?:\.com)?|TMDB(?:\.com)?|Metacritic)\s*\(\s*(\d(?:\.\d{1,2})?|10(?:\.0)?)\s*\/\s*10\s*\)/i
+  );
+  if (platformOutOf10) {
+    const val = parseFloat(platformOutOf10[1]);
+    if (Number.isFinite(val) && val >= 0 && val <= 10) {
+      return {
+        originalRating: `${val} / 10`,
+        convertedScore: snapToSteppedScale(val / 2),
+      };
+    }
+  }
+
   // 3. Explicit X/10 or "X out of 10"
   const outOf10 = combinedText.match(
     /\b(?:score|rating|verdict|grade)\s*:?\s*(\d(?:\.\d{1,2})?|10(?:\.0)?)\s*(?:out of|\/)\s*10\b/i
@@ -722,11 +750,17 @@ export function extractTitleMetadata(
     seasonNumber = parseInt(seasonMatch[1], 10) || 0;
   }
 
-  // Detect explicit 4-digit year in headline (e.g. "(2025)" or "| Festival 2026")
+  // Detect explicit 4-digit year in headline (e.g. "(2025)") or opening review lead ("“Elsinore” (2026)")
   let releaseYearHint: number | null = null;
   const parenYear = rawTitle.match(/\((19\d{2}|20\d{2})\)/);
   if (parenYear) {
     releaseYearHint = parseInt(parenYear[1], 10);
+  } else if (contentHtml) {
+    const leadPlain = decodeHtmlEntities(contentHtml.slice(0, 600).replace(/<[^>]+>/g, " "));
+    const leadYear = leadPlain.match(/[“"‘'][^”"’']{1,90}[”"’']\s*\((19\d{2}|20\d{2})\)/);
+    if (leadYear) {
+      releaseYearHint = parseInt(leadYear[1], 10);
+    }
   }
 
   let inferredType: MediaType | null = hintType;
@@ -775,7 +809,7 @@ export function extractTitleMetadata(
 
   // Priority 2: Quoted title at the start of the headline: ‘Title’ Review: ... or "Title" Review
   const quotedMatch = rawTitle.match(
-    /^[‘'“"]([^’'”"]{2,100})[’'”"]/
+    /^[‘’'“”"]([^’'”"]{2,100})[’'”"]/
   );
   if (quotedMatch) {
     const candidate = quotedMatch[1]
@@ -1107,6 +1141,37 @@ function extractXmlCategories(block: string): string[] {
   return out;
 }
 
+const NON_CPT_PATH_SEGMENTS = new Set([
+  "wp-content",
+  "wp-includes",
+  "wp-json",
+  "wp-admin",
+  "category",
+  "categories",
+  "tag",
+  "tags",
+  "author",
+  "authors",
+  "page",
+  "feed",
+  "rss",
+  "search",
+  "comments",
+  "about",
+  "contact",
+  "privacy",
+  "terms",
+  "cdn-cgi",
+]);
+
+function isCustomSubpath(siteUrl: URL): boolean {
+  const cleanPath = siteUrl.pathname.replace(/\/+$/, "");
+  if (!cleanPath || cleanPath === "/") return false;
+  if (/^\/category\//i.test(cleanPath)) return false;
+  if (AUTHOR_PATH_REGEX.test(cleanPath)) return false;
+  return true;
+}
+
 async function discoverHtmlRssLinks(siteUrl: URL): Promise<string[]> {
   try {
     const res = await fetch(siteUrl.toString(), {
@@ -1117,11 +1182,55 @@ async function discoverHtmlRssLinks(siteUrl: URL): Promise<string[]> {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
-    const html = (await res.text()).slice(0, 120_000);
-    const linkTags = html.match(/<link\b[^>]+>/gi) ?? [];
-    const found: string[] = [];
+    const html = (await res.text()).slice(0, 180_000);
     const baseHost = normalizeHost(siteUrl.hostname);
+    const found: string[] = [];
 
+    // 1. Detect repeated WordPress Custom Post Type links inside a listing page
+    // e.g. /quick-cuts-page/ containing 3+ links to /quick-cuts/<slug>/ -> /quick-cuts/feed/
+    if (isCustomSubpath(siteUrl)) {
+      const cptCounts = new Map<string, Set<string>>();
+      const hrefMatches = html.matchAll(/href\s*=\s*["']([^"']+)["']/gi);
+      for (const m of hrefMatches) {
+        const rawHref = decodeHtmlEntities(m[1]);
+        if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:")) continue;
+        try {
+          const resolved = new URL(rawHref, siteUrl.origin);
+          if (normalizeHost(resolved.hostname) !== baseHost) continue;
+          const segs = resolved.pathname
+            .split("/")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean);
+          if (segs.length !== 2) continue;
+          const [first, second] = segs;
+          if (
+            !/^[a-z][a-z0-9_-]{2,40}$/.test(first) ||
+            NON_CPT_PATH_SEGMENTS.has(first) ||
+            /^\d{4}$/.test(first) ||
+            second === "feed" ||
+            second === "page" ||
+            /\.(jpg|jpeg|png|webp|avif|gif|css|js|pdf)$/i.test(second)
+          ) {
+            continue;
+          }
+          const set = cptCounts.get(first) ?? new Set<string>();
+          set.add(second);
+          cptCounts.set(first, set);
+        } catch {
+          continue;
+        }
+      }
+      const rankedCpts = Array.from(cptCounts.entries())
+        .filter(([, slugs]) => slugs.size >= 3)
+        .sort((a, b) => b[1].size - a[1].size);
+      for (const [cpt] of rankedCpts.slice(0, 2)) {
+        const feedUrl = `${siteUrl.origin}/${cpt}/feed/`;
+        if (!found.includes(feedUrl)) found.push(feedUrl);
+      }
+    }
+
+    // 2. Standard <link rel="alternate" type="application/rss+xml"> discovery
+    const linkTags = html.match(/<link\b[^>]+>/gi) ?? [];
     for (const tag of linkTags) {
       if (!/rel\s*=\s*["'][^"']*alternate[^"']*["']/i.test(tag)) continue;
       if (!/type\s*=\s*["']application\/(rss|atom)\+xml["']/i.test(tag)) continue;
@@ -1134,37 +1243,182 @@ async function discoverHtmlRssLinks(siteUrl: URL): Promise<string[]> {
           normalizeHost(resolved.hostname) === baseHost &&
           !found.includes(resolved.toString())
         ) {
+          // For custom subpaths, skip generic comments/root /feed/ until subpath feeds are checked
+          if (
+            isCustomSubpath(siteUrl) &&
+            /^\/(?:comments\/)?feed\/?$/i.test(resolved.pathname)
+          ) {
+            continue;
+          }
           found.push(resolved.toString());
         }
       } catch {
         continue;
       }
     }
-    return found.slice(0, 4);
+    return found.slice(0, 5);
   } catch {
     return [];
   }
 }
 
+interface RawFetchedPost {
+  link: string;
+  date: string | null;
+  titleHtml: string;
+  excerptHtml: string;
+  contentHtml: string;
+  hintType: MediaType | null;
+  categories?: string[];
+}
+
+function parseRssXmlBlocks(xml: string, lbUser: string | null): RawFetchedPost[] {
+  const blocks = xml.match(/<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi) ?? [];
+  if (blocks.length === 0) return [];
+
+  const posts: RawFetchedPost[] = [];
+  for (const block of blocks) {
+    const rawTitleTag = extractXmlTag(block, "title");
+    const linkTag =
+      extractXmlTag(block, "link") ||
+      (block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] ?? "");
+    const pubDate =
+      extractXmlTag(block, "pubDate") ||
+      extractXmlTag(block, "published") ||
+      extractXmlTag(block, "updated") ||
+      null;
+    const contentEncoded =
+      extractXmlTag(block, "content:encoded") ||
+      extractXmlTag(block, "content") ||
+      "";
+    const description =
+      extractXmlTag(block, "description") ||
+      extractXmlTag(block, "summary") ||
+      "";
+    const categories = extractXmlCategories(block);
+
+    if (lbUser) {
+      const lbFilmTitle = extractXmlTag(block, "letterboxd:filmTitle");
+      const lbFilmYear = extractXmlTag(block, "letterboxd:filmYear");
+      const lbRating = extractXmlTag(block, "letterboxd:memberRating");
+      if (!lbFilmTitle) continue;
+      const cleanDesc = description
+        .replace(/^\s*<p>\s*<img[^>]*>\s*<\/p>\s*/i, "")
+        .trim();
+      const ratingInject = lbRating
+        ? `\n<p>Rating: ${lbRating} out of 5 stars</p>`
+        : "";
+      if (linkTag.trim()) {
+        posts.push({
+          link: linkTag.trim(),
+          date: pubDate,
+          titleHtml: lbFilmYear ? `${lbFilmTitle} (${lbFilmYear})` : lbFilmTitle,
+          excerptHtml: cleanDesc,
+          contentHtml: `${cleanDesc}${ratingInject}`,
+          hintType: "MOVIE",
+          categories,
+        });
+      }
+      continue;
+    }
+
+    if (linkTag.trim() && rawTitleTag.trim()) {
+      posts.push({
+        link: linkTag.trim(),
+        date: pubDate,
+        titleHtml: rawTitleTag,
+        excerptHtml: description,
+        contentHtml: contentEncoded || description,
+        hintType: null,
+        categories,
+      });
+    }
+  }
+  return posts;
+}
+
+function extractMainArticleHtml(pageHtml: string): string {
+  // Remove scripts, styles, headers, navs, footers, asides so site chrome never pollutes scores/metadata
+  const cleaned = pageHtml
+    .replace(/<(script|style|noscript|svg|header|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+
+  const articleMatch =
+    cleaned.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ??
+    cleaned.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ??
+    cleaned.match(/<div\b[^>]*class=["'][^"']*(?:post-content|entry-content|fusion-content-tb)[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+
+  return (articleMatch ? articleMatch[1] : cleaned).slice(0, 45_000);
+}
+
+/**
+ * When an RSS feed only publishes short excerpts without ratings (e.g. WordPress custom post type feeds),
+ * safely fetches each same-host article page in a small concurrency pool to extract the real rating & year metadata.
+ */
+async function hydrateMissingRatingsFromArticlePages(
+  posts: RawFetchedPost[],
+  allowedHost: string
+): Promise<void> {
+  const candidates = posts.filter((p) => {
+    try {
+      const u = new URL(p.link);
+      if (normalizeHost(u.hostname) !== allowedHost) return false;
+      if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+      const existing = extractRatingFromPost(p.titleHtml, p.contentHtml, p.categories);
+      return existing === null;
+    } catch {
+      return false;
+    }
+  });
+
+  if (candidates.length === 0) return;
+
+  // Probe the first 3 posts quickly — if none of them yield any extra body content/rating, still hydrate cleanly
+  const toHydrate = candidates.slice(0, 100);
+  const CONCURRENCY = 8;
+  let idx = 0;
+
+  const worker = async () => {
+    while (idx < toHydrate.length) {
+      const current = toHydrate[idx++];
+      try {
+        const res = await fetch(current.link, {
+          headers: {
+            Accept: "text/html,application/xhtml+xml",
+            "User-Agent": USER_AGENT,
+          },
+          signal: AbortSignal.timeout(6500),
+        });
+        if (!res.ok) continue;
+        const html = await res.text();
+        const bodyHtml = extractMainArticleHtml(html);
+        if (bodyHtml && bodyHtml.length > current.contentHtml.length) {
+          current.contentHtml = bodyHtml;
+        }
+      } catch {
+        // Skip slow/unreachable single post without failing the batch
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, toHydrate.length) }, () => worker())
+  );
+}
+
 async function tryFetchRssFeedPosts(
   siteUrl: URL,
-  maxPosts: number
+  maxPosts: number,
+  offset = 0
 ): Promise<{
-  posts: Array<{
-    link: string;
-    date: string | null;
-    titleHtml: string;
-    excerptHtml: string;
-    contentHtml: string;
-    hintType: MediaType | null;
-    categories?: string[];
-  }>;
+  posts: RawFetchedPost[];
   categoriesUsed: string[];
   feedSource: string;
   totalAvailable: number | null;
 } | null> {
   const lbUser = extractLetterboxdUsername(siteUrl);
   const isAuthorFeed = AUTHOR_PATH_REGEX.test(siteUrl.pathname);
+  const customSubpath = !lbUser && !isAuthorFeed && isCustomSubpath(siteUrl);
   const candidates: string[] = [];
 
   if (lbUser) {
@@ -1181,14 +1435,24 @@ async function tryFetchRssFeedPosts(
       candidates.push(`${siteUrl.origin}${cleanPath}/rss`);
       candidates.push(siteUrl.toString());
     }
+  } else if (customSubpath) {
+    const cleanPath = siteUrl.pathname.replace(/\/+$/, "");
+    if (/\/(feed|rss)(\/|\.xml)?$/i.test(cleanPath) || siteUrl.searchParams.has("format")) {
+      candidates.push(siteUrl.toString());
+    } else {
+      candidates.push(`${siteUrl.origin}${cleanPath}/feed/`);
+      // e.g. /quick-cuts-page -> also try /quick-cuts/feed/
+      if (/(?:-|_)pages?$/i.test(cleanPath)) {
+        const stripped = cleanPath.replace(/(?:-|_)pages?$/i, "");
+        if (stripped && stripped !== "/") {
+          candidates.push(`${siteUrl.origin}${stripped}/feed/`);
+        }
+      }
+      candidates.push(`${siteUrl.origin}${cleanPath}?format=rss`);
+    }
   } else {
     candidates.push(siteUrl.toString());
     if (!/\/(feed|rss)(\/|\.xml)?$/i.test(siteUrl.pathname) && !siteUrl.searchParams.has("format")) {
-      const cleanPath = siteUrl.pathname.replace(/\/+$/, "");
-      if (cleanPath && cleanPath !== "/") {
-        candidates.push(`${siteUrl.origin}${cleanPath}/feed/`);
-        candidates.push(`${siteUrl.origin}${cleanPath}?format=rss`);
-      }
       candidates.push(`${siteUrl.origin}/category/reviews/feed/`);
       candidates.push(`${siteUrl.origin}/feed/`);
       candidates.push(`${siteUrl.origin}/rss.xml`);
@@ -1200,9 +1464,7 @@ async function tryFetchRssFeedPosts(
   }
 
   const tried = new Set<string>();
-  const tryFeedUrl = async (url: string) => {
-    if (tried.has(url)) return null;
-    tried.add(url);
+  const fetchSingleRssPage = async (url: string): Promise<{ xml: string; posts: RawFetchedPost[] } | null> => {
     try {
       const res = await fetch(url, {
         headers: {
@@ -1214,86 +1476,136 @@ async function tryFetchRssFeedPosts(
       if (!res.ok) return null;
       const xml = await res.text();
       if (!xml.includes("<item") && !xml.includes("<entry")) return null;
-
-      const blocks = xml.match(/<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi) ?? [];
-      if (blocks.length === 0) return null;
-
-      const posts = blocks.slice(0, maxPosts).map((block) => {
-        const rawTitleTag = extractXmlTag(block, "title");
-        const linkTag =
-          extractXmlTag(block, "link") ||
-          (block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] ?? "");
-        const pubDate =
-          extractXmlTag(block, "pubDate") ||
-          extractXmlTag(block, "published") ||
-          extractXmlTag(block, "updated") ||
-          null;
-        const contentEncoded =
-          extractXmlTag(block, "content:encoded") ||
-          extractXmlTag(block, "content") ||
-          "";
-        const description =
-          extractXmlTag(block, "description") ||
-          extractXmlTag(block, "summary") ||
-          "";
-        const categories = extractXmlCategories(block);
-
-        // Letterboxd official RSS includes structured <letterboxd:filmTitle>, <letterboxd:filmYear>, <letterboxd:memberRating>
-        if (lbUser) {
-          const lbFilmTitle = extractXmlTag(block, "letterboxd:filmTitle");
-          const lbFilmYear = extractXmlTag(block, "letterboxd:filmYear");
-          const lbRating = extractXmlTag(block, "letterboxd:memberRating");
-          if (!lbFilmTitle) {
-            return {
-              link: "",
-              date: pubDate,
-              titleHtml: "",
-              excerptHtml: "",
-              contentHtml: "",
-              hintType: "MOVIE" as MediaType,
-              categories,
-            };
-          }
-          // Strip Letterboxd's leading poster <p><img .../></p> so excerpt contains only the critic's review text
-          const cleanDesc = description
-            .replace(/^\s*<p>\s*<img[^>]*>\s*<\/p>\s*/i, "")
-            .trim();
-          const ratingInject = lbRating
-            ? `\n<p>Rating: ${lbRating} out of 5 stars</p>`
-            : "";
-          return {
-            link: linkTag.trim(),
-            date: pubDate,
-            titleHtml: lbFilmYear ? `${lbFilmTitle} (${lbFilmYear})` : lbFilmTitle,
-            excerptHtml: cleanDesc,
-            contentHtml: `${cleanDesc}${ratingInject}`,
-            hintType: "MOVIE" as MediaType,
-            categories,
-          };
-        }
-
-        return {
-          link: linkTag.trim(),
-          date: pubDate,
-          titleHtml: rawTitleTag,
-          excerptHtml: description,
-          contentHtml: contentEncoded || description,
-          hintType: null as MediaType | null,
-          categories,
-        };
-      });
-
-      return {
-        feedSource: lbUser
-          ? `Letterboxd RSS (letterboxd.com/${lbUser})`
-          : `RSS Feed (${url})`,
-        categoriesUsed: lbUser ? [`Letterboxd (@${lbUser})`] : ["RSS Feed"],
-        totalAvailable: null,
-        posts: posts.filter((p) => Boolean(p.link && p.titleHtml)),
-      };
+      const posts = parseRssXmlBlocks(xml, lbUser);
+      if (posts.length === 0) return null;
+      return { xml, posts };
     } catch {
       return null;
     }
+  };
+
+  const tryFeedUrl = async (url: string) => {
+    if (tried.has(url)) return null;
+    tried.add(url);
+
+    // Letterboxd RSS is a single non-paginated feed (~50 recent reviews)
+    if (lbUser && offset > 0) return null;
+
+    const page1 = await fetchSingleRssPage(url);
+    if (!page1 || page1.posts.length === 0) return null;
+
+    const channelTitle = decodeHtmlEntities(extractXmlTag(page1.xml, "title") || "").trim();
+    const itemsPerPage = page1.posts.length;
+    // Cap RSS batch at 100 items (10 pages x 10 items) so article HTML rating hydration stays fast (<10s)
+    const effectiveLimit = Math.min(100, maxPosts);
+    let collected: RawFetchedPost[] = [];
+
+    const buildPagedUrl = (pageNum: number) => {
+      if (pageNum <= 1) return url;
+      const u = new URL(url);
+      u.searchParams.set("paged", String(pageNum));
+      return u.toString();
+    };
+
+    const startPage = !lbUser && itemsPerPage > 0 ? Math.floor(offset / itemsPerPage) + 1 : 1;
+    const pagesNeeded = !lbUser && itemsPerPage > 0
+      ? Math.min(10, Math.ceil(effectiveLimit / itemsPerPage))
+      : 1;
+
+    if (startPage === 1 && pagesNeeded === 1) {
+      collected = page1.posts.slice(0, effectiveLimit);
+    } else if (!lbUser) {
+      const seenLinks = new Set<string>();
+      const page1Links = new Set(page1.posts.map((p) => p.link));
+
+      if (startPage === 1) {
+        for (const p of page1.posts) {
+          seenLinks.add(p.link);
+          collected.push(p);
+        }
+      }
+
+      const targetPages: number[] = [];
+      for (let p = startPage === 1 ? 2 : startPage; p < startPage + pagesNeeded; p++) {
+        targetPages.push(p);
+      }
+
+      // Fetch first target page to confirm server actually supports ?paged=N (not repeating page 1)
+      if (targetPages.length > 0) {
+        const probePageNum = targetPages[0];
+        const probe = await fetchSingleRssPage(buildPagedUrl(probePageNum));
+        const probeHasNew =
+          probe && probe.posts.some((p) => !page1Links.has(p.link));
+
+        if (probe && probeHasNew) {
+          for (const p of probe.posts) {
+            if (!seenLinks.has(p.link)) {
+              seenLinks.add(p.link);
+              collected.push(p);
+            }
+          }
+
+          // Fetch remaining pages in parallel batches of 5
+          const restPages = targetPages.slice(1);
+          for (let i = 0; i < restPages.length && collected.length < effectiveLimit; i += 5) {
+            const batchNums = restPages.slice(i, i + 5);
+            const batchResults = await Promise.all(
+              batchNums.map((num) => fetchSingleRssPage(buildPagedUrl(num)))
+            );
+            let addedInBatch = 0;
+            for (const res of batchResults) {
+              if (!res) continue;
+              for (const p of res.posts) {
+                if (!seenLinks.has(p.link)) {
+                  seenLinks.add(p.link);
+                  collected.push(p);
+                  addedInBatch++;
+                }
+              }
+            }
+            if (addedInBatch === 0) break;
+          }
+        } else if (startPage > 1) {
+          // Server doesn't paginate beyond page 1
+          return null;
+        }
+      }
+      collected = collected.slice(0, effectiveLimit);
+    } else {
+      collected = page1.posts.slice(0, effectiveLimit);
+    }
+
+    if (collected.length === 0) return null;
+
+    // If RSS feed omits ratings (e.g. WordPress custom post type summary RSS like Quick Cuts),
+    // hydrate full article HTML for same-host posts so scores & year metadata extract automatically!
+    if (!lbUser) {
+      const sampleMissingCount = collected
+        .slice(0, 5)
+        .filter((p) => extractRatingFromPost(p.titleHtml, p.contentHtml, p.categories) === null)
+        .length;
+      if (sampleMissingCount >= Math.min(3, collected.length)) {
+        await hydrateMissingRatingsFromArticlePages(
+          collected,
+          normalizeHost(siteUrl.hostname)
+        );
+      }
+    }
+
+    const label = lbUser
+      ? `Letterboxd (@${lbUser})`
+      : channelTitle
+        ? channelTitle.split(/\s*[–—|]\s*/)[0].trim() || "RSS Feed"
+        : "RSS Feed";
+
+    return {
+      feedSource: lbUser
+        ? `Letterboxd RSS (letterboxd.com/${lbUser})`
+        : `RSS Feed (${url})`,
+      categoriesUsed: [label],
+      totalAvailable: null,
+      posts: collected,
+    };
   };
 
   for (const url of candidates) {
@@ -1301,7 +1613,8 @@ async function tryFetchRssFeedPosts(
     if (found && found.posts.length > 0) return found;
   }
 
-  // Fallback HTML <link rel="alternate" type="application/rss+xml"> auto-discovery for Squarespace / Ghost / Substack / custom blogs
+  // Fallback HTML auto-discovery (discovers WordPress custom post type feeds like /quick-cuts/feed/
+  // from listing pages like /quick-cuts-page/, plus standard <link rel="alternate"> feeds)
   if (!lbUser && !isAuthorFeed) {
     const discovered = await discoverHtmlRssLinks(siteUrl);
     for (const url of discovered) {
@@ -1323,13 +1636,20 @@ export async function scanCriticWebsiteFeed(params: {
   const limit = Math.min(300, Math.max(10, Math.floor(params.maxPosts ?? 100)));
   const offset = Math.min(3000, Math.max(0, Math.floor(params.offset ?? 0)));
 
-  // Try WordPress REST API first (skip WP probe on letterboxd.com so personal Letterboxd RSS runs immediately!)
+  // Route cleanly:
+  // 1. Personal Letterboxd profile -> Letterboxd RSS directly
+  // 2. Custom subpage / custom post type URL (e.g. /quick-cuts-page/ or /quick-cuts/feed/) -> try subpath RSS FIRST so WP /posts doesn't hijack it!
+  // 3. Site root, /category/..., or /author/... -> try WordPress REST API first, then RSS fallback
   const isLetterboxdProfile = extractLetterboxdUsername(safeUrl) !== null;
-  const fetched =
-    (!isLetterboxdProfile
-      ? await tryFetchWordPressPosts(safeUrl, limit, offset)
-      : null) ??
-    (offset === 0 ? await tryFetchRssFeedPosts(safeUrl, limit) : null);
+  const preferRssFirst = isLetterboxdProfile || isCustomSubpath(safeUrl);
+
+  const fetched = preferRssFirst
+    ? (await tryFetchRssFeedPosts(safeUrl, limit, offset)) ??
+      (!isLetterboxdProfile
+        ? await tryFetchWordPressPosts(safeUrl, limit, offset)
+        : null)
+    : (await tryFetchWordPressPosts(safeUrl, limit, offset)) ??
+      (await tryFetchRssFeedPosts(safeUrl, limit, offset));
 
   if (!fetched || fetched.posts.length === 0) {
     const isAuthor = AUTHOR_PATH_REGEX.test(safeUrl.pathname);

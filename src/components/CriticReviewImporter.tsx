@@ -117,7 +117,7 @@ export function CriticReviewImporter({
   const [siteUrl, setSiteUrl] = useState(
     resolvedScopes.length > 0 ? resolvedScopes[0].suggestedUrl : ""
   );
-  const [maxPosts, setMaxPosts] = useState<number>(300);
+  const [maxPosts, setMaxPosts] = useState<number>(100);
   const [offset, setOffset] = useState<number>(0);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -140,8 +140,7 @@ export function CriticReviewImporter({
 
   const rowKey = (m: MatchedCandidate) => `${m.titleId}:${m.effectiveSeasonNumber}`;
 
-  const handleScan = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runScan = async (nextOffset: number, nextMaxPosts: number) => {
     if (!siteUrl.trim()) return;
     setScanning(true);
     setScanError(null);
@@ -153,7 +152,11 @@ export function CriticReviewImporter({
       const res = await fetch("/api/account/critic-import/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: siteUrl.trim(), maxPosts, offset }),
+        body: JSON.stringify({
+          url: siteUrl.trim(),
+          maxPosts: nextMaxPosts,
+          offset: nextOffset,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -194,6 +197,11 @@ export function CriticReviewImporter({
     } finally {
       setScanning(false);
     }
+  };
+
+  const handleScan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runScan(offset, maxPosts);
   };
 
   const filteredMatched = useMemo(() => {
@@ -422,15 +430,30 @@ export function CriticReviewImporter({
               onChange={(e) => {
                 const [nextOff, nextMax] = e.target.value.split(":").map(Number);
                 setOffset(nextOff || 0);
-                setMaxPosts(nextMax || 300);
+                setMaxPosts(nextMax || 100);
               }}
               className="w-full rounded-xl border border-white/15 bg-[#0e111b] px-3 py-2.5 text-sm font-semibold text-white focus:border-purple-400 focus:outline-none"
             >
               <option value="0:100">Latest 1–100</option>
-              <option value="0:300">Latest 1–300</option>
+              <option value="100:100">Older 101–200</option>
+              <option value="200:100">Older 201–300</option>
+              <option value="0:300">Latest 1–300 (WP)</option>
               <option value="300:300">Older 301–600</option>
               <option value="600:300">Older 601–900</option>
               <option value="900:300">Older 901–1200</option>
+              {![
+                "0:100",
+                "100:100",
+                "200:100",
+                "0:300",
+                "300:300",
+                "600:300",
+                "900:300",
+              ].includes(`${offset}:${maxPosts}`) && (
+                <option value={`${offset}:${maxPosts}`}>
+                  Older {offset + 1}–{offset + maxPosts}
+                </option>
+              )}
             </select>
           </div>
 
@@ -492,10 +515,10 @@ export function CriticReviewImporter({
         <div className="rounded-lg border border-white/8 bg-white/[0.02] px-3.5 py-2.5 text-[11px] text-zinc-400 space-y-1">
           <p className="font-bold text-zinc-200">Import Rules:</p>
           <p>
-            1. <strong className="text-zinc-200">Verified Sources Only:</strong> You can only scan your own approved site, Substack, or personal author page (<code>outlet.com/author/your-name/</code>). Shared sites like RT, IMDb, Letterboxd, YouTube, and full multi-writer press sites are blocked to protect every critic.
+            1. <strong className="text-zinc-200">Verified Sources Only:</strong> Scan your own approved site, a dedicated scored section (e.g. <code>yoursite.com/quick-cuts-page/</code> or <code>/category/reviews/</code>), Substack, personal author page (<code>outlet.com/author/your-name/</code>), or verified Letterboxd RSS.
           </p>
           <p>
-            2. <strong className="text-zinc-200">Score + Excerpt + Link:</strong> Your rating converts onto our 0–5 stepped scale (editable before publishing), we show a 2–3 line excerpt, and readers click straight through to your full review.
+            2. <strong className="text-zinc-200">Two-Step Preview &amp; Publish:</strong> Clicking <strong>Scan Reviews</strong> only previews matches — nothing appears on your profile until you confirm your scores and click <strong>Import Selected</strong> at the bottom.
           </p>
           <p>
             3. <strong className="text-zinc-200">Catalog Sync:</strong> Titles already on theCineMontage publish immediately; missing movies/TV shows can be queued and will attach your review automatically once added.
@@ -536,6 +559,46 @@ export function CriticReviewImporter({
       {/* Preview Table */}
       {scanResult && (
         <div className="space-y-4 pt-1">
+          {/* Step 2 of 2: Preview-Only Reminder Banner */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-yellow-400/35 bg-yellow-400/10 px-4 py-3 text-xs">
+            <div className="space-y-0.5 text-yellow-100">
+              <p className="font-extrabold">
+                Step 2 of 2 · Preview Ready — Nothing Is Published Yet
+              </p>
+              <p className="text-yellow-100/80">
+                Review your matched scores below, then check the consent box and click{" "}
+                <strong className="text-white">Import Selected</strong> at the bottom to publish them to your profile.
+              </p>
+            </div>
+            <a
+              href="#critic-import-publish-footer"
+              className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-1.5 text-xs font-black text-black hover:bg-yellow-300 transition"
+            >
+              Jump to Publish
+              <ArrowRight className="h-3.5 w-3.5 rotate-90" />
+            </a>
+          </div>
+
+          {/* 0-Score Detection Guidance Banner */}
+          {scanResult.matched.length > 0 &&
+            scanResult.matched.every((m) => m.convertedScore === null) && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 leading-relaxed">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
+                <div>
+                  <p className="font-extrabold text-amber-200">
+                    No star or numeric scores were detected in these posts
+                  </p>
+                  <p className="text-amber-100/85 mt-0.5">
+                    Pick a <strong>0–5 score</strong> from the dropdown next to each movie you want to include, then scroll down and click <strong>Import Selected</strong>. Have a separate scored page on your site (e.g. <code>/quick-cuts-page/</code>) or a Letterboxd archive? Paste that specific page URL above or use the{" "}
+                    <a href="#import-ratings" className="font-bold text-yellow-300 underline">
+                      CSV / Letterboxd Importer
+                    </a>{" "}
+                    right below.
+                  </p>
+                </div>
+              </div>
+            )}
+
           {/* Summary Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-zinc-300">
@@ -557,6 +620,28 @@ export function CriticReviewImporter({
                 {scanResult.unmatched.length} not in catalog yet
               </span>
             </div>
+
+            {((scanResult.totalAvailableOnSite &&
+              scanResult.rangeEnd < scanResult.totalAvailableOnSite) ||
+              (!scanResult.totalAvailableOnSite &&
+                scanResult.scannedPostsCount >= 80 &&
+                !scanResult.feedSource.startsWith("Letterboxd"))) && (
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => {
+                  const nextOff = scanResult.rangeEnd;
+                  const batchSize = scanResult.scannedPostsCount <= 100 ? 100 : maxPosts;
+                  setOffset(nextOff);
+                  setMaxPosts(batchSize);
+                  void runScan(nextOff, batchSize);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-purple-400/40 bg-purple-500/15 px-3 py-1 text-[11px] font-bold text-purple-200 hover:bg-purple-500/25 transition cursor-pointer disabled:opacity-50"
+              >
+                Scan Next Batch ({scanResult.rangeEnd + 1}+)
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            )}
           </div>
 
           {/* Tabs + Search */}
@@ -899,7 +984,10 @@ export function CriticReviewImporter({
           )}
 
           {/* Consent & Publish Footer */}
-          <div className="rounded-xl border border-purple-400/25 bg-[#08090d] p-4 space-y-3.5">
+          <div
+            id="critic-import-publish-footer"
+            className="scroll-mt-24 rounded-xl border border-purple-400/25 bg-[#08090d] p-4 space-y-3.5"
+          >
             <label className="flex items-start gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
               <input
                 type="checkbox"

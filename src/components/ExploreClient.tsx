@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Search, SlidersHorizontal, X, RotateCcw, Loader2, Star } from "lucide-react";
 import type { PublicTitleDTO } from "@/lib/serializers";
 import type { VerdictTier } from "@/lib/scoring";
-import { getReleaseTimestamp } from "@/lib/feed";
+import { getReleaseTimestamp, sortUpcomingCriticsFirst } from "@/lib/feed";
 import { findClosestTitleMatches, scoreTitleSearchMatch } from "@/lib/search";
 import { PosterCard } from "./PosterCard";
 
@@ -261,11 +261,7 @@ export function ExploreClient({
           getReleaseTimestamp(b) - getReleaseTimestamp(a)
       );
     } else if (statusFilter === "UPCOMING") {
-      list = [...list].sort(
-        (a, b) =>
-          getReleaseTimestamp(a) - getReleaseTimestamp(b) ||
-          b.notifyCount - a.notifyCount
-      );
+      list = [...list].sort(sortUpcomingCriticsFirst);
     } else if (sortBy === "release") {
       list = [...list].sort(
         (a, b) =>

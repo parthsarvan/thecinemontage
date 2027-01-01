@@ -95,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   >({});
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [oauthStatus, setOauthStatus] = useState<{
     google: boolean;
     apple: boolean;
@@ -104,6 +104,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetInfo, setResetInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -208,6 +212,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const openAuthModal = useCallback(
     (initialMode: "login" | "register" = "login") => {
       setMode(initialMode);
+      setResetStep("request");
+      setResetCode("");
+      setResetNewPassword("");
+      setResetInfo(null);
       setError(null);
       setModalOpen(true);
     },
@@ -483,6 +491,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     )}`;
   };
 
+  const handleForgotRequest = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError(null);
+    setResetInfo(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not send reset code.");
+        return;
+      }
+      setResetStep("confirm");
+      setResetInfo(
+        data.devPreviewCode
+          ? `${data.message} (Dev code: ${data.devPreviewCode})`
+          : data.message || "We sent a 6-digit reset code to your email."
+      );
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResetConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          code: resetCode,
+          newPassword: resetNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not reset password.");
+        return;
+      }
+      setUser(data.user);
+      setModalOpen(false);
+      setName("");
+      setEmail("");
+      setPassword("");
+      setResetCode("");
+      setResetNewPassword("");
+      setResetStep("request");
+      setResetInfo(null);
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -566,18 +638,153 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               />
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-white">
-                  {mode === "login"
-                    ? "Sign in to theCineMontage"
-                    : "Join The Room"}
+                  {mode === "forgot"
+                    ? "Reset Your Password"
+                    : mode === "login"
+                      ? "Sign in to theCineMontage"
+                      : "Join The Room"}
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  {mode === "login"
-                    ? "Rate movies, follow critics & track your Watch Diary."
-                    : "Create a free account in 1 tap — zero ads forever."}
+                  {mode === "forgot"
+                    ? "Enter your email and we’ll send a 6-digit reset code."
+                    : mode === "login"
+                      ? "Rate movies, follow critics & track your Watch Diary."
+                      : "Create a free account in 1 tap — zero ads forever."}
                 </p>
               </div>
             </div>
 
+            {mode === "forgot" ? (
+              <div className="mt-5 space-y-4">
+                {resetStep === "request" ? (
+                  <form onSubmit={handleForgotRequest} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        Account Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full rounded-lg border border-white/10 bg-[#090b10] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                      />
+                    </div>
+
+                    {error && (
+                      <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                        {error}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-yellow-400 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
+                    >
+                      {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                      Send 6-Digit Reset Code
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleResetConfirm} className="space-y-4">
+                    {resetInfo && (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200 leading-relaxed">
+                        {resetInfo}
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        6-Digit Reset Code
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        maxLength={6}
+                        value={resetCode}
+                        onChange={(e) =>
+                          setResetCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                        }
+                        placeholder="123456"
+                        className="w-full rounded-lg border border-white/10 bg-[#090b10] px-3.5 py-2.5 text-center text-lg font-black tracking-[0.3em] text-yellow-300 placeholder-zinc-600 focus:border-yellow-400 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        New Password
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={resetNewPassword}
+                        onChange={(e) => setResetNewPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        className="w-full rounded-lg border border-white/10 bg-[#090b10] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                      />
+                    </div>
+
+                    {error && (
+                      <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                        {error}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting || resetCode.length !== 6}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-yellow-400 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 disabled:opacity-60 transition cursor-pointer"
+                    >
+                      {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                      Reset Password &amp; Sign In
+                    </button>
+
+                    <div className="flex items-center justify-between text-xs">
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleForgotRequest()}
+                        className="text-yellow-400 hover:underline font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        Resend code
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetStep("request");
+                          setResetCode("");
+                          setError(null);
+                          setResetInfo(null);
+                        }}
+                        className="text-zinc-400 hover:text-white transition cursor-pointer"
+                      >
+                        Use a different email
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setResetStep("request");
+                    setResetCode("");
+                    setResetNewPassword("");
+                    setResetInfo(null);
+                    setError(null);
+                  }}
+                  className="w-full text-center text-xs font-semibold text-zinc-400 hover:text-white transition cursor-pointer pt-1"
+                >
+                  ← Back to Sign In
+                </button>
+              </div>
+            ) : (
+            <>
             {/* 1-Tap Social Sign-In (Google & Apple) */}
             <div className="mt-5 space-y-2.5">
               <button
@@ -693,9 +900,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Password
+                  </label>
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot");
+                        setResetStep("request");
+                        setResetCode("");
+                        setResetNewPassword("");
+                        setResetInfo(null);
+                        setError(null);
+                      }}
+                      className="text-xs font-semibold text-yellow-400 hover:text-yellow-300 hover:underline transition cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
                 <input
                   type="password"
                   required
@@ -737,6 +962,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 </p>
               )}
             </form>
+            </>
+            )}
           </div>
         </div>
       )}

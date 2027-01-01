@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { PUBLIC_CARD_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import type { VerdictTier } from "@/lib/scoring";
 import { findClosestTitleMatches, scoreTitleSearchMatch } from "@/lib/search";
+import { sortUpcomingCriticsFirst } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,9 @@ export async function GET(request: Request) {
     ]);
 
     let publicTitles = titles.map((row) => toPublicCardTitle(row));
+    if (upcomingParam === "true") {
+      publicTitles.sort(sortUpcomingCriticsFirst);
+    }
     let closestMatches: typeof publicTitles = [];
 
     if (genre) {
