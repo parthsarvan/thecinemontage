@@ -1373,14 +1373,18 @@ export function AccountClient() {
                     <span className="mt-1 inline-block rounded border border-amber-400/35 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
                       Coming Soon
                     </span>
-                  ) : (
+                  ) : item.hasFoundersCut !== false ? (
                     <span
                       className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${item.foundersCutVerdict.badgeClass}`}
                     >
                       {formatScore(item.foundersCutScore)} / 5 •{" "}
                       {item.foundersCutVerdict.shortTag}
                     </span>
-                  )}
+                  ) : item.criticScore !== null ? (
+                    <span className="mt-1 inline-block rounded border border-purple-400/35 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-bold text-purple-200">
+                      Critics: {formatScore(item.criticScore)} / 5
+                    </span>
+                  ) : null}
                 </Link>
                 <button
                   type="button"

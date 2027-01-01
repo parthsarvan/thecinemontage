@@ -428,7 +428,11 @@ export function CastCarouselWithProfile({
                                 {t.type === "TV_SERIES" ? "TV Series" : "Movie"} ·{" "}
                                 {t.releaseYear}
                               </p>
-                              {!t.isUpcoming ? (
+                              {t.isUpcoming ? (
+                                <span className="inline-block rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                                  Coming Soon
+                                </span>
+                              ) : t.hasFoundersCut !== false ? (
                                 <span
                                   className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-black tabular-nums ${t.foundersCutVerdict.scoreBgClass}`}
                                 >
@@ -436,8 +440,8 @@ export function CastCarouselWithProfile({
                                   {t.foundersCutVerdict.shortTag}
                                 </span>
                               ) : (
-                                <span className="inline-block rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                                  Coming Soon
+                                <span className="inline-block rounded-md bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-bold text-purple-200">
+                                  Critics Only
                                 </span>
                               )}
                             </div>

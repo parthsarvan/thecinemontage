@@ -25,6 +25,7 @@ export interface MemberPublicReviewDTO {
     releaseYear: number;
     posterUrl: string;
     language: string;
+    isUpcoming: boolean;
     hasFoundersCut: boolean;
     foundersCutScore: number;
     foundersCutVerdict: VerdictInfo;
@@ -217,7 +218,8 @@ export async function loadPublicMemberProfile(
           releaseYear: r.title.releaseYear,
           posterUrl: r.title.posterUrl,
           language: r.title.language,
-          hasFoundersCut: r.title.hasFoundersCut,
+          isUpcoming: r.title.isUpcoming,
+          hasFoundersCut: !r.title.isUpcoming && r.title.hasFoundersCut,
           foundersCutScore: r.title.foundersCutScore,
           foundersCutVerdict: getVerdict(
             r.title.foundersCutScore,

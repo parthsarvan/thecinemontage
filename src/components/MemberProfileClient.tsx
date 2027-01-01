@@ -813,7 +813,14 @@ export function MemberProfileClient({
                             {rev.title.title}
                           </h2>
                           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-                            {rev.title.hasFoundersCut !== false && (
+                            {rev.title.isUpcoming ? (
+                              <>
+                                <span className="inline-flex items-center gap-1 rounded border border-amber-400/35 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                                  Coming Soon
+                                </span>
+                                <span>•</span>
+                              </>
+                            ) : rev.title.hasFoundersCut !== false ? (
                               <>
                                 <span className="inline-flex items-center gap-1">
                                   <Award className="h-3 w-3 text-yellow-400" />
@@ -828,7 +835,7 @@ export function MemberProfileClient({
                                 </span>
                                 <span>•</span>
                               </>
-                            )}
+                            ) : null}
                             <span>
                               Reviewed {formatRelativeDate(rev.updatedAt)}
                             </span>
