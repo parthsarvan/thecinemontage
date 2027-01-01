@@ -1340,15 +1340,14 @@ function parseRssXmlBlocks(xml: string, lbUser: string | null): RawFetchedPost[]
 function extractMainArticleHtml(pageHtml: string): string {
   // Remove scripts, styles, headers, navs, footers, asides so site chrome never pollutes scores/metadata
   const cleaned = pageHtml
-    .replace(/<(script|style|noscript|svg|header|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(head|script|style|noscript|svg|header|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ");
 
   const articleMatch =
     cleaned.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ??
-    cleaned.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ??
-    cleaned.match(/<div\b[^>]*class=["'][^"']*(?:post-content|entry-content|fusion-content-tb)[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    cleaned.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
 
-  return (articleMatch ? articleMatch[1] : cleaned).slice(0, 45_000);
+  return (articleMatch ? articleMatch[1] : cleaned).slice(0, 120_000);
 }
 
 /**
@@ -1373,9 +1372,8 @@ async function hydrateMissingRatingsFromArticlePages(
 
   if (candidates.length === 0) return;
 
-  // Probe the first 3 posts quickly — if none of them yield any extra body content/rating, still hydrate cleanly
-  const toHydrate = candidates.slice(0, 100);
-  const CONCURRENCY = 8;
+  const toHydrate = candidates.slice(0, 35);
+  const CONCURRENCY = 6;
   let idx = 0;
 
   const worker = async () => {
@@ -1387,7 +1385,7 @@ async function hydrateMissingRatingsFromArticlePages(
             Accept: "text/html,application/xhtml+xml",
             "User-Agent": USER_AGENT,
           },
-          signal: AbortSignal.timeout(6500),
+          signal: AbortSignal.timeout(10000),
         });
         if (!res.ok) continue;
         const html = await res.text();
@@ -1496,8 +1494,19 @@ async function tryFetchRssFeedPosts(
 
     const channelTitle = decodeHtmlEntities(extractXmlTag(page1.xml, "title") || "").trim();
     const itemsPerPage = page1.posts.length;
-    // Cap RSS batch at 100 items (10 pages x 10 items) so article HTML rating hydration stays fast (<10s)
-    const effectiveLimit = Math.min(100, maxPosts);
+    // Detect upfront if RSS omits scores (needs per-article HTML hydration):
+    // cap hydrated RSS batches at 30 items (3 pages) so scans ALWAYS finish in ~10-18s (well under Nginx's 60s timeout)
+    // while feeds with embedded scores can pull up to 100 items cleanly.
+    const needsHtmlHydration =
+      !lbUser &&
+      page1.posts
+        .slice(0, 5)
+        .filter((p) => extractRatingFromPost(p.titleHtml, p.contentHtml, p.categories) === null)
+        .length >= Math.min(3, page1.posts.length);
+
+    const effectiveLimit = needsHtmlHydration
+      ? Math.min(30, maxPosts)
+      : Math.min(100, maxPosts);
     let collected: RawFetchedPost[] = [];
 
     const buildPagedUrl = (pageNum: number) => {
@@ -1508,8 +1517,9 @@ async function tryFetchRssFeedPosts(
     };
 
     const startPage = !lbUser && itemsPerPage > 0 ? Math.floor(offset / itemsPerPage) + 1 : 1;
+    const maxPagesCap = needsHtmlHydration ? 3 : 10;
     const pagesNeeded = !lbUser && itemsPerPage > 0
-      ? Math.min(10, Math.ceil(effectiveLimit / itemsPerPage))
+      ? Math.min(maxPagesCap, Math.ceil(effectiveLimit / itemsPerPage))
       : 1;
 
     if (startPage === 1 && pagesNeeded === 1) {
@@ -1579,17 +1589,11 @@ async function tryFetchRssFeedPosts(
 
     // If RSS feed omits ratings (e.g. WordPress custom post type summary RSS like Quick Cuts),
     // hydrate full article HTML for same-host posts so scores & year metadata extract automatically!
-    if (!lbUser) {
-      const sampleMissingCount = collected
-        .slice(0, 5)
-        .filter((p) => extractRatingFromPost(p.titleHtml, p.contentHtml, p.categories) === null)
-        .length;
-      if (sampleMissingCount >= Math.min(3, collected.length)) {
-        await hydrateMissingRatingsFromArticlePages(
-          collected,
-          normalizeHost(siteUrl.hostname)
-        );
-      }
+    if (needsHtmlHydration) {
+      await hydrateMissingRatingsFromArticlePages(
+        collected,
+        normalizeHost(siteUrl.hostname)
+      );
     }
 
     const label = lbUser

@@ -624,14 +624,19 @@ export function CriticReviewImporter({
             {((scanResult.totalAvailableOnSite &&
               scanResult.rangeEnd < scanResult.totalAvailableOnSite) ||
               (!scanResult.totalAvailableOnSite &&
-                scanResult.scannedPostsCount >= 80 &&
+                scanResult.scannedPostsCount >= 10 &&
                 !scanResult.feedSource.startsWith("Letterboxd"))) && (
               <button
                 type="button"
                 disabled={scanning}
                 onClick={() => {
                   const nextOff = scanResult.rangeEnd;
-                  const batchSize = scanResult.scannedPostsCount <= 100 ? 100 : maxPosts;
+                  const batchSize =
+                    scanResult.scannedPostsCount <= 30
+                      ? 30
+                      : scanResult.scannedPostsCount <= 100
+                        ? 100
+                        : maxPosts;
                   setOffset(nextOff);
                   setMaxPosts(batchSize);
                   void runScan(nextOff, batchSize);
