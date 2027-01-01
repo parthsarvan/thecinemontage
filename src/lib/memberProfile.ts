@@ -3,7 +3,7 @@ import { getCurrentUser } from "./auth";
 import { resolvePublicCriticLinks } from "./critics";
 import {
   getVerdict,
-  isCatalogClassicMovie,
+  shouldUseHomeMovieVerdict,
   snapToSteppedScale,
   type MediaType,
   type VerdictInfo,
@@ -23,6 +23,7 @@ export interface MemberPublicReviewDTO {
     title: string;
     type: MediaType;
     releaseYear: number;
+    releaseDate: string | null;
     posterUrl: string;
     language: string;
     isUpcoming: boolean;
@@ -116,12 +117,17 @@ export async function loadPublicMemberProfile(
                 title: true,
                 type: true,
                 releaseYear: true,
+                releaseDate: true,
                 posterUrl: true,
                 language: true,
                 hasFoundersCut: true,
                 foundersCutScore: true,
                 isUpcoming: true,
                 inTheaters: true,
+                watchProviders: true,
+                digitalReleaseDate: true,
+                budget: true,
+                revenue: true,
               },
             },
           },
@@ -195,12 +201,21 @@ export async function loadPublicMemberProfile(
     .filter((r) => !r.title.isUpcoming || member.isCritic)
     .map((r) => {
       const mediaType = r.title.type as MediaType;
+      const rawProviders = Array.isArray(r.title.watchProviders)
+        ? (r.title.watchProviders as Array<{ type?: string }>)
+        : [];
       const verdictOpts = {
-        isClassic: isCatalogClassicMovie(
-          mediaType,
-          r.title.releaseYear,
-          Boolean(r.title.inTheaters)
-        ),
+        isClassic: shouldUseHomeMovieVerdict({
+          type: mediaType,
+          isUpcoming: r.title.isUpcoming,
+          releaseYear: r.title.releaseYear,
+          releaseDate: r.title.releaseDate,
+          inTheaters: Boolean(r.title.inTheaters),
+          watchProviders: rawProviders,
+          digitalReleaseDate: r.title.digitalReleaseDate,
+          budget: r.title.budget,
+          revenue: r.title.revenue,
+        }),
       };
       return {
         id: r.id,
@@ -216,6 +231,9 @@ export async function loadPublicMemberProfile(
           title: r.title.title,
           type: mediaType,
           releaseYear: r.title.releaseYear,
+          releaseDate: r.title.releaseDate
+            ? r.title.releaseDate.toISOString().slice(0, 10)
+            : null,
           posterUrl: r.title.posterUrl,
           language: r.title.language,
           isUpcoming: r.title.isUpcoming,

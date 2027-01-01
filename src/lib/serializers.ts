@@ -1,7 +1,7 @@
 import type { Title, RoomReview } from "@prisma/client";
 import {
   getVerdict,
-  isCatalogClassicMovie,
+  shouldUseHomeMovieVerdict,
   type MediaType,
   type VerdictInfo,
 } from "./scoring";
@@ -365,12 +365,19 @@ export function toPublicCardTitle(
   options?: { includeCompactSeasons?: boolean }
 ): PublicTitleDTO {
   const mediaType = title.type as MediaType;
+  const watchProviders = normalizeWatchProviders(title.watchProviders);
   const verdictOpts = {
-    isClassic: isCatalogClassicMovie(
-      mediaType,
-      title.releaseYear,
-      Boolean(title.inTheaters)
-    ),
+    isClassic: shouldUseHomeMovieVerdict({
+      type: mediaType,
+      isUpcoming: title.isUpcoming,
+      releaseYear: title.releaseYear,
+      releaseDate: title.releaseDate,
+      inTheaters: Boolean(title.inTheaters),
+      watchProviders,
+      digitalReleaseDate: title.digitalReleaseDate,
+      budget: title.budget,
+      revenue: title.revenue,
+    }),
   };
   return {
     id: title.id,
@@ -404,7 +411,7 @@ export function toPublicCardTitle(
     posterUrl: title.posterUrl,
     backdropUrl: title.backdropUrl,
     trailerKey: title.trailerKey,
-    watchProviders: normalizeWatchProviders(title.watchProviders),
+    watchProviders,
     inTheaters: Boolean(title.inTheaters),
     nowPlayingRegions: Array.isArray(title.nowPlayingRegions)
       ? title.nowPlayingRegions
@@ -436,12 +443,19 @@ export function toPublicCardTitle(
 
 export function toPublicTitle(title: Title): PublicTitleDTO {
   const mediaType = title.type as MediaType;
+  const watchProviders = normalizeWatchProviders(title.watchProviders);
   const verdictOpts = {
-    isClassic: isCatalogClassicMovie(
-      mediaType,
-      title.releaseYear,
-      Boolean(title.inTheaters)
-    ),
+    isClassic: shouldUseHomeMovieVerdict({
+      type: mediaType,
+      isUpcoming: title.isUpcoming,
+      releaseYear: title.releaseYear,
+      releaseDate: title.releaseDate,
+      inTheaters: Boolean(title.inTheaters),
+      watchProviders,
+      digitalReleaseDate: title.digitalReleaseDate,
+      budget: title.budget,
+      revenue: title.revenue,
+    }),
   };
   return {
     id: title.id,
@@ -472,7 +486,7 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     posterUrl: title.posterUrl,
     backdropUrl: title.backdropUrl,
     trailerKey: title.trailerKey,
-    watchProviders: normalizeWatchProviders(title.watchProviders),
+    watchProviders,
     inTheaters: Boolean(title.inTheaters),
     nowPlayingRegions: Array.isArray(title.nowPlayingRegions)
       ? title.nowPlayingRegions

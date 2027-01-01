@@ -1504,48 +1504,73 @@ export async function fetchNowPlayingByRegions(): Promise<
   const regionMap = new Map<number, Set<string>>();
   if (!isTmdbConfigured()) return new Map();
 
-  const tasks: Array<{ region: string; page: number }> = [
-    { region: "US", page: 1 },
-    { region: "US", page: 2 },
-    { region: "US", page: 3 },
-    { region: "US", page: 4 },
-    { region: "IN", page: 1 },
-    { region: "IN", page: 2 },
-    { region: "IN", page: 3 },
-    { region: "IN", page: 4 },
-    { region: "GB", page: 1 },
-    { region: "GB", page: 2 },
-    { region: "GB", page: 3 },
-    { region: "GB", page: 4 },
-    { region: "KR", page: 1 },
-    { region: "KR", page: 2 },
-    { region: "JP", page: 1 },
-    { region: "JP", page: 2 },
+  // Top 20 global cinema markets (100% free TMDB endpoint, 0 MDBList calls):
+  // 4 pages (80 movies) for primary markets (US, IN, GB) and 2 pages (40 movies) for the other 17 countries.
+  const deepRegions = ["US", "IN", "GB"];
+  const standardRegions = [
+    "CA",
+    "AU",
+    "NZ",
+    "IE",
+    "FR",
+    "DE",
+    "ES",
+    "IT",
+    "NL",
+    "SE",
+    "JP",
+    "KR",
+    "SG",
+    "AE",
+    "MX",
+    "BR",
+    "ZA",
   ];
 
-  const results = await Promise.allSettled(
-    tasks.map(async ({ region, page }) => {
-      const data = await tmdbFetch<{
-        results?: Array<{ id?: number }>;
-      }>("/movie/now_playing", {
-        region,
-        language: "en-US",
-        page,
-      });
-      return { region, ids: (data.results ?? []).map((r) => r.id).filter((id): id is number => typeof id === "number" && id > 0) };
-    })
-  );
+  const tasks: Array<{ region: string; page: number }> = [];
+  for (const region of deepRegions) {
+    for (let page = 1; page <= 4; page++) {
+      tasks.push({ region, page });
+    }
+  }
+  for (const region of standardRegions) {
+    for (let page = 1; page <= 2; page++) {
+      tasks.push({ region, page });
+    }
+  }
 
-  for (const res of results) {
-    if (res.status !== "fulfilled") continue;
-    const { region, ids } = res.value;
-    for (const id of ids) {
-      let set = regionMap.get(id);
-      if (!set) {
-        set = new Set<string>();
-        regionMap.set(id, set);
+  // Run in gentle parallel waves of 10 so TMDB stays fast and never throttles
+  for (let i = 0; i < tasks.length; i += 10) {
+    const wave = tasks.slice(i, i + 10);
+    const results = await Promise.allSettled(
+      wave.map(async ({ region, page }) => {
+        const data = await tmdbFetch<{
+          results?: Array<{ id?: number }>;
+        }>("/movie/now_playing", {
+          region,
+          language: "en-US",
+          page,
+        });
+        return {
+          region,
+          ids: (data.results ?? [])
+            .map((r) => r.id)
+            .filter((id): id is number => typeof id === "number" && id > 0),
+        };
+      })
+    );
+
+    for (const res of results) {
+      if (res.status !== "fulfilled") continue;
+      const { region, ids } = res.value;
+      for (const id of ids) {
+        let set = regionMap.get(id);
+        if (!set) {
+          set = new Set<string>();
+          regionMap.set(id, set);
+        }
+        set.add(region);
       }
-      set.add(region);
     }
   }
 

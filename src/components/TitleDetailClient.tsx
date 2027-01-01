@@ -572,11 +572,8 @@ export function TitleDetailClient({
   }, [initialTicketRegion]);
 
   const inTheatersNow = isMovieInTheatersNow(title);
-  const isClassicMovie = isCatalogClassicMovie(
-    title.type,
-    title.releaseYear,
-    Boolean(title.inTheaters)
-  );
+  const isClassicMovie =
+    title.type === "MOVIE" && !title.isUpcoming && !inTheatersNow;
   const displayWatchProviders = getDisplayWatchProviders(title);
   const directTicketLinks = inTheatersNow
     ? buildTicketLinks(title.title, title.releaseYear, ticketRegion)

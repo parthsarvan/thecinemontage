@@ -228,10 +228,86 @@ export interface VerdictInfo {
   scoreBgClass: string;
 }
 
+const SCORING_DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface ActiveTheaterCheckInput {
+  type: MediaType | string;
+  isUpcoming?: boolean;
+  releaseYear: number;
+  releaseDate?: string | Date | null;
+  inTheaters?: boolean;
+  watchProviders?: Array<{ type?: string }> | null;
+  digitalReleaseDate?: string | Date | null;
+  budget?: number | bigint | null;
+  revenue?: number | bigint | null;
+}
+
 /**
- * Returns true for catalog/classic movies released more than ~2 years ago that are
- * not actively in cinemas, so they display timeless home-screen verdicts instead of
- * "IMAX / 4DX" or "Skip the Ticket".
+ * Single source of truth for whether a MOVIE is genuinely playing in cinemas right now.
+ * Movies older than 60 days, already streaming on OTT, or VOD-only return false.
+ */
+export function isMovieActivelyInTheaters(
+  title: ActiveTheaterCheckInput,
+  now: Date = new Date()
+): boolean {
+  if (title.type !== "MOVIE" || title.isUpcoming) return false;
+
+  let releaseMs: number;
+  if (title.releaseDate instanceof Date) {
+    releaseMs = title.releaseDate.getTime();
+  } else if (typeof title.releaseDate === "string" && title.releaseDate) {
+    const iso = title.releaseDate.slice(0, 10);
+    const parsed = Date.parse(`${iso}T00:00:00Z`);
+    releaseMs = Number.isNaN(parsed)
+      ? Date.UTC(title.releaseYear, 0, 1)
+      : parsed;
+  } else {
+    releaseMs = Date.UTC(title.releaseYear, 0, 1);
+  }
+
+  const ageDays = (now.getTime() - releaseMs) / SCORING_DAY_MS;
+  if (ageDays > 60) return false;
+
+  const providers = Array.isArray(title.watchProviders) ? title.watchProviders : [];
+  const hasStreamProvider = providers.some((p) => p?.type === "STREAM");
+  if (hasStreamProvider) return false;
+
+  const hasTheaterProvider = providers.some((p) => p?.type === "THEATER");
+  const hasRentProvider = providers.some((p) => p?.type === "RENT");
+  if (hasRentProvider && !hasTheaterProvider) return false;
+
+  if (title.inTheaters) return true;
+
+  if (ageDays < -7) return false;
+  if (!hasTheaterProvider || hasRentProvider) return false;
+
+  const revenue =
+    title.revenue !== null && title.revenue !== undefined
+      ? Number(title.revenue)
+      : 0;
+  if (revenue > 0) return true;
+
+  const todayIso = now.toISOString().slice(0, 10);
+  const digitalIso =
+    title.digitalReleaseDate instanceof Date
+      ? title.digitalReleaseDate.toISOString().slice(0, 10)
+      : typeof title.digitalReleaseDate === "string"
+        ? title.digitalReleaseDate.slice(0, 10)
+        : null;
+  const digitalAlreadyOut = Boolean(digitalIso && digitalIso <= todayIso);
+  const budget =
+    title.budget !== null && title.budget !== undefined
+      ? Number(title.budget)
+      : 0;
+  return ageDays <= 10 && !digitalAlreadyOut && budget >= 1_000_000;
+}
+
+/**
+ * Returns true when a released movie should display timeless home/streaming verdicts
+ * ("Must-Watch", "Great Watch", "Solid Watch") instead of theatrical labels ("IMAX / Dolby", "Big Screen").
+ * - Upcoming movies stay theatrical (false).
+ * - Movies actively playing in cinemas stay theatrical (false).
+ * - Any released movie that is no longer actively in theaters switches to timeless home labels (true).
  */
 export function isCatalogClassicMovie(
   type: MediaType,
@@ -241,6 +317,15 @@ export function isCatalogClassicMovie(
 ): boolean {
   if (type !== "MOVIE" || inTheaters) return false;
   return releaseYear > 0 && releaseYear <= now.getUTCFullYear() - 2;
+}
+
+export function shouldUseHomeMovieVerdict(
+  title: ActiveTheaterCheckInput,
+  now: Date = new Date()
+): boolean {
+  if (title.type !== "MOVIE") return false;
+  if (title.isUpcoming) return false;
+  return !isMovieActivelyInTheaters(title, now);
 }
 
 export function getVerdict(

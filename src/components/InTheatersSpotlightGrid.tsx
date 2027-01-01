@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Ticket,
-  MapPin,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -13,8 +12,10 @@ import type { PublicTitleDTO } from "@/lib/serializers";
 import { getReleaseTimestamp, isMovieInTheatersForRegion } from "@/lib/feed";
 import { PosterCard } from "./PosterCard";
 import { PosterRow } from "./PosterRow";
+import { CountryRegionPicker } from "./CountryRegionPicker";
 import {
-  TICKET_REGION_OPTIONS,
+  SUPPORTED_COUNTRY_CODES,
+  getTicketRegionOption,
   resolveClientTicketRegion,
   saveTicketRegion,
   type TicketRegionCode,
@@ -80,16 +81,15 @@ export function InTheatersSpotlightGrid({
   };
 
   const regionCounts = useMemo(() => {
-    const map: Record<TicketRegionCode, number> = {
-      US: 0,
-      IN: 0,
-      GB: 0,
+    const map: Partial<Record<TicketRegionCode, number>> = {
       GLOBAL: movies.length,
     };
-    for (const m of movies) {
-      if (isMovieInTheatersForRegion(m, "US")) map.US += 1;
-      if (isMovieInTheatersForRegion(m, "IN")) map.IN += 1;
-      if (isMovieInTheatersForRegion(m, "GB")) map.GB += 1;
+    for (const code of SUPPORTED_COUNTRY_CODES) {
+      let count = 0;
+      for (const m of movies) {
+        if (isMovieInTheatersForRegion(m, code)) count += 1;
+      }
+      map[code] = count;
     }
     return map;
   }, [movies]);
@@ -125,8 +125,7 @@ export function InTheatersSpotlightGrid({
     return { sortedMovies: sorted, usingFallbackAll: fallback };
   }, [movies, region, sortBy]);
 
-  const activeRegionLabel =
-    TICKET_REGION_OPTIONS.find((r) => r.code === region)?.shortLabel ?? "Global";
+  const activeRegionLabel = getTicketRegionOption(region).shortLabel;
 
   // Because ALL movies in theaters for the selected region are directly browsable inside
   // the 1-row horizontal carousel above, exclude ALL of them from Latest on theCineMontage
@@ -222,29 +221,14 @@ export function InTheatersSpotlightGrid({
         </div>
 
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 shrink-0">
-          {/* Region Switcher */}
-          <div className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#10131d] p-1">
-            <MapPin className="h-3.5 w-3.5 text-yellow-400 ml-2 mr-0.5 shrink-0" />
-            {TICKET_REGION_OPTIONS.map((opt) => {
-              const active = region === opt.code;
-              const count = regionCounts[opt.code];
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => handleRegionChange(opt.code)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
-                    active
-                      ? "bg-yellow-400 text-black shadow-sm"
-                      : "text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {opt.shortLabel}
-                  {count > 0 && opt.code !== "GLOBAL" ? ` (${count})` : ""}
-                </button>
-              );
-            })}
-          </div>
+          {/* Flag + Country Dropdown Picker */}
+          <CountryRegionPicker
+            region={region}
+            counts={regionCounts}
+            onChange={handleRegionChange}
+            align="right"
+            size="sm"
+          />
 
           {/* See All + Horizontal Scroll Arrows */}
           <div className="flex items-center gap-1.5">

@@ -1,5 +1,6 @@
 import { UPCOMING_VERDICT, type PublicTitleDTO } from "./serializers";
-import { getVerdict } from "./scoring";
+import { getVerdict, isMovieActivelyInTheaters } from "./scoring";
+import type { TicketRegionCode } from "./ticketLinks";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -102,45 +103,7 @@ export function isMovieInTheatersNow(
   title: PublicTitleDTO,
   now: Date = new Date()
 ): boolean {
-  if (title.type !== "MOVIE" || title.isUpcoming) return false;
-
-  const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
-  // Cap wide theatrical runs at 60 days so finished releases drop off cleanly
-  if (ageDays > 60) return false;
-
-  const providers = title.watchProviders ?? [];
-  const hasStreamProvider = providers.some((p) => p.type === "STREAM");
-  // Any movie already streaming on Netflix, Prime Video, Disney+, Max, etc. is NOT a theater-only ticket pick
-  if (hasStreamProvider) return false;
-
-  const hasTheaterProvider = providers.some((p) => p.type === "THEATER");
-  const hasRentProvider = providers.some((p) => p.type === "RENT");
-  // Exclude VOD-only releases that are already on Prime/YouTube/Apple Rent with no THEATER tag
-  if (hasRentProvider && !hasTheaterProvider) return false;
-
-  // Option B: Confirmed active theatrical run from TMDB now_playing
-  if (title.inTheaters) {
-    return true;
-  }
-
-  // Option A fallback: Require real theatrical proof so $0-revenue YouTube/micro-indies
-  // never sneak into cinemas when TMDB has no OTT providers yet:
-  // 1. Real box-office revenue (> $0) within the 60-day theatrical window, OR
-  // 2. Opening-week studio release (<= 10 days old, budget >= $1M, no digital release yet).
-  if (ageDays < -7) return false;
-  if (!hasTheaterProvider || hasRentProvider) return false;
-
-  const revenue = typeof title.revenue === "number" ? title.revenue : 0;
-  if (revenue > 0) {
-    return true;
-  }
-
-  const todayIso = now.toISOString().slice(0, 10);
-  const digitalAlreadyOut = Boolean(
-    title.digitalReleaseDate && title.digitalReleaseDate <= todayIso
-  );
-  const budget = typeof title.budget === "number" ? title.budget : 0;
-  return ageDays <= 10 && !digitalAlreadyOut && budget >= 1_000_000;
+  return isMovieActivelyInTheaters(title, now);
 }
 
 const INDIAN_THEATRICAL_LANGUAGES = new Set([
@@ -157,18 +120,20 @@ const INDIAN_THEATRICAL_LANGUAGES = new Set([
   "assamese",
 ]);
 
+const ENGLISH_CORE_MARKETS = new Set<string>(["US", "GB", "CA", "AU", "NZ", "IE"]);
+
 /**
- * Region-specific theatrical freshness check:
+ * Region-specific theatrical freshness check across all 20 global cinema markets + GLOBAL:
  * - Wide / domestic releases: up to 60 days (via `isMovieInTheatersNow`)
- * - Non-English diaspora/limited releases in US or UK (`US` / `GB`): 14-day window,
- *   because limited regional screenings in US/UK typically wrap after 1–2 weekends
+ * - Non-English diaspora/limited releases in English-primary markets (`US`, `GB`, `CA`, `AU`, `NZ`, `IE`):
+ *   14-day window, because limited diaspora screenings typically wrap after 1–2 weekends
  *   while remaining active longer in their home markets (e.g. India).
  * - Opening-week fallback when TMDB's regional `now_playing` hasn't populated yet (`[]`):
- *   Indian-language releases fall back to `IN` only; English releases fall back to `US`/`GB`.
+ *   Indian-language releases fall back to `IN` only; English releases fall back to English-core markets.
  */
 export function isMovieInTheatersForRegion(
   title: PublicTitleDTO,
-  region: "US" | "IN" | "GB" | "GLOBAL",
+  region: TicketRegionCode,
   now: Date = new Date()
 ): boolean {
   if (!isMovieInTheatersNow(title, now)) return false;
@@ -182,14 +147,14 @@ export function isMovieInTheatersForRegion(
       return region === "IN";
     }
     if (lang === "english") {
-      return region === "US" || region === "GB";
+      return ENGLISH_CORE_MARKETS.has(region);
     }
     return false;
   }
 
   if (!regions.includes(region)) return false;
 
-  if (region === "US" || region === "GB") {
+  if (ENGLISH_CORE_MARKETS.has(region)) {
     if (lang !== "english") {
       const ageDays = (now.getTime() - getReleaseTimestamp(title)) / DAY_MS;
       if (ageDays > 14) return false;

@@ -72,9 +72,9 @@ export function MemberProfileClient({
   const [tierFilter, setTierFilter] = useState<
     "ALL" | "4.0+" | "3.5+" | "3.0+" | "2.0+" | "BELOW_2"
   >("ALL");
-  const [sortBy, setSortBy] = useState<"newest" | "highest" | "lowest" | "az">(
-    "newest"
-  );
+  const [sortBy, setSortBy] = useState<
+    "release_newest" | "release_oldest" | "newest" | "highest" | "lowest" | "az"
+  >("release_newest");
   const [writtenOnly, setWrittenOnly] = useState(false);
   const [page, setPage] = useState(1);
   const feedTopRef = useRef<HTMLDivElement | null>(null);
@@ -135,18 +135,38 @@ export function MemberProfileClient({
       return true;
     });
 
+    const getReleaseTs = (r: MemberPublicReviewDTO) => {
+      if (r.title.releaseDate) {
+        const parsed = Date.parse(`${r.title.releaseDate}T00:00:00Z`);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      return Date.UTC(r.title.releaseYear, 0, 1);
+    };
+
     const sorted = [...matched];
-    if (sortBy === "highest") {
+    if (sortBy === "release_newest") {
+      sorted.sort((a, b) => {
+        const diff = getReleaseTs(b) - getReleaseTs(a);
+        if (diff !== 0) return diff;
+        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+      });
+    } else if (sortBy === "release_oldest") {
+      sorted.sort((a, b) => {
+        const diff = getReleaseTs(a) - getReleaseTs(b);
+        if (diff !== 0) return diff;
+        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+      });
+    } else if (sortBy === "highest") {
       sorted.sort((a, b) =>
         b.score !== a.score
           ? b.score - a.score
-          : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+          : getReleaseTs(b) - getReleaseTs(a)
       );
     } else if (sortBy === "lowest") {
       sorted.sort((a, b) =>
         a.score !== b.score
           ? a.score - b.score
-          : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+          : getReleaseTs(b) - getReleaseTs(a)
       );
     } else if (sortBy === "az") {
       sorted.sort((a, b) => a.title.title.localeCompare(b.title.title));
@@ -719,13 +739,21 @@ export function MemberProfileClient({
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(
-                      e.target.value as "newest" | "highest" | "lowest" | "az"
+                      e.target.value as
+                        | "release_newest"
+                        | "release_oldest"
+                        | "newest"
+                        | "highest"
+                        | "lowest"
+                        | "az"
                     );
                     setPage(1);
                   }}
                   aria-label="Sort verdicts"
                   className="rounded-xl border border-white/10 bg-[#10131d] px-3 py-1.5 text-xs font-bold text-zinc-200 focus:border-yellow-400/60 focus:outline-none cursor-pointer"
                 >
+                  <option value="release_newest">Release Date (Newest)</option>
+                  <option value="release_oldest">Release Date (Oldest)</option>
                   <option value="newest">Newest Reviewed</option>
                   <option value="highest">Highest Score</option>
                   <option value="lowest">Lowest Score</option>

@@ -20,12 +20,14 @@ import type { PublicTitleDTO } from "@/lib/serializers";
 import { isMovieInTheatersForRegion } from "@/lib/feed";
 import { formatScore } from "@/lib/scoring";
 import {
-  TICKET_REGION_OPTIONS,
+  SUPPORTED_COUNTRY_CODES,
+  getTicketRegionOption,
   buildTicketLinks,
   resolveClientTicketRegion,
   saveTicketRegion,
   type TicketRegionCode,
 } from "@/lib/ticketLinks";
+import { CountryRegionPicker } from "./CountryRegionPicker";
 
 interface BookTicketsClientProps {
   movies: PublicTitleDTO[];
@@ -133,16 +135,15 @@ export function BookTicketsClient({
   }, [movies, region]);
 
   const regionCounts = useMemo(() => {
-    const map: Record<TicketRegionCode, number> = {
-      US: 0,
-      IN: 0,
-      GB: 0,
+    const map: Partial<Record<TicketRegionCode, number>> = {
       GLOBAL: movies.length,
     };
-    for (const m of movies) {
-      if (isMovieInTheatersForRegion(m, "US")) map.US += 1;
-      if (isMovieInTheatersForRegion(m, "IN")) map.IN += 1;
-      if (isMovieInTheatersForRegion(m, "GB")) map.GB += 1;
+    for (const code of SUPPORTED_COUNTRY_CODES) {
+      let count = 0;
+      for (const m of movies) {
+        if (isMovieInTheatersForRegion(m, code)) count += 1;
+      }
+      map[code] = count;
     }
     return map;
   }, [movies]);
@@ -189,9 +190,7 @@ export function BookTicketsClient({
     })).filter((section) => section.items.length > 0);
   }, [filteredMovies]);
 
-  const activeRegionMeta =
-    TICKET_REGION_OPTIONS.find((r) => r.code === region) ??
-    TICKET_REGION_OPTIONS[0];
+  const activeRegionMeta = getTicketRegionOption(region);
 
   const worthTicketCount = useMemo(
     () => regionMovies.filter((m) => m.foundersCutScore >= 3.5).length,
@@ -201,7 +200,7 @@ export function BookTicketsClient({
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 md:pt-28 pb-16 space-y-8 sm:space-y-10">
       {/* 1. Cinematic Hero Header */}
-      <section className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#161a2c] via-[#101320] to-[#08090d] p-6 sm:p-10 shadow-2xl space-y-5">
+      <section className="relative rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#161a2c] via-[#101320] to-[#08090d] p-6 sm:p-10 shadow-2xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-emerald-300">
             <Ticket className="h-3.5 w-3.5" />
@@ -237,30 +236,18 @@ export function BookTicketsClient({
 
         {/* Region Selector + Search Bar */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-400 mr-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-400">
               <MapPin className="h-3.5 w-3.5 text-yellow-400" />
-              Ticketing Region:
+              Country:
             </span>
-            {TICKET_REGION_OPTIONS.map((opt) => {
-              const active = region === opt.code;
-              const count = regionCounts[opt.code];
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => handleRegionChange(opt.code)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                    active
-                      ? "bg-yellow-400 text-black shadow-md shadow-yellow-400/20"
-                      : "border border-white/15 bg-white/5 text-zinc-300 hover:border-yellow-400/40 hover:text-white"
-                  }`}
-                >
-                  {opt.label}
-                  {count > 0 ? ` (${count})` : ""}
-                </button>
-              );
-            })}
+            <CountryRegionPicker
+              region={region}
+              counts={regionCounts}
+              onChange={handleRegionChange}
+              align="left"
+              size="md"
+            />
           </div>
 
           <div className="relative w-full lg:w-72">
