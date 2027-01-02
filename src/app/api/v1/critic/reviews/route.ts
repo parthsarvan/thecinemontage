@@ -139,15 +139,22 @@ export async function POST(request: Request) {
       }
     }
 
-    // 9. Exact ID-only catalog lookup (zero fuzzy guessing)
+    // 9. Exact ID-only catalog lookup (zero fuzzy guessing; rejects conflicting IMDb/TMDB pairs)
     const hasExternalId = payload.imdbId !== null || payload.tmdbId !== null;
-    const matchedTitle = hasExternalId
+    const lookup = hasExternalId
       ? await findExactCatalogTitle(
           payload.imdbId,
           payload.tmdbId,
           payload.mediaType
         )
-      : null;
+      : { ok: true as const, title: null };
+    if (!lookup.ok) {
+      return NextResponse.json(
+        { error: lookup.error, code: lookup.code },
+        { status: 400 }
+      );
+    }
+    const matchedTitle = lookup.title;
 
     // Resolve seasonNumber cleanly for TV_SERIES
     let effectiveSeason = 0;
@@ -176,12 +183,15 @@ export async function POST(request: Request) {
       : null;
 
     // 10. DRY RUN MODE: return exact simulated outcome with ZERO DB writes!
+    // Always returns consistent `wouldUpdateExisting` and `effectiveSeasonNumber` fields.
     if (payload.dryRun) {
       if (!hasExternalId) {
         return NextResponse.json({
           dryRun: true,
           keyMode: apiKey.mode,
           wouldStatus: "needs_verification",
+          wouldUpdateExisting: false,
+          effectiveSeasonNumber: payload.seasonNumber,
           receivedScore: payload.receivedScore,
           mappedScore: payload.mappedScore,
           reviewUrl: safeReviewUrl,
@@ -195,6 +205,8 @@ export async function POST(request: Request) {
           dryRun: true,
           keyMode: apiKey.mode,
           wouldStatus: "queued",
+          wouldUpdateExisting: false,
+          effectiveSeasonNumber: payload.seasonNumber,
           receivedScore: payload.receivedScore,
           mappedScore: payload.mappedScore,
           reviewUrl: safeReviewUrl,
@@ -208,11 +220,14 @@ export async function POST(request: Request) {
           dryRun: true,
           keyMode: apiKey.mode,
           wouldStatus: "skipped",
+          wouldUpdateExisting: false,
+          effectiveSeasonNumber: effectiveSeason,
           reason: "review_already_exists",
           existingReviewId: existingReview.id,
           existingScore: existingReview.score,
           receivedScore: payload.receivedScore,
           mappedScore: payload.mappedScore,
+          reviewUrl: safeReviewUrl,
           titleUrl: buildPublicTitleUrl(matchedTitle.slug),
           matchedTitle: {
             id: matchedTitle.id,

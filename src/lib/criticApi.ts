@@ -610,21 +610,21 @@ export function parseAndValidatePublishPayload(
     };
   }
 
-  // score (required, 0..5 -> snapped to 21-step scale)
-  const rawScore =
-    typeof body.score === "number"
-      ? body.score
-      : typeof body.score === "string" && body.score.trim() !== ""
-        ? Number(body.score.trim())
-        : NaN;
-  if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > 5) {
+  // score (required, strictly JSON number 0..5 -> snapped to 21-step scale)
+  if (
+    typeof body.score !== "number" ||
+    !Number.isFinite(body.score) ||
+    body.score < 0 ||
+    body.score > 5
+  ) {
     return {
       ok: false,
       status: 400,
       code: "INVALID_SCORE",
-      error: "score is required and must be a number between 0 and 5.",
+      error: "score is required and must be a JSON number between 0 and 5.",
     };
   }
+  const rawScore = body.score;
   const mappedScore = snapToSteppedScale(rawScore);
 
   // excerpt (optional)
@@ -727,56 +727,84 @@ export function parseAndValidatePublishPayload(
   };
 }
 
+const CATALOG_MATCH_SELECT = {
+  id: true,
+  slug: true,
+  title: true,
+  type: true,
+  releaseYear: true,
+  imdbId: true,
+  tmdbId: true,
+  isUpcoming: true,
+  seasons: true,
+} as const;
+
 /**
  * Exact ID-only catalog lookup (never fuzzy title matching!).
+ * Rejects contradictory imdbId + tmdbId / mediaType combinations with ID_CONFLICT
+ * instead of silently picking one over the other.
  */
 export async function findExactCatalogTitle(
   imdbId: string | null,
   tmdbId: number | null,
   mediaType: MediaType | null
 ) {
-  if (imdbId) {
-    const byImdb = await prisma.title.findFirst({
-      where: { imdbId: { equals: imdbId, mode: "insensitive" } },
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        type: true,
-        releaseYear: true,
-        imdbId: true,
-        tmdbId: true,
-        isUpcoming: true,
-        seasons: true,
-      },
-    });
-    if (byImdb) {
-      // If caller also passed mediaType and it contradicts, respect exact match only when compatible
-      if (!mediaType || byImdb.type === mediaType) {
-        return byImdb;
-      }
+  const byImdb = imdbId
+    ? await prisma.title.findFirst({
+        where: { imdbId: { equals: imdbId, mode: "insensitive" } },
+        select: CATALOG_MATCH_SELECT,
+      })
+    : null;
+
+  const byTmdb =
+    tmdbId !== null && mediaType
+      ? await prisma.title.findUnique({
+          where: { tmdbId_type: { tmdbId, type: mediaType } },
+          select: CATALOG_MATCH_SELECT,
+        })
+      : null;
+
+  if (byImdb) {
+    if (mediaType && byImdb.type !== mediaType) {
+      return {
+        ok: false as const,
+        code: "ID_CONFLICT",
+        error: `imdbId "${imdbId}" matches "${byImdb.title}" (${byImdb.type}), which conflicts with mediaType "${mediaType}".`,
+      };
     }
+    if (byTmdb && byTmdb.id !== byImdb.id) {
+      return {
+        ok: false as const,
+        code: "ID_CONFLICT",
+        error: `imdbId "${imdbId}" ("${byImdb.title}") and tmdbId ${tmdbId} ("${byTmdb.title}") refer to different catalog titles.`,
+      };
+    }
+    if (tmdbId !== null && byImdb.tmdbId !== null && byImdb.tmdbId !== tmdbId) {
+      return {
+        ok: false as const,
+        code: "ID_CONFLICT",
+        error: `imdbId "${imdbId}" ("${byImdb.title}") has stored tmdbId ${byImdb.tmdbId}, which conflicts with supplied tmdbId ${tmdbId}.`,
+      };
+    }
+    return { ok: true as const, title: byImdb };
   }
 
-  if (tmdbId !== null && mediaType) {
-    const byTmdb = await prisma.title.findUnique({
-      where: { tmdbId_type: { tmdbId, type: mediaType } },
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        type: true,
-        releaseYear: true,
-        imdbId: true,
-        tmdbId: true,
-        isUpcoming: true,
-        seasons: true,
-      },
-    });
-    if (byTmdb) return byTmdb;
+  if (byTmdb) {
+    if (
+      imdbId &&
+      byTmdb.imdbId &&
+      byTmdb.imdbId.toLowerCase() !== imdbId.toLowerCase()
+    ) {
+      return {
+        ok: false as const,
+        code: "ID_CONFLICT",
+        error: `tmdbId ${tmdbId} ("${byTmdb.title}") has stored imdbId "${byTmdb.imdbId}", which conflicts with supplied imdbId "${imdbId}".`,
+      };
+    }
+    return { ok: true as const, title: byTmdb };
   }
 
-  return null;
+  return { ok: true as const, title: null };
 }
 
 export function serializeSubmissionStatus(submission: {

@@ -251,7 +251,7 @@ Possible `status` values: `"published"`, `"skipped"`, `"queued"`, `"needs_verifi
 
 | HTTP | `code` | Meaning |
 | --- | --- | --- |
-| `400` | `INVALID_JSON` / `INVALID_IMDB_ID` / `INVALID_SCORE` / `UNAPPROVED_REVIEW_DOMAIN` | Payload or `reviewUrl` validation failed (see `error` text). |
+| `400` | `INVALID_JSON` / `INVALID_IMDB_ID` / `ID_CONFLICT` / `INVALID_SCORE` / `UNAPPROVED_REVIEW_DOMAIN` | Payload, ID agreement, or `reviewUrl` validation failed (see `error` text). |
 | `401` | `MISSING_AUTH` / `REVOKED_OR_UNKNOWN_KEY` | Missing, malformed, or revoked Bearer key. |
 | `403` | `KEY_DRY_RUN_ONLY` | Key is still in sandbox mode; pass `"dryRun": true`. |
 | `403` | `CRITIC_STATUS_REQUIRED` | Account is not an active Approved Critic. |
