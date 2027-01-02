@@ -1357,17 +1357,27 @@ function findJsonLdReviewRatingInNode(
   const obj = node as Record<string, unknown>;
   if (obj.reviewRating && typeof obj.reviewRating === "object") {
     const rr = obj.reviewRating as Record<string, unknown>;
-    const val = Number(rr.ratingValue);
-    const best = rr.bestRating !== undefined ? Number(rr.bestRating) : 5;
-    if (
-      Number.isFinite(val) &&
-      Number.isFinite(best) &&
-      best > 0 &&
-      best <= 100 &&
-      val >= 0 &&
-      val <= best
-    ) {
-      return { ratingValue: val, bestRating: best };
+    const rawVal = rr.ratingValue;
+    const isEmptyVal =
+      rawVal === undefined ||
+      rawVal === null ||
+      (typeof rawVal === "string" && rawVal.trim() === "");
+    if (!isEmptyVal) {
+      const val = Number(rawVal);
+      const best = rr.bestRating !== undefined && rr.bestRating !== "" ? Number(rr.bestRating) : 5;
+      const worst = rr.worstRating !== undefined && rr.worstRating !== "" ? Number(rr.worstRating) : 0;
+      // Ignore unrated placeholder schema values (e.g. ratingValue: 0 when worstRating is 1 on non-review articles)
+      if (
+        Number.isFinite(val) &&
+        Number.isFinite(best) &&
+        best > 0 &&
+        best <= 100 &&
+        val >= Math.max(0, Number.isFinite(worst) ? worst : 0) &&
+        val <= best &&
+        !(val === 0 && worst >= 1)
+      ) {
+        return { ratingValue: val, bestRating: best };
+      }
     }
   }
 
@@ -1556,6 +1566,11 @@ async function tryFetchRssFeedPosts(
       candidates.push(`${siteUrl.origin}${cleanPath}?format=rss`);
     }
   } else {
+    const cleanPath = siteUrl.pathname.replace(/\/+$/, "");
+    // Respect explicit WordPress /category/<slug> URLs when falling back from blocked WP REST API!
+    if (cleanPath && cleanPath !== "/" && !/\/(feed|rss)(\/|\.xml)?$/i.test(cleanPath)) {
+      candidates.push(`${siteUrl.origin}${cleanPath}/feed/`);
+    }
     candidates.push(siteUrl.toString());
     if (!/\/(feed|rss)(\/|\.xml)?$/i.test(siteUrl.pathname) && !siteUrl.searchParams.has("format")) {
       candidates.push(`${siteUrl.origin}/category/reviews/feed/`);
