@@ -22,115 +22,134 @@ struct RootTabView: View {
         case theaters
         case critics
         case why
-        case explore
+        case more
+    }
+
+    @ViewBuilder
+    private var tabViewWithCoreSheets: some View {
+        @Bindable var state = appState
+
+        baseTabView
+            .tint(appState.theme == .light ? CinemaTheme.goldText : CinemaTheme.gold)
+            .sheet(isPresented: $state.showAuthSheet) {
+                AuthSheetView()
+            }
+            .background {
+                Color.clear
+                    .sheet(isPresented: $state.showAccountSheet) {
+                        AccountView(onDismiss: { state.showAccountSheet = false })
+                            .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
+            .background {
+                Color.clear
+                    .sheet(isPresented: $state.showExploreSheet) {
+                        ExploreView(onDismiss: { state.showExploreSheet = false })
+                            .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
+            .background {
+                Color.clear
+                    .sheet(isPresented: $state.showNotificationsSheet) {
+                        NotificationsSheetView()
+                    }
+            }
+    }
+
+    @ViewBuilder
+    private var tabViewWithAllSheets: some View {
+        @Bindable var state = appState
+
+        tabViewWithCoreSheets
+            .background {
+                Color.clear
+                    .sheet(isPresented: $showFounderSheet) {
+                        NavigationStack {
+                            FounderView()
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") { showFounderSheet = false }
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.textPrimary)
+                                    }
+                                }
+                        }
+                        .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
+            .background {
+                Color.clear
+                    .sheet(isPresented: $showWhySheet) {
+                        NavigationStack {
+                            WhyCineMontageView()
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") { showWhySheet = false }
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.textPrimary)
+                                    }
+                                }
+                        }
+                        .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
+            .background {
+                Color.clear
+                    .sheet(isPresented: $state.showWrappedSheet) {
+                        NavigationStack {
+                            WrappedView()
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") { state.showWrappedSheet = false }
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.textPrimary)
+                                    }
+                                }
+                        }
+                        .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
+            .background {
+                Color.clear
+                    .sheet(item: $deepLinkedMember) { member in
+                        NavigationStack {
+                            MemberProfileView(memberId: member.id)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") { deepLinkedMember = nil }
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(CinemaTheme.textPrimary)
+                                    }
+                                }
+                        }
+                        .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
+            .background {
+                Color.clear
+                    .sheet(item: $deepLinkedTitle) { title in
+                        NavigationStack {
+                            TitleDetailView(initialTitle: title)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") {
+                                            deepLinkedTitle = nil
+                                        }
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(CinemaTheme.textPrimary)
+                                    }
+                                }
+                        }
+                        .preferredColorScheme(appState.theme.colorScheme)
+                    }
+            }
     }
 
     var body: some View {
-        @Bindable var state = appState
-
         ZStack {
             // Keep each .sheet on its own view layer so SwiftUI never drops a deep-link
             // presentation due to stacked .sheet modifiers on TabView.
-            baseTabView
-                .tint(appState.theme == .light ? CinemaTheme.goldText : CinemaTheme.gold)
-                .sheet(isPresented: $state.showAuthSheet) {
-                    AuthSheetView()
-                }
-                .background {
-                    Color.clear
-                        .sheet(isPresented: $state.showAccountSheet) {
-                            AccountView(onDismiss: { state.showAccountSheet = false })
-                                .preferredColorScheme(appState.theme.colorScheme)
-                        }
-                }
-                .background {
-                    Color.clear
-                        .sheet(isPresented: $state.showNotificationsSheet) {
-                            NotificationsSheetView()
-                        }
-                }
-                .background {
-                    Color.clear
-                        .sheet(isPresented: $showFounderSheet) {
-                            NavigationStack {
-                                FounderView()
-                                    .toolbar {
-                                        ToolbarItem(placement: .topBarTrailing) {
-                                            Button("Done") { showFounderSheet = false }
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(CinemaTheme.textPrimary)
-                                        }
-                                    }
-                            }
-                            .preferredColorScheme(appState.theme.colorScheme)
-                        }
-                }
-                .background {
-                    Color.clear
-                        .sheet(isPresented: $showWhySheet) {
-                            NavigationStack {
-                                WhyCineMontageView()
-                                    .toolbar {
-                                        ToolbarItem(placement: .topBarTrailing) {
-                                            Button("Done") { showWhySheet = false }
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(CinemaTheme.textPrimary)
-                                        }
-                                    }
-                            }
-                            .preferredColorScheme(appState.theme.colorScheme)
-                        }
-                }
-                .background {
-                    Color.clear
-                        .sheet(isPresented: $state.showWrappedSheet) {
-                            NavigationStack {
-                                WrappedView()
-                                    .toolbar {
-                                        ToolbarItem(placement: .topBarTrailing) {
-                                            Button("Done") { state.showWrappedSheet = false }
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(CinemaTheme.textPrimary)
-                                        }
-                                    }
-                            }
-                            .preferredColorScheme(appState.theme.colorScheme)
-                        }
-                }
-                .background {
-                    Color.clear
-                        .sheet(item: $deepLinkedMember) { member in
-                            NavigationStack {
-                                MemberProfileView(memberId: member.id)
-                                    .toolbar {
-                                        ToolbarItem(placement: .topBarTrailing) {
-                                            Button("Done") { deepLinkedMember = nil }
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(CinemaTheme.textPrimary)
-                                        }
-                                    }
-                            }
-                            .preferredColorScheme(appState.theme.colorScheme)
-                        }
-                }
-                .background {
-                    Color.clear
-                        .sheet(item: $deepLinkedTitle) { title in
-                            NavigationStack {
-                                TitleDetailView(initialTitle: title)
-                                    .toolbar {
-                                        ToolbarItem(placement: .topBarTrailing) {
-                                            Button("Done") {
-                                                deepLinkedTitle = nil
-                                            }
-                                            .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(CinemaTheme.textPrimary)
-                                        }
-                                    }
-                            }
-                            .preferredColorScheme(appState.theme.colorScheme)
-                        }
-                }
+            tabViewWithAllSheets
 
             if isOpeningDeepLink {
                 ZStack {
@@ -165,7 +184,7 @@ struct RootTabView: View {
         }
         .onChange(of: appState.pendingExplorePreset) { _, preset in
             if preset != nil {
-                selectedTab = .explore
+                appState.showExploreSheet = true
             }
         }
         .onChange(of: appState.pendingOpenTheaters) { _, shouldOpen in
@@ -247,7 +266,7 @@ struct RootTabView: View {
         case "critics", "for-critics":
             selectedTab = .critics
         case "explore":
-            selectedTab = .explore
+            appState.showExploreSheet = true
         case "account":
             appState.showAccountSheet = true
         case "founder":
@@ -330,9 +349,10 @@ struct RootTabView: View {
                     WhyCineMontageView()
                 }
             }
-            Tab("Search", systemImage: "magnifyingglass", value: AppTab.explore) {
-                ExploreView()
+            Tab("More", systemImage: "ellipsis", value: AppTab.more) {
+                MoreMenuView()
             }
+            .badge(appState.user != nil ? appState.unreadNotificationCount : 0)
         }
         .tabViewStyle(.sidebarAdaptable)
 
@@ -341,5 +361,159 @@ struct RootTabView: View {
         } else {
             tabs
         }
+    }
+}
+
+/// Clean full-page More tab containing Account, Review Alerts, Diary & Wrapped, and Appearance toggle.
+private struct MoreMenuView: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("MENU")
+                            .font(.caption2.weight(.heavy))
+                            .tracking(1.4)
+                            .foregroundStyle(CinemaTheme.goldText)
+                        Text(appState.user?.name ?? "Account & Settings")
+                            .font(.title2.weight(.black))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 4)
+
+                    // 1. Account / Sign In
+                    menuRowCard(
+                        icon: "person.crop.circle.fill",
+                        iconColor: CinemaTheme.goldText,
+                        title: appState.user?.name ?? "Sign In / Account",
+                        subtitle: appState.user != nil
+                            ? "Profile, Watchlist, Reviews & Settings"
+                            : "Sign in or create a free account"
+                    ) {
+                        Haptics.light()
+                        if appState.user != nil {
+                            appState.showAccountSheet = true
+                        } else {
+                            appState.authSheetInitialMode = .login
+                            appState.showAuthSheet = true
+                        }
+                    }
+
+                    // 2. Review Alerts (when signed in)
+                    if appState.user != nil {
+                        let count = appState.unreadNotificationCount
+                        menuRowCard(
+                            icon: count > 0 ? "bell.badge.fill" : "bell.fill",
+                            iconColor: CinemaTheme.goldText,
+                            title: "Review Alerts",
+                            subtitle: count > 0
+                                ? "\(count) unread alert\(count == 1 ? "" : "s")"
+                                : "Upcoming release & verdict notifications",
+                            badgeCount: count
+                        ) {
+                            Haptics.light()
+                            appState.showNotificationsSheet = true
+                            Task { await appState.refreshNotifications() }
+                        }
+
+                        // 3. Diary & Wrapped
+                        menuRowCard(
+                            icon: "book.pages.fill",
+                            iconColor: CinemaTheme.goldText,
+                            title: "Diary & Wrapped",
+                            subtitle: "Your watch log, venues & yearly stats"
+                        ) {
+                            Haptics.light()
+                            appState.showWrappedSheet = true
+                        }
+                    }
+
+                    // 4. Switch Dark / Light Mode
+                    menuRowCard(
+                        icon: appState.theme.toggleSymbol,
+                        iconColor: CinemaTheme.goldText,
+                        title: appState.theme == .dark ? "Switch to Light Mode" : "Switch to Dark Mode",
+                        subtitle: appState.theme == .dark ? "Currently using Dark appearance" : "Currently using Light appearance",
+                        showChevron: false
+                    ) {
+                        Haptics.light()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            appState.toggleTheme()
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 32)
+            }
+            .background(CinemaTheme.background.ignoresSafeArea())
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    SearchToolbarButton()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menuRowCard(
+        icon: String,
+        iconColor: Color,
+        title: String,
+        subtitle: String,
+        badgeCount: Int = 0,
+        showChevron: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(iconColor)
+                    .frame(width: 42, height: 42)
+                    .background(CinemaTheme.subtleFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(CinemaTheme.textSecondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                if badgeCount > 0 {
+                    Text(badgeCount > 9 ? "9+" : "\(badgeCount)")
+                        .font(.caption2.weight(.black).monospacedDigit())
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CinemaTheme.gold, in: Capsule())
+                }
+
+                if showChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textMuted)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cinemaCard(cornerRadius: 18)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

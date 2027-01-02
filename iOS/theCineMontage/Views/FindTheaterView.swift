@@ -175,11 +175,11 @@ struct FindTheaterView: View {
                     }
                 }
             }
-            .navigationTitle("Find Theater")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QuickActionsToolbarMenu(onOpenWrapped: { showWrapped = true })
+                    SearchToolbarButton()
                 }
             }
             .navigationDestination(isPresented: $showWrapped) {

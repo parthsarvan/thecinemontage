@@ -68,6 +68,7 @@ final class AppState {
     var showNotificationsSheet = false
     var showWrappedSheet = false
     var showAccountSheet = false
+    var showExploreSheet = false
     var pendingExplorePreset: ExploreFilterPreset? = nil
     var selectedHomeMode: ShowcaseMode = .all
     var selectedTicketRegion: TicketRegionCode = CineTheaterLinks.detectDefaultRegion()
@@ -75,6 +76,7 @@ final class AppState {
 
     func openExplore(preset: ExploreFilterPreset) {
         pendingExplorePreset = preset
+        showExploreSheet = true
     }
 
     func openTheaters() {

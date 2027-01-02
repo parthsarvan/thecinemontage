@@ -25,6 +25,8 @@ enum ExploreReleaseStatus: String, CaseIterable, Identifiable {
 }
 
 struct ExploreView: View {
+    var onDismiss: (() -> Void)? = nil
+
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -324,11 +326,17 @@ struct ExploreView: View {
                     }
                 }
             }
-            .navigationTitle("Explore")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("Search")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    QuickActionsToolbarMenu()
+                if let onDismiss {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") {
+                            onDismiss()
+                        }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CinemaTheme.textPrimary)
+                    }
                 }
             }
             .navigationDestination(item: $selectedTitle) { title in

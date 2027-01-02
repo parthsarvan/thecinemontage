@@ -195,11 +195,11 @@ struct CriticsDirectoryView: View {
                 .padding(.bottom, 32)
             }
             .background(CinemaTheme.background.ignoresSafeArea())
-            .navigationTitle("Approved Critics")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QuickActionsToolbarMenu()
+                    SearchToolbarButton()
                 }
             }
             .refreshable {

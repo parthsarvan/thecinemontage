@@ -482,7 +482,7 @@ struct ShowcaseFeedView: View {
                     }
                 }
             }
-            .navigationTitle("theCineMontage")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $selectedTitle) { title in
                 TitleDetailView(initialTitle: title)
@@ -492,7 +492,7 @@ struct ShowcaseFeedView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QuickActionsToolbarMenu(onOpenWrapped: { showWrapped = true })
+                    SearchToolbarButton()
                 }
             }
         }

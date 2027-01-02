@@ -383,11 +383,11 @@ struct WhyCineMontageView: View {
             .padding(.bottom, 32)
         }
         .background(CinemaTheme.background.ignoresSafeArea())
-        .navigationTitle("Why CineMontage")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                QuickActionsToolbarMenu()
+                SearchToolbarButton()
             }
         }
     }

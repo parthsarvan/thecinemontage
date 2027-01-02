@@ -253,6 +253,23 @@ struct QuickActionsToolbarMenu: View {
     }
 }
 
+/// Top-right Search toolbar button (opens Search / Explore sheet from any tab)
+struct SearchToolbarButton: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        Button {
+            Haptics.light()
+            appState.showExploreSheet = true
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(CinemaTheme.textPrimary)
+        }
+        .accessibilityLabel("Search Movies & TV Series")
+    }
+}
+
 /// Reusable 1-tap contrast-circle / sun toolbar toggle (kept for optional standalone use)
 struct ThemeToggleToolbarButton: View {
     @Environment(AppState.self) private var appState
