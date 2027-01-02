@@ -348,6 +348,9 @@ export interface MatchedTitleInfo {
   foundersCutScore: number;
   criticScore: number | null;
   criticReviewCount: number;
+  roomScore: number | null;
+  roomReviewCount: number;
+  roomVerdictBadgeClass: string | null;
   verdictLabel: string;
   verdictBgClass: string;
 }
@@ -740,6 +743,27 @@ const GENERIC_SINGLE_WORD_STOP = new Set([
   "avatar",
 ]);
 
+const GENERIC_MULTI_WORD_STOP = new Set([
+  "the domestic",
+  "the studio",
+  "the agency",
+  "the family",
+  "the mother",
+  "the father",
+  "the return",
+  "the movie",
+  "the film",
+  "the series",
+  "the show",
+  "the sequel",
+  "box office",
+  "new year",
+  "best picture",
+  "golden globe",
+  "golden globes",
+  "most anticipated",
+]);
+
 function normalizeTitleForMatch(input: string): string {
   return input
     .toLowerCase()
@@ -780,7 +804,9 @@ function buildTitleMatcher(
     }
 
     const allowUnquoted =
-      (words.length >= 2 && norm.length >= 8) ||
+      (words.length >= 2 &&
+        norm.length >= 8 &&
+        !GENERIC_MULTI_WORD_STOP.has(norm)) ||
       (words.length === 1 &&
         norm.length >= 7 &&
         !GENERIC_SINGLE_WORD_STOP.has(norm));
@@ -793,10 +819,6 @@ function buildTitleMatcher(
 
   unquotedCandidates.sort(
     (a, b) => b.normTitle.length - a.normTitle.length || b.releaseYear - a.releaseYear
-  );
-
-  const teaserCandidates = unquotedCandidates.filter(
-    (c) => c.wordCount >= 2 && c.normTitle.length >= 11
   );
 
   return function matchStoryToTitleId(
@@ -812,6 +834,7 @@ function buildTitleMatcher(
       if (!candidate.includes(" ") && GENERIC_SINGLE_WORD_STOP.has(candidate)) {
         continue;
       }
+      if (GENERIC_MULTI_WORD_STOP.has(candidate)) continue;
       const hit = quotedMap.get(candidate);
       if (hit) return hit.id;
     }
@@ -823,6 +846,7 @@ function buildTitleMatcher(
       }
     }
 
+    // Pass 3: In teasers, match ONLY explicitly quoted titles (avoids false positives like "the domestic box office")
     if (teaser) {
       const teaserQuotes = [
         ...teaser.matchAll(/[‘“"']([^‘’“”"']{4,70})[’”"']/g),
@@ -833,15 +857,9 @@ function buildTitleMatcher(
         if (!candidate.includes(" ") && GENERIC_SINGLE_WORD_STOP.has(candidate)) {
           continue;
         }
+        if (GENERIC_MULTI_WORD_STOP.has(candidate)) continue;
         const hit = quotedMap.get(candidate);
         if (hit) return hit.id;
-      }
-
-      const normTeaser = normalizeTitleForMatch(teaser);
-      for (const candidate of teaserCandidates) {
-        if (candidate.regex && candidate.regex.test(normTeaser)) {
-          return candidate.id;
-        }
       }
     }
 
@@ -1195,6 +1213,8 @@ export async function getPaginatedNews(options?: {
         foundersCutScore: true,
         criticScore: true,
         criticReviewCount: true,
+        roomScore: true,
+        roomReviewCount: true,
         inTheaters: true,
         releaseDate: true,
         digitalReleaseDate: true,
@@ -1313,6 +1333,12 @@ export async function getPaginatedNews(options?: {
         mt.type as "MOVIE" | "TV_SERIES",
         { isClassic }
       );
+      const roomVerdict =
+        mt.roomScore !== null
+          ? getVerdict(mt.roomScore, mt.type as "MOVIE" | "TV_SERIES", {
+              isClassic,
+            })
+          : null;
       matchedTitle = {
         id: mt.id,
         slug: mt.slug,
@@ -1327,6 +1353,9 @@ export async function getPaginatedNews(options?: {
         foundersCutScore: mt.foundersCutScore,
         criticScore: mt.criticScore,
         criticReviewCount: mt.criticReviewCount,
+        roomScore: mt.roomScore,
+        roomReviewCount: mt.roomReviewCount,
+        roomVerdictBadgeClass: roomVerdict ? roomVerdict.badgeClass : null,
         verdictLabel: verdict.shortTag,
         verdictBgClass: verdict.scoreBgClass,
       };

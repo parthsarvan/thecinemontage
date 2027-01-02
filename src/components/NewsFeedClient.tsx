@@ -16,6 +16,7 @@ import {
   Sparkles,
   Star,
   Tv,
+  Users,
   X,
 } from "lucide-react";
 import type {
@@ -250,32 +251,80 @@ function TitleScorePill({
 }) {
   if (title.isUpcoming) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200 shrink-0">
-        Coming Soon
-      </span>
-    );
-  }
-  if (title.hasFoundersCut) {
-    return (
-      <span
-        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums shrink-0 ${title.verdictBgClass}`}
-      >
-        <span>{formatScore(title.foundersCutScore)}/5</span>
-        {!compact && title.verdictLabel && (
-          <span className="font-bold opacity-90">· {title.verdictLabel}</span>
+      <span className="inline-flex flex-wrap items-center gap-1 shrink-0">
+        <span className="inline-flex items-center rounded-full border border-amber-400/45 bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
+          {compact ? "Soon" : "Coming Soon"}
+        </span>
+        {title.criticScore !== null && (
+          <span
+            title={`Approved Critics (${title.criticReviewCount} ${title.criticReviewCount === 1 ? "verdict" : "verdicts"})`}
+            className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/40 bg-purple-500/25 px-2 py-0.5 text-[10px] font-extrabold text-purple-100 tabular-nums"
+          >
+            <Star className="h-2.5 w-2.5 fill-current" />
+            <span>{formatScore(title.criticScore)}</span>
+            {title.criticReviewCount > 0 && (
+              <span className="text-[9px] opacity-80">
+                ({title.criticReviewCount})
+              </span>
+            )}
+          </span>
         )}
       </span>
     );
   }
-  if (title.criticScore !== null) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/40 bg-purple-500/25 px-2 py-0.5 text-[10px] font-extrabold text-purple-100 tabular-nums shrink-0">
-        <Star className="h-2.5 w-2.5 fill-current" />
-        <span>{formatScore(title.criticScore)}/5 Critics</span>
-      </span>
-    );
-  }
-  return null;
+
+  const showFounder = title.hasFoundersCut;
+  const showCritic = title.criticScore !== null;
+  const showRoom = title.roomScore !== null;
+
+  if (!showFounder && !showCritic && !showRoom) return null;
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 shrink-0">
+      {showFounder && (
+        <span
+          title="The Founder's Cut"
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums ${title.verdictBgClass}`}
+        >
+          <span>{formatScore(title.foundersCutScore)}/5</span>
+          {!compact && title.verdictLabel && (
+            <span className="font-bold opacity-90">· {title.verdictLabel}</span>
+          )}
+        </span>
+      )}
+      {showCritic && (
+        <span
+          title={`Approved Critics (${title.criticReviewCount} ${title.criticReviewCount === 1 ? "verdict" : "verdicts"})`}
+          className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/40 bg-purple-500/25 px-2 py-0.5 text-[10px] font-extrabold text-purple-100 tabular-nums"
+        >
+          <Star className="h-2.5 w-2.5 fill-current" />
+          <span>{formatScore(title.criticScore!)}</span>
+          {title.criticReviewCount > 0 && (
+            <span className="text-[9px] opacity-80">
+              ({title.criticReviewCount})
+            </span>
+          )}
+        </span>
+      )}
+      {showRoom && (
+        <span
+          title={`The Room (${title.roomReviewCount} ${title.roomReviewCount === 1 ? "review" : "reviews"})`}
+          className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
+            title.roomVerdictBadgeClass ??
+            "border-sky-400/35 bg-sky-500/20 text-sky-200"
+          }`}
+        >
+          <Users className="h-2.5 w-2.5" />
+          <span>{formatScore(title.roomScore!)}</span>
+          {title.roomReviewCount > 0 && (
+            <span className="text-[9px] opacity-80">
+              ({title.roomReviewCount})
+            </span>
+          )}
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** Crisp 16:9 widescreen frame strictly powered by our own TMDB backdrop/poster */
@@ -1275,7 +1324,7 @@ export default function NewsFeedClient({
           publisher.
         </p>
         <a
-          href="mailto:hello@thecinemontage.com?subject=theCineMontage%20News%20Feed%20Request"
+          href="mailto:parth.sarvan@icloud.com?subject=theCineMontage%20News%20Feed%20Request"
           className="shrink-0 font-bold text-yellow-300 hover:underline whitespace-nowrap"
         >
           Publisher opt-in / opt-out →
