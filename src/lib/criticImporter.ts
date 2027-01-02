@@ -1270,6 +1270,7 @@ interface RawFetchedPost {
   contentHtml: string;
   hintType: MediaType | null;
   categories?: string[];
+  structuredRating?: { originalRating: string; convertedScore: number } | null;
 }
 
 function parseRssXmlBlocks(xml: string, lbUser: string | null): RawFetchedPost[] {
@@ -1337,6 +1338,107 @@ function parseRssXmlBlocks(xml: string, lbUser: string | null): RawFetchedPost[]
   return posts;
 }
 
+/**
+ * Extracts Schema.org JSON-LD `reviewRating` (e.g. Yoast/RankMath/Elementor review schema)
+ * or Elementor widget aria-label star ratings from full raw article HTML BEFORE script tags are stripped.
+ */
+function findJsonLdReviewRatingInNode(
+  node: unknown
+): { ratingValue: number; bestRating: number } | null {
+  if (!node || typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const hit = findJsonLdReviewRatingInNode(item);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  const obj = node as Record<string, unknown>;
+  if (obj.reviewRating && typeof obj.reviewRating === "object") {
+    const rr = obj.reviewRating as Record<string, unknown>;
+    const val = Number(rr.ratingValue);
+    const best = rr.bestRating !== undefined ? Number(rr.bestRating) : 5;
+    if (
+      Number.isFinite(val) &&
+      Number.isFinite(best) &&
+      best > 0 &&
+      best <= 100 &&
+      val >= 0 &&
+      val <= best
+    ) {
+      return { ratingValue: val, bestRating: best };
+    }
+  }
+
+  for (const key of Object.keys(obj)) {
+    if (key === "aggregateRating") continue; // Never confuse audience aggregateRating with the critic's own reviewRating!
+    const val = obj[key];
+    if (val && typeof val === "object") {
+      const hit = findJsonLdReviewRatingInNode(val);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+export function extractJsonLdReviewRating(
+  pageHtml: string
+): { originalRating: string; convertedScore: number } | null {
+  const scriptMatches = Array.from(
+    pageHtml.matchAll(
+      /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+    )
+  );
+  for (const match of scriptMatches) {
+    const rawJson = match[1]?.trim();
+    if (!rawJson || !rawJson.includes("reviewRating")) continue;
+    try {
+      const parsed = JSON.parse(rawJson);
+      const hit = findJsonLdReviewRatingInNode(parsed);
+      if (hit) {
+        const scaled = (hit.ratingValue / hit.bestRating) * 5;
+        return {
+          originalRating: `${hit.ratingValue} / ${hit.bestRating} stars`,
+          convertedScore: snapToSteppedScale(scaled),
+        };
+      }
+    } catch {
+      // Fallback regex if JSON-LD block has minor unescaped characters
+      const rrMatch = rawJson.match(
+        /"reviewRating"\s*:\s*\{[^}]{0,300}?"ratingValue"\s*:\s*"?(\d(?:\.\d{1,2})?)"?(?:[^}]{0,200}?"bestRating"\s*:\s*"?(\d(?:\.\d{1,2})?)"?)?/i
+      );
+      if (rrMatch) {
+        const val = parseFloat(rrMatch[1]);
+        const best = rrMatch[2] ? parseFloat(rrMatch[2]) : 5;
+        if (Number.isFinite(val) && Number.isFinite(best) && best > 0 && val >= 0 && val <= best) {
+          return {
+            originalRating: `${val} / ${best} stars`,
+            convertedScore: snapToSteppedScale((val / best) * 5),
+          };
+        }
+      }
+    }
+  }
+
+  // Fallback: Elementor / accessible star widget aria-label="Rated 3.5 out of 5"
+  const ariaRating = pageHtml.match(
+    /aria-label=["'][^"']*\bRated\s+(\d(?:\.\d{1,2})?)\s+out\s+of\s+(5|4|10)\b[^"']*["']/i
+  );
+  if (ariaRating) {
+    const val = parseFloat(ariaRating[1]);
+    const best = parseFloat(ariaRating[2]);
+    if (Number.isFinite(val) && Number.isFinite(best) && best > 0 && val >= 0 && val <= best) {
+      return {
+        originalRating: `${val} / ${best} stars`,
+        convertedScore: snapToSteppedScale((val / best) * 5),
+      };
+    }
+  }
+
+  return null;
+}
+
 function extractMainArticleHtml(pageHtml: string): string {
   // Remove scripts, styles, headers, navs, footers, asides so site chrome never pollutes scores/metadata
   const cleaned = pageHtml
@@ -1389,6 +1491,11 @@ async function hydrateMissingRatingsFromArticlePages(
         });
         if (!res.ok) continue;
         const html = await res.text();
+        // Capture Schema.org JSON-LD reviewRating / Elementor star ratings BEFORE script tags are stripped!
+        const structured = extractJsonLdReviewRating(html);
+        if (structured) {
+          current.structuredRating = structured;
+        }
         const bodyHtml = extractMainArticleHtml(html);
         if (bodyHtml && bodyHtml.length > current.contentHtml.length) {
           current.contentHtml = bodyHtml;
@@ -1818,7 +1925,28 @@ export async function scanCriticWebsiteFeed(params: {
       "categories" in raw && Array.isArray(raw.categories)
         ? (raw.categories as string[])
         : undefined;
-    const rating = extractRatingFromPost(meta.rawTitle, raw.contentHtml, rawCategories);
+    const structuredRating =
+      "structuredRating" in raw && raw.structuredRating
+        ? (raw.structuredRating as { originalRating: string; convertedScore: number })
+        : null;
+    const rating =
+      structuredRating ??
+      extractRatingFromPost(meta.rawTitle, raw.contentHtml, rawCategories);
+
+    // On multi-category editorial feeds (e.g. Lists, Sponsored Content, Awards), skip non-review posts that carry no rating and no "review" headline
+    if (
+      !rating &&
+      rawCategories &&
+      rawCategories.some((c) =>
+        /^(lists?|ranked lists?|sponsored content|awards\s*&\s*events|interviews?|news|trailers?|focus on)$/i.test(
+          c.trim()
+        )
+      ) &&
+      !/\breview\b/i.test(meta.rawTitle)
+    ) {
+      skippedNonScreenCount += 1;
+      continue;
+    }
     const excerpt = buildShortExcerpt(raw.excerptHtml, raw.contentHtml, 270);
     const publishedIso = raw.date
       ? (() => {
