@@ -36,7 +36,7 @@ import type {
 import { useAuth } from "./AuthProvider";
 import { tierStripeClass, formatRelativeDate } from "./RoomReviewCard";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
-import { getPublicationSlugForName } from "@/lib/critics";
+import { getPublicationSlugForName, withCriticReferralUtm } from "@/lib/critics";
 import { UserAvatar } from "./UserAvatar";
 import {
   ShareVerdictCardModal,
@@ -471,9 +471,9 @@ export function MemberProfileClient({
                     return (
                       <a
                         key={link.url}
-                        href={link.url}
+                        href={withCriticReferralUtm(link.url)}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener"
                         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
                           isYouTube
                             ? "border-rose-400/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/22 hover:border-rose-300/60"
@@ -968,9 +968,9 @@ export function MemberProfileClient({
 
                               {member.isCritic && rev.externalReviewUrl && (
                                 <a
-                                  href={rev.externalReviewUrl}
+                                  href={withCriticReferralUtm(rev.externalReviewUrl)}
                                   target="_blank"
-                                  rel="noopener noreferrer"
+                                  rel="noopener"
                                   className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/35 bg-purple-500/12 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 hover:border-purple-300/60 transition"
                                 >
                                   <span>
@@ -1477,9 +1477,9 @@ export function MemberProfileClient({
               <div className="flex items-center gap-2">
                 {member.isCritic && readerReview.externalReviewUrl && (
                   <a
-                    href={readerReview.externalReviewUrl}
+                    href={withCriticReferralUtm(readerReview.externalReviewUrl)}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                     className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/15 px-3.5 py-2 text-xs font-bold text-purple-200 hover:bg-purple-500/25 transition"
                   >
                     <span>

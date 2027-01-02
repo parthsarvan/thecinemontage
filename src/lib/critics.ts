@@ -149,3 +149,25 @@ export function getPublicationSlugForName(
   const slug = slugifyPublication(name!.trim());
   return slug.length >= 2 ? slug : null;
 }
+
+/**
+ * Appends referral attribution query parameters (`utm_source=thecinemontage&utm_medium=referral`)
+ * to outbound critic review and publication links without overwriting existing UTM tags or hashes.
+ */
+export function withCriticReferralUtm(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return rawUrl;
+    }
+    if (!parsed.searchParams.has("utm_source")) {
+      parsed.searchParams.set("utm_source", "thecinemontage");
+    }
+    if (!parsed.searchParams.has("utm_medium")) {
+      parsed.searchParams.set("utm_medium", "referral");
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}

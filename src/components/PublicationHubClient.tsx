@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { UserAvatar } from "./UserAvatar";
 import { formatScore } from "@/lib/scoring";
+import { withCriticReferralUtm } from "@/lib/critics";
 import type { PublicationHubDTO } from "@/lib/publications";
 
 type SortMode =
@@ -143,9 +144,9 @@ export function PublicationHubClient({
               </span>
               {publication.websiteUrl && (
                 <a
-                  href={publication.websiteUrl}
+                  href={withCriticReferralUtm(publication.websiteUrl)}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/22 transition"
                 >
                   <span>Visit Official Website</span>
@@ -430,9 +431,9 @@ export function PublicationHubClient({
 
                     {rev.externalReviewUrl && (
                       <a
-                        href={rev.externalReviewUrl}
+                        href={withCriticReferralUtm(rev.externalReviewUrl)}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener"
                         className="inline-flex items-center gap-1 font-bold text-purple-300 hover:text-purple-200 transition shrink-0"
                       >
                         <span>Read at {publication.name}</span>

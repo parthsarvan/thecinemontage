@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Trash2, ArrowUpRight, Image as ImageIcon, ExternalLink } from "lucide-react";
 import type { RoomReviewDTO } from "@/lib/serializers";
+import { withCriticReferralUtm } from "@/lib/critics";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
 import { UserAvatar } from "./UserAvatar";
 import {
@@ -210,9 +211,9 @@ export function RoomReviewCard({
           {review.userIsCritic && review.externalReviewUrl && (
             <div className="pt-0.5">
               <a
-                href={review.externalReviewUrl}
+                href={withCriticReferralUtm(review.externalReviewUrl)}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/35 bg-purple-500/12 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/22 hover:border-purple-300/60 transition"
               >
                 <span>

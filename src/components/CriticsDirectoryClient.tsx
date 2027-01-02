@@ -11,6 +11,7 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
+import { withCriticReferralUtm } from "@/lib/critics";
 import { UserAvatar } from "./UserAvatar";
 
 export interface PublicCriticItem {
@@ -206,9 +207,9 @@ export function CriticsDirectoryClient({
                       {critic.portfolioUrls.map((item) => (
                         <a
                           key={item.url}
-                          href={item.url}
+                          href={withCriticReferralUtm(item.url)}
                           target="_blank"
-                          rel="noopener noreferrer"
+                          rel="noopener"
                           className="inline-flex items-center gap-1 rounded-full border border-purple-400/25 bg-purple-500/10 px-2 py-0.5 text-[10px] font-bold text-purple-200 hover:bg-purple-500/20 hover:text-white transition max-w-full"
                         >
                           <span className="truncate">{item.label}</span>
