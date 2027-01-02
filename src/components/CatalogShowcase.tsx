@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Award, Film, Tv, Users, Sparkles } from "lucide-react";
+import { Award, Tv, Users, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType } from "@/lib/scoring";
@@ -10,6 +10,7 @@ import { InTheatersSpotlightGrid } from "./InTheatersSpotlightGrid";
 import { PosterRow } from "./PosterRow";
 import { HomeWatchlistRow } from "./HomeWatchlistRow";
 import { TonightsPickWidget } from "./TonightsPickWidget";
+import { MovieVerdictLegendCard } from "./MovieVerdictLegendCard";
 
 interface CatalogShowcaseProps {
   mode: "ALL" | MediaType;
@@ -382,36 +383,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
             } gap-6`}
           >
             {(mode === "ALL" || mode === "MOVIE") && (
-              <div className="rounded-2xl border border-white/10 bg-black/30 p-5 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-white mb-1">
-                  <Film className="h-4 w-4 text-yellow-400" />
-                  Movie Watch Verdicts
-                </div>
-                {[
-                  { range: "4.0+", sampleScore: 4.5 },
-                  { range: "3.5+", sampleScore: 3.5 },
-                  { range: "3.0+", sampleScore: 3 },
-                  { range: "2.0+", sampleScore: 2.5 },
-                  { range: "Below 2.0", sampleScore: 1 },
-                ].map((row) => {
-                  const v = getVerdict(row.sampleScore, "MOVIE");
-                  return (
-                    <div
-                      key={row.range}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 rounded-xl border border-white/5 bg-white/[0.02] px-3.5 py-2.5 text-xs"
-                    >
-                      <span
-                        className={`self-start sm:self-auto shrink-0 rounded-md border px-2 py-0.5 font-black tabular-nums ${v.badgeClass}`}
-                      >
-                        {row.range}
-                      </span>
-                      <span className="text-zinc-200 sm:text-right font-semibold">
-                        {v.message}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+              <MovieVerdictLegendCard />
             )}
 
             {(mode === "ALL" || mode === "TV_SERIES") && (

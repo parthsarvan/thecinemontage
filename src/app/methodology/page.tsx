@@ -262,7 +262,7 @@ export default function MethodologyPage() {
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#10131d]">
           <div className="border-b border-white/10 bg-white/[0.03] px-5 py-3.5">
             <h3 className="text-sm font-extrabold text-white">
-              Verdict Thresholds (Theatrical Movies vs. Catalog Classics vs. TV Series)
+              Verdict Thresholds (In Theaters vs. Streaming &amp; Home vs. TV Series)
             </h3>
           </div>
           <div className="divide-y divide-white/10">
@@ -281,7 +281,7 @@ export default function MethodologyPage() {
                 <div className="md:col-span-10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div>
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500">
-                      Recent / In Theaters
+                      In Theaters
                     </p>
                     <p className="mt-0.5 font-semibold text-zinc-200">
                       {row.theatrical}
@@ -289,7 +289,7 @@ export default function MethodologyPage() {
                   </div>
                   <div>
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500">
-                      Catalog Classic (2+ Yrs)
+                      Streaming &amp; Home
                     </p>
                     <p className="mt-0.5 font-semibold text-zinc-200">
                       {row.classic}
