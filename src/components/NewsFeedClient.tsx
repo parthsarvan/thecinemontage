@@ -380,10 +380,10 @@ function TitleVisualFrame({
       <div className="absolute inset-0 z-10 bg-gradient-to-t from-black/95 via-black/45 to-black/15" />
 
       {/* Top badges */}
-      <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      <div className="absolute top-2.5 left-2.5 right-2.5 sm:top-3 sm:left-3 sm:right-3 z-20 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/65 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-yellow-300 backdrop-blur-md">
-            <Flame className="h-3 w-3 text-yellow-400" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/65 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-yellow-300 backdrop-blur-md">
+            <Flame className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-yellow-400" />
             <span>
               {storyCount > 1 ? `${storyCount} Stories` : "In The News"}
             </span>
@@ -400,9 +400,9 @@ function TitleVisualFrame({
       </div>
 
       {/* Bottom title overlay */}
-      <div className="absolute inset-x-0 bottom-0 z-20 p-3.5 sm:p-4 flex items-end justify-between gap-3">
+      <div className="absolute inset-x-0 bottom-0 z-20 p-3 sm:p-4 flex items-end justify-between gap-2.5 sm:gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-300">
+          <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold text-zinc-300">
             {title.type === "TV_SERIES" ? (
               <Tv className="h-3 w-3 text-sky-400 shrink-0" />
             ) : (
@@ -422,14 +422,14 @@ function TitleVisualFrame({
           </div>
           <h3
             className={`font-black text-white tracking-tight truncate mt-0.5 group-hover/frame:text-yellow-300 transition ${
-              large ? "text-xl sm:text-2xl" : "text-base sm:text-lg"
+              large ? "text-lg sm:text-2xl" : "text-[15px] sm:text-lg"
             }`}
           >
             {title.title}
           </h3>
         </div>
 
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md group-hover/frame:border-yellow-400/70 group-hover/frame:bg-yellow-400 group-hover/frame:text-black transition shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-[11px] font-bold text-white backdrop-blur-md group-hover/frame:border-yellow-400/70 group-hover/frame:bg-yellow-400 group-hover/frame:text-black transition shrink-0">
           <span>Verdict</span>
           <ChevronRight className="h-3 w-3" />
         </span>
@@ -628,9 +628,9 @@ export default function NewsFeedClient({
     sectionBriefings.length > 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 md:pt-28 pb-16 space-y-6">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-18 sm:pt-24 md:pt-28 pb-16 space-y-5 sm:space-y-6">
       {/* Apple News–Inspired Daily Masthead + 7 Unclipped Category Pills */}
-      <header className="space-y-4 border-b border-white/10 pb-5">
+      <header className="space-y-3.5 sm:space-y-4 border-b border-white/10 pb-4 sm:pb-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border border-yellow-400/35 bg-yellow-400/15 text-yellow-300 shadow-md shadow-yellow-400/10">
@@ -766,12 +766,12 @@ export default function NewsFeedClient({
                     storyCount={leadCluster.totalStories}
                     watchlistSet={watchlistSet}
                     trackingSet={trackingSet}
-                    aspectClass="aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[300px]"
+                    aspectClass="h-44 sm:h-56 lg:h-full lg:min-h-[300px]"
                     large
                   />
                 </div>
 
-                <div className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4">
                   {/* Lead Story */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -869,23 +869,23 @@ export default function NewsFeedClient({
                 </div>
               </div>
 
-              {/* Secondary Visual Story Clusters (2-Column Grid) */}
+              {/* Secondary Visual Story Clusters (Horizontal Snap Carousel on Mobile, 2-Column Grid on md+) */}
               {secondaryClusters.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 -mx-4 px-4 pb-1 md:mx-0 md:px-0 md:pb-0 md:grid md:grid-cols-2 md:gap-4">
                   {secondaryClusters.map((cluster) => (
                     <article
                       key={cluster.title.id}
-                      className="flex flex-col rounded-2xl border border-white/10 bg-[#10131d] overflow-hidden hover:border-yellow-400/35 transition shadow-sm"
+                      className="w-[82vw] max-w-[320px] shrink-0 snap-start md:w-auto md:max-w-none flex flex-col rounded-2xl border border-white/10 bg-[#10131d] overflow-hidden hover:border-yellow-400/35 transition shadow-sm"
                     >
                       <TitleVisualFrame
                         title={cluster.title}
                         storyCount={cluster.totalStories}
                         watchlistSet={watchlistSet}
                         trackingSet={trackingSet}
-                        aspectClass="aspect-[16/9]"
+                        aspectClass="h-36 sm:h-44 md:h-auto md:aspect-[16/9]"
                       />
 
-                      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
+                      <div className="p-3.5 sm:p-5 flex-1 flex flex-col justify-between gap-2.5 sm:gap-3">
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
@@ -979,19 +979,19 @@ export default function NewsFeedClient({
                 </button>
               </div>
 
-              <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2">
+              <div className="flex gap-3 sm:gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 pb-2 sm:mx-0 sm:px-0">
                 {partnerDispatches.map((story) => {
                   const mt = story.matchedTitle;
                   return (
                     <article
                       key={story.id}
-                      className="w-[275px] sm:w-[300px] shrink-0 flex flex-col justify-between rounded-2xl border border-white/10 bg-[#10131d] overflow-hidden hover:border-emerald-400/45 transition"
+                      className="w-[250px] sm:w-[300px] shrink-0 snap-start flex flex-col justify-between rounded-2xl border border-white/10 bg-[#10131d] overflow-hidden hover:border-emerald-400/45 transition"
                     >
                       {mt && (mt.backdropUrl || mt.posterUrl) ? (
                         <Link
                           href={`/title/${mt.slug}`}
                           data-cinema-hero="true"
-                          className="relative block aspect-[16/9] w-full overflow-hidden bg-[#0b0d14]"
+                          className="relative block h-32 sm:h-36 w-full overflow-hidden bg-[#0b0d14]"
                         >
                           <img
                             src={mt.backdropUrl || mt.posterUrl}
