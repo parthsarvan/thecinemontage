@@ -838,15 +838,21 @@ struct MemberReviewTitleDTO: Codable, Hashable {
     var isUpcomingRelease: Bool { isUpcoming ?? false }
     var hasFoundersCutScore: Bool { !isUpcomingRelease && (hasFoundersCut ?? true) }
 
-    var releaseTimestamp: TimeInterval {
-        if let releaseDate, let d = CineDateFormatters.parseYMD(releaseDate) {
-            return d.timeIntervalSince1970
+    /// Zero-allocation integer sort key (`YYYYMMDD`, falling back to `YYYY0101`) so sorting
+    /// thousands of critic reviews never allocates DateFormatter or Calendar on the main thread.
+    var releaseSortKey: Int {
+        if let releaseDate, releaseDate.count >= 10 {
+            let bytes = Array(releaseDate.utf8)
+            if bytes[4] == 45 && bytes[7] == 45 { // '-'
+                let y = Int(bytes[0] - 48) * 1000 + Int(bytes[1] - 48) * 100 + Int(bytes[2] - 48) * 10 + Int(bytes[3] - 48)
+                let m = Int(bytes[5] - 48) * 10 + Int(bytes[6] - 48)
+                let d = Int(bytes[8] - 48) * 10 + Int(bytes[9] - 48)
+                if y >= 1800 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31 {
+                    return y * 10000 + m * 100 + d
+                }
+            }
         }
-        var comps = DateComponents()
-        comps.year = releaseYear
-        comps.month = 1
-        comps.day = 1
-        return Calendar(identifier: .gregorian).date(from: comps)?.timeIntervalSince1970 ?? 0
+        return releaseYear * 10000 + 101
     }
 }
 

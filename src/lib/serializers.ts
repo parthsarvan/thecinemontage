@@ -419,7 +419,7 @@ export function toPublicCardTitle(
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,
-    hasFoundersCut: title.hasFoundersCut,
+    hasFoundersCut: title.isUpcoming ? false : title.hasFoundersCut,
     foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
     foundersCutVerdict: title.isUpcoming
       ? UPCOMING_VERDICT
@@ -494,7 +494,7 @@ export function toPublicTitle(title: Title): PublicTitleDTO {
     isFeatured: title.isFeatured,
     isUpcoming: title.isUpcoming,
     notifyCount: title.notifyCount,
-    hasFoundersCut: title.hasFoundersCut,
+    hasFoundersCut: title.isUpcoming ? false : title.hasFoundersCut,
     foundersCutScore: title.isUpcoming ? 0 : title.foundersCutScore,
     foundersCutVerdict: title.isUpcoming
       ? UPCOMING_VERDICT

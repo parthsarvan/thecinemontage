@@ -278,7 +278,14 @@ async function createTitleFromDetails(params: {
   foundersCutScore: number;
   isUpcoming?: boolean;
 }) {
-  const { details, extraScores, foundersCutScore, isUpcoming = false } = params;
+  const { details, extraScores, foundersCutScore } = params;
+  // Universal invariant: any title whose release date is still in the future (UTC)
+  // MUST be stored as Coming Soon (isUpcoming = true, hasFoundersCut = false, score = 0)
+  // so only Approved Critics can review early while Founder's Cut & The Room stay locked!
+  const effectiveReleaseDate = resolveEffectiveReleaseDate(details);
+  const isUpcoming =
+    Boolean(params.isUpcoming) || !isReleasedByGmt(effectiveReleaseDate);
+  const effectiveFoundersScore = isUpcoming ? 0 : foundersCutScore;
   const slug = await generateUniqueSlug(details.title, details.releaseYear);
 
   const autoReview = !isUpcoming
@@ -291,7 +298,7 @@ async function createTitleFromDetails(params: {
         genres: details.genres,
         castMembers: details.castMembers,
         intro: details.intro,
-        foundersCutScore,
+        foundersCutScore: effectiveFoundersScore,
         tmdbId: details.tmdbId,
         watchProviderNames: details.watchProviders.map((p) => p.name),
       })
@@ -388,7 +395,8 @@ async function createTitleFromDetails(params: {
       isFeatured: false,
       isUpcoming,
       isPersonalReview: false,
-      foundersCutScore: isUpcoming ? 0 : foundersCutScore,
+      hasFoundersCut: !isUpcoming,
+      foundersCutScore: effectiveFoundersScore,
       foundersCutReview: autoReview,
       imdbScore: isUpcoming ? null : details.imdbScore,
       rottenTomatoesScore: isUpcoming ? null : details.rottenTomatoesScore,

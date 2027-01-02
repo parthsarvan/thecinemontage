@@ -22,6 +22,7 @@ struct MemberProfileView: View {
     @State private var sortOption: ProfileSortOption = .releaseNewest
     @State private var writtenOnly = false
     @State private var readerReview: MemberPublicReviewDTO?
+    @State private var cachedFilteredReviews: [MemberPublicReviewDTO] = []
 
     private let reviewsPerPage = 24
 
@@ -75,7 +76,11 @@ struct MemberProfileView: View {
         var id: String { rawValue }
     }
 
-    private func filteredReviews(for profile: MemberPublicProfileDTO) -> [MemberPublicReviewDTO] {
+    private func recomputeFilteredReviews() {
+        guard let profile else {
+            cachedFilteredReviews = []
+            return
+        }
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var list = profile.reviews.filter { rev in
             switch mediaTab {
@@ -107,16 +112,16 @@ struct MemberProfileView: View {
         switch sortOption {
         case .releaseNewest:
             list.sort {
-                let t0 = $0.title.releaseTimestamp
-                let t1 = $1.title.releaseTimestamp
-                if t0 != t1 { return t0 > t1 }
+                let k0 = $0.title.releaseSortKey
+                let k1 = $1.title.releaseSortKey
+                if k0 != k1 { return k0 > k1 }
                 return $0.updatedAt > $1.updatedAt
             }
         case .releaseOldest:
             list.sort {
-                let t0 = $0.title.releaseTimestamp
-                let t1 = $1.title.releaseTimestamp
-                if t0 != t1 { return t0 < t1 }
+                let k0 = $0.title.releaseSortKey
+                let k1 = $1.title.releaseSortKey
+                if k0 != k1 { return k0 < k1 }
                 return $0.updatedAt > $1.updatedAt
             }
         case .newest:
@@ -124,17 +129,17 @@ struct MemberProfileView: View {
         case .highest:
             list.sort {
                 if $0.score != $1.score { return $0.score > $1.score }
-                return $0.title.releaseTimestamp > $1.title.releaseTimestamp
+                return $0.title.releaseSortKey > $1.title.releaseSortKey
             }
         case .lowest:
             list.sort {
                 if $0.score != $1.score { return $0.score < $1.score }
-                return $0.title.releaseTimestamp > $1.title.releaseTimestamp
+                return $0.title.releaseSortKey > $1.title.releaseSortKey
             }
         case .az:
             list.sort { $0.title.title.localizedCaseInsensitiveCompare($1.title.title) == .orderedAscending }
         }
-        return list
+        cachedFilteredReviews = list
     }
 
     enum ConnectionsTab: String, Identifiable {
@@ -196,7 +201,7 @@ struct MemberProfileView: View {
                                 .padding(28)
                                 .cinemaCard(cornerRadius: 20)
                             } else {
-                                let filtered = filteredReviews(for: profile)
+                                let filtered = cachedFilteredReviews
                                 let totalPages = max(1, Int(ceil(Double(filtered.count) / Double(reviewsPerPage))))
                                 let safePage = min(max(1, currentPage), totalPages)
                                 let startIdx = (safePage - 1) * reviewsPerPage
@@ -480,6 +485,11 @@ struct MemberProfileView: View {
         .task(id: memberId) {
             await loadProfile()
         }
+        .onChange(of: mediaTab) { _, _ in recomputeFilteredReviews() }
+        .onChange(of: searchQuery) { _, _ in recomputeFilteredReviews() }
+        .onChange(of: tierFilter) { _, _ in recomputeFilteredReviews() }
+        .onChange(of: writtenOnly) { _, _ in recomputeFilteredReviews() }
+        .onChange(of: sortOption) { _, _ in recomputeFilteredReviews() }
     }
 
     private func headerCard(_ profile: MemberPublicProfileDTO) -> some View {
@@ -1126,7 +1136,9 @@ struct MemberProfileView: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            self.profile = try await APIClient.shared.fetchMemberProfile(id: memberId)
+            let loaded = try await APIClient.shared.fetchMemberProfile(id: memberId)
+            self.profile = loaded
+            recomputeFilteredReviews()
         } catch {
             self.errorMessage = error.localizedDescription
         }
