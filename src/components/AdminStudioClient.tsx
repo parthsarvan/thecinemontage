@@ -26,10 +26,14 @@ import {
   Maximize2,
   X,
   BarChart3,
+  Film,
+  Star,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { SteppedScorePicker } from "./SteppedScorePicker";
-import { AdminCriticsPanel } from "./AdminCriticsPanel";
+import { AdminCriticsPanel, type AdminCriticsSummary } from "./AdminCriticsPanel";
 import type {
   AdminSeasonGuideDTO,
   AdminTitleDTO,
@@ -222,6 +226,14 @@ function formToPlatformInputs(form: FormState): PlatformScoresInput {
 
 export function AdminStudioClient() {
   const { user, loading: authLoading, openAuthModal } = useAuth();
+  const [activeTab, setActiveTab] = useState<"catalog" | "critics" | "sync">("catalog");
+  const [catalogPage, setCatalogPage] = useState(1);
+  const [criticsSummary, setCriticsSummary] = useState<AdminCriticsSummary>({
+    pendingApps: 0,
+    pendingLinks: 0,
+    pendingQueue: 0,
+    activeKeys: 0,
+  });
   const [titles, setTitles] = useState<AdminTitleDTO[]>([]);
   const [loadingTitles, setLoadingTitles] = useState(true);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -522,6 +534,41 @@ export function AdminStudioClient() {
     }
   };
 
+  const switchTab = useCallback((next: "catalog" | "critics" | "sync") => {
+    setActiveTab(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "catalog") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", next);
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("tab");
+    if (param === "critics" || param === "sync" || param === "catalog") {
+      setActiveTab(param);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user || user.role !== "ADMIN") return;
+    fetch("/api/admin/critics", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        const pendingApps = (data.applications ?? []).filter(
+          (a: { status: string }) => a.status === "PENDING"
+        ).length;
+        const pendingLinks = (data.approvedCritics ?? []).filter(
+          (c: { hasPendingLinks: boolean }) => c.hasPendingLinks
+        ).length;
+        setCriticsSummary((prev) => ({ ...prev, pendingApps, pendingLinks }));
+      })
+      .catch(() => {});
+  }, [user]);
+
   const handleLoadFromRss = async (rss: RssRadarItem) => {
     setLoadingRssTitleId(rss.id);
     setError(null);
@@ -530,6 +577,7 @@ export function AdminStudioClient() {
       if (rss.inCatalogId) {
         const existing = titles.find((t) => t.id === rss.inCatalogId);
         if (existing) {
+          switchTab("catalog");
           handleEdit(existing);
           if (rss.source === "INDIAN_EXPRESS" && rss.extractedScore !== null) {
             setForm((prev) => ({
@@ -555,6 +603,7 @@ export function AdminStudioClient() {
       const searchData = await searchRes.json();
       const hits: TmdbSearchHit[] = searchData.results ?? [];
       if (hits.length === 0) {
+        switchTab("catalog");
         setForm({
           ...EMPTY_FORM,
           title: rss.cleanTitle,
@@ -568,6 +617,7 @@ export function AdminStudioClient() {
         setAutofillNote(
           `No exact TMDB match for "${rss.cleanTitle}". Refine the search box below to autofill.`
         );
+        window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
@@ -643,6 +693,8 @@ export function AdminStudioClient() {
           rss.extractedScore !== null ? ` (auto-filled ${rss.extractedScore}/5)` : ""
         }. Review scores and click Publish!`
       );
+      switchTab("catalog");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setError("Failed to load title from RSS item.");
     } finally {
@@ -757,6 +809,7 @@ export function AdminStudioClient() {
     setGeneratedPreview(
       computeFoundersCutFromPlatforms(formToPlatformInputs(loaded))
     );
+    switchTab("catalog");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -767,6 +820,7 @@ export function AdminStudioClient() {
     setSuccess(null);
     setAutofillNote(null);
     setTmdbResults([]);
+    switchTab("catalog");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -976,23 +1030,29 @@ export function AdminStudioClient() {
   const filteredTitles = titles.filter((t) =>
     t.title.toLowerCase().includes(filterText.trim().toLowerCase())
   );
+  const PAGE_SIZE = 50;
+  const totalCatalogPages = Math.max(1, Math.ceil(filteredTitles.length / PAGE_SIZE));
+  const safeCatalogPage = Math.min(catalogPage, totalCatalogPages);
+  const paginatedTitles = filteredTitles.slice(
+    (safeCatalogPage - 1) * PAGE_SIZE,
+    safeCatalogPage * PAGE_SIZE
+  );
+  const criticsPendingBadge = criticsSummary.pendingApps + criticsSummary.pendingLinks;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 md:pt-32 pb-20 space-y-10">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-24 md:pt-32 pb-20 space-y-7">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-yellow-300">
             <ShieldCheck className="h-3.5 w-3.5" />
             Private Founder Portal
           </span>
-          <h1 className="mt-2 text-3xl font-black tracking-tight text-white">
+          <h1 className="mt-2 text-2xl sm:text-3xl font-black tracking-tight text-white">
             theCineMontage Admin Studio
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
-            Autofill real posters &amp; cast from TMDB, batch-import 2020–2026
-            releases, or generate{" "}
-            <strong className="text-yellow-300">The Founder&apos;s Cut</strong>.
+          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            Organized into focused workspaces — pick a tab below.
           </p>
         </div>
 
@@ -1015,11 +1075,72 @@ export function AdminStudioClient() {
         </div>
       </div>
 
-      {/* Approved Critics & Applications Queue */}
-      <AdminCriticsPanel />
+      {/* Top-Level Workspace Tabs */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#0d1018] p-1.5">
+        <button
+          type="button"
+          onClick={() => switchTab("catalog")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+            activeTab === "catalog"
+              ? "bg-yellow-400 text-black shadow-sm"
+              : "text-zinc-300 hover:text-white hover:bg-white/5"
+          }`}
+        >
+          <Film className="h-4 w-4" />
+          Catalog &amp; Editor
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums ${
+              activeTab === "catalog"
+                ? "bg-black/15 text-black"
+                : "bg-white/10 text-zinc-300"
+            }`}
+          >
+            {titles.length.toLocaleString()}
+          </span>
+        </button>
 
-      {/* 2020-2026 TMDB + IMDb/RT Smart Batch Importer */}
-      <section className="rounded-2xl border border-indigo-400/25 bg-gradient-to-br from-[#121628] via-[#10131d] to-[#0d1019] p-5 sm:p-6 space-y-4">
+        <button
+          type="button"
+          onClick={() => switchTab("critics")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+            activeTab === "critics"
+              ? "bg-purple-500 text-white shadow-sm"
+              : "text-zinc-300 hover:text-white hover:bg-white/5"
+          }`}
+        >
+          <Star className="h-4 w-4" />
+          Critics &amp; API
+          {criticsPendingBadge > 0 && (
+            <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-black tabular-nums">
+              {criticsPendingBadge}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchTab("sync")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+            activeTab === "sync"
+              ? "bg-emerald-500 text-black shadow-sm"
+              : "text-zinc-300 hover:text-white hover:bg-white/5"
+          }`}
+        >
+          <RefreshCw className="h-4 w-4" />
+          Auto-Sync &amp; Importer
+        </button>
+      </div>
+
+      {/* TAB 2: Approved Critics, API Keys & Pending Queue */}
+      {activeTab === "critics" && (
+        <AdminCriticsPanel onSummaryChange={setCriticsSummary} />
+      )}
+
+      {/* TAB 3: Batch Importer + Automated Daily Sync + Live RSS Review Radar */}
+      {activeTab === "sync" && (
+        <div className="space-y-6">
+          {/* 2020-2026 TMDB + IMDb/RT Smart Batch Importer */}
+          <section className="rounded-2xl border border-indigo-400/25 bg-gradient-to-br from-[#121628] via-[#10131d] to-[#0d1019] p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
@@ -1459,7 +1580,12 @@ export function AdminStudioClient() {
           )}
         </div>
       </section>
+        </div>
+      )}
 
+      {/* TAB 1: Editor + Score Generator + Published Catalog */}
+      {activeTab === "catalog" && (
+        <div className="space-y-8">
       {/* Editor + Score Generator */}
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-7">
         {/* Left: Title Details + 1-Click TMDB Autofill */}
@@ -2325,7 +2451,10 @@ export function AdminStudioClient() {
           <input
             type="text"
             value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
+            onChange={(e) => {
+              setFilterText(e.target.value);
+              setCatalogPage(1);
+            }}
             placeholder="Filter catalog..."
             className="w-full sm:w-64 rounded-xl border border-white/10 bg-[#08090d] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
           />
@@ -2340,6 +2469,7 @@ export function AdminStudioClient() {
             No titles found.
           </div>
         ) : (
+          <div className="space-y-4">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[640px]">
               <thead>
@@ -2353,7 +2483,7 @@ export function AdminStudioClient() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {filteredTitles.map((item) => (
+                {paginatedTitles.map((item) => (
                   <tr
                     key={item.id}
                     className="hover:bg-white/[0.02] transition"
@@ -2447,8 +2577,46 @@ export function AdminStudioClient() {
               </tbody>
             </table>
           </div>
+          {totalCatalogPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10 text-xs text-zinc-400">
+              <span className="tabular-nums">
+                Showing{" "}
+                <strong className="text-white">
+                  {((safeCatalogPage - 1) * PAGE_SIZE + 1).toLocaleString()}–
+                  {Math.min(safeCatalogPage * PAGE_SIZE, filteredTitles.length).toLocaleString()}
+                </strong>{" "}
+                of <strong className="text-white">{filteredTitles.length.toLocaleString()}</strong> titles
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safeCatalogPage <= 1}
+                  onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 disabled:opacity-40 transition cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
+                </button>
+                <span className="text-xs font-bold text-zinc-300 tabular-nums">
+                  Page {safeCatalogPage} / {totalCatalogPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeCatalogPage >= totalCatalogPages}
+                  onClick={() => setCatalogPage((p) => Math.min(totalCatalogPages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 disabled:opacity-40 transition cursor-pointer"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+          </div>
         )}
       </section>
+        </div>
+      )}
 
       {/* Full-Screen Founder's Cut Review Editor Modal */}
       {showReviewEditorModal && (
