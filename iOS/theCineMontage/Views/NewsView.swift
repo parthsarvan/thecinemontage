@@ -110,6 +110,7 @@ struct NewsView: View {
 
                         mastheadHeader
                         categoryPillsStrip
+                            .zIndex(2)
 
                         if isLoading && items.isEmpty && spotlightClusters.isEmpty {
                             loadingSkeleton
@@ -530,98 +531,104 @@ struct NewsView: View {
             Haptics.light()
             appState.pendingDeepLinkSlug = title.slug
         } label: {
-            ZStack {
-                CinemaTheme.heroBackground
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .overlay {
+                    ZStack {
+                        CinemaTheme.heroBackground
 
-                if isPosterFallback {
-                    CachedAsyncImage(urlString: imageURL, contentMode: .fill, maxPixelSize: 400) {
-                        CinemaTheme.heroSurface
-                    }
-                    .blur(radius: 18)
-                    .opacity(0.45)
-
-                    CachedAsyncImage(urlString: imageURL, contentMode: .fit, maxPixelSize: 480) {
-                        CinemaTheme.heroSurface
-                    }
-                    .padding(.vertical, 8)
-                } else {
-                    CachedAsyncImage(urlString: imageURL, contentMode: .fill, maxPixelSize: 800) {
-                        CinemaTheme.heroSurface
-                    }
-                }
-
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0.25),
-                        Color.black.opacity(0.35),
-                        Color.black.opacity(0.92),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                VStack(alignment: .leading) {
-                    // Top overlays: Story count + Watchlist/Tracking + All Available Score Pillars
-                    HStack(alignment: .top, spacing: 6) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(CinemaTheme.gold)
-                            Text(storyCount > 1 ? "\(storyCount) STORIES" : "IN THE NEWS")
-                                .font(.system(size: 9.5, weight: .black))
-                                .foregroundStyle(CinemaTheme.gold)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.black.opacity(0.68), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.7))
-
-                        personalBadge(titleId: title.id, overHero: true)
-
-                        Spacer(minLength: 4)
-
-                        titleScorePills(title: title, overHero: true)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    // Bottom overlays: Media type/year + Title + Verdict chip
-                    HStack(alignment: .bottom, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Image(systemName: title.type == .tvSeries ? "tv" : "film")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(title.type == .tvSeries ? Color(red: 0.22, green: 0.74, blue: 0.97) : CinemaTheme.gold)
-                                Text("\(title.type.displayName) · \(String(title.releaseYear))")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.8))
+                        if isPosterFallback {
+                            CachedAsyncImage(urlString: imageURL, contentMode: .fill, maxPixelSize: 400) {
+                                CinemaTheme.heroSurface
                             }
-                            Text(title.title)
-                                .font(large ? .title3.weight(.black) : .subheadline.weight(.black))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                        }
+                            .blur(radius: 18)
+                            .opacity(0.45)
 
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 3) {
-                            Text("Verdict")
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
+                            CachedAsyncImage(urlString: imageURL, contentMode: .fit, maxPixelSize: 480) {
+                                CinemaTheme.heroSurface
+                            }
+                            .padding(.vertical, 8)
+                        } else {
+                            CachedAsyncImage(urlString: imageURL, contentMode: .fill, maxPixelSize: 800) {
+                                CinemaTheme.heroSurface
+                            }
                         }
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Color.white.opacity(0.16), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.8))
                     }
                 }
-                .padding(12)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .clipped()
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            Color.black.opacity(0.28),
+                            Color.black.opacity(0.35),
+                            Color.black.opacity(0.92),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .overlay {
+                    VStack(alignment: .leading) {
+                        // Top overlays: Story count + Watchlist/Tracking + All Available Score Pillars
+                        HStack(alignment: .top, spacing: 6) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(CinemaTheme.gold)
+                                Text(storyCount > 1 ? "\(storyCount) STORIES" : "IN THE NEWS")
+                                    .font(.system(size: 9.5, weight: .black))
+                                    .foregroundStyle(CinemaTheme.gold)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.68), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.7))
+
+                            personalBadge(titleId: title.id, overHero: true)
+
+                            Spacer(minLength: 4)
+
+                            titleScorePills(title: title, overHero: true)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        // Bottom overlays: Media type/year + Title + Verdict chip
+                        HStack(alignment: .bottom, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: title.type == .tvSeries ? "tv" : "film")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(title.type == .tvSeries ? Color(red: 0.22, green: 0.74, blue: 0.97) : CinemaTheme.gold)
+                                    Text("\(title.type.displayName) · \(String(title.releaseYear))")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(Color.white.opacity(0.8))
+                                }
+                                Text(title.title)
+                                    .font(large ? .title3.weight(.black) : .subheadline.weight(.black))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 4)
+
+                            HStack(spacing: 3) {
+                                Text("Verdict")
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.16), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.8))
+                        }
+                    }
+                    .padding(12)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -669,35 +676,38 @@ struct NewsView: View {
                     Haptics.light()
                     appState.pendingDeepLinkSlug = mt.slug
                 } label: {
-                    ZStack(alignment: .bottomLeading) {
-                        CachedAsyncImage(
-                            urlString: mt.backdropUrl ?? mt.posterUrl,
-                            contentMode: .fill,
-                            maxPixelSize: 600
-                        ) {
-                            CinemaTheme.heroSurface
-                        }
-                        .frame(height: 126)
+                    Color.clear
                         .frame(maxWidth: .infinity)
-                        .clipped()
-
-                        LinearGradient(
-                            colors: [.clear, Color.black.opacity(0.88)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-
-                        HStack(alignment: .bottom, spacing: 6) {
-                            Text(mt.title)
-                                .font(.caption.weight(.heavy))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            titleScorePills(title: mt, overHero: true)
+                        .frame(height: 126)
+                        .overlay {
+                            CachedAsyncImage(
+                                urlString: mt.backdropUrl ?? mt.posterUrl,
+                                contentMode: .fill,
+                                maxPixelSize: 600
+                            ) {
+                                CinemaTheme.heroSurface
+                            }
                         }
-                        .padding(9)
-                    }
-                    .frame(height: 126)
+                        .clipped()
+                        .overlay {
+                            LinearGradient(
+                                colors: [.clear, Color.black.opacity(0.88)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        }
+                        .overlay(alignment: .bottomLeading) {
+                            HStack(alignment: .bottom, spacing: 6) {
+                                Text(mt.title)
+                                    .font(.caption.weight(.heavy))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                titleScorePills(title: mt, overHero: true)
+                            }
+                            .padding(9)
+                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
@@ -1020,15 +1030,19 @@ struct NewsView: View {
                     Haptics.light()
                     appState.pendingDeepLinkSlug = mt.slug
                 } label: {
-                    CachedAsyncImage(urlString: mt.posterUrl, contentMode: .fill, maxPixelSize: 180) {
-                        CinemaTheme.elevated
-                    }
-                    .frame(width: 46, height: 68)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
-                    )
+                    Color.clear
+                        .frame(width: 46, height: 68)
+                        .overlay {
+                            CachedAsyncImage(urlString: mt.posterUrl, contentMode: .fill, maxPixelSize: 180) {
+                                CinemaTheme.elevated
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8)
+                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
