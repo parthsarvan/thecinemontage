@@ -247,6 +247,21 @@ html[data-theme="light"] .text-yellow-100:not([data-cinema-hero="true"] *):not([
   color: #a16207 !important;
 }
 
+/* Rich Dark Bronze-Gold Hover Highlights in Light Mode (replaces pale neon yellow on white) */
+html[data-theme="light"] .hover\:text-yellow-300:hover:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .hover\:text-yellow-400:hover:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .group:hover .group-hover\:text-yellow-300:not([data-cinema-hero="true"] *):not([data-navbar-over-hero="true"] *):not([data-keep-dark="true"] *),
+html[data-theme="light"] .group\/rel:hover .group-hover\/rel\:text-yellow-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .group\/brief:hover .group-hover\/brief\:text-yellow-300:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .group\/item:hover .group-hover\/item\:text-yellow-300:not([data-cinema-hero="true"] *) {
+  color: #92400e !important;
+}
+
+html[data-theme="light"] .hover\:bg-white\/\[0\.025\]:hover:not([data-cinema-hero="true"] *),
+html[data-theme="light"] .hover\:bg-white\/\[0\.04\]:hover:not([data-cinema-hero="true"] *) {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+}
+
 html[data-theme="light"] .text-amber-300:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-amber-200:not([data-cinema-hero="true"] *),
 html[data-theme="light"] .text-amber-200\/80:not([data-cinema-hero="true"] *) {
