@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { UserAvatar } from "./UserAvatar";
 import { formatScore } from "@/lib/scoring";
-import { withCriticReferralUtm } from "@/lib/critics";
+import { formatCriticLinkLabel, withCriticReferralUtm } from "@/lib/critics";
 import type {
   PublicationReviewDTO,
   PublicationReviewSort,
@@ -97,6 +97,31 @@ export function PublicationHubClient({
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
 
+  const headerWebsiteLinks =
+    publication.websiteLinks && publication.websiteLinks.length > 0
+      ? publication.websiteLinks
+      : publication.websiteUrl
+        ? [
+            {
+              url: publication.websiteUrl,
+              label: formatCriticLinkLabel(publication.websiteUrl),
+            },
+          ]
+        : [];
+
+  const isMultiOutlet =
+    headerWebsiteLinks.length > 1 || publication.name.includes(",");
+
+  const getReadLinkLabel = (externalReviewUrl: string) => {
+    if (!isMultiOutlet) {
+      return `Read at ${publication.name}`;
+    }
+    const hostLabel = formatCriticLinkLabel(externalReviewUrl);
+    return hostLabel && hostLabel !== "Website"
+      ? `Read at ${hostLabel}`
+      : "Read Full Review";
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-28 md:pt-32 pb-20 space-y-8">
       <div>
@@ -135,9 +160,9 @@ export function PublicationHubClient({
                 <Building2 className="h-3 w-3" />
                 Approved Publication Hub
               </span>
-              {publication.websiteUrl && (
+              {headerWebsiteLinks.length === 1 ? (
                 <a
-                  href={withCriticReferralUtm(publication.websiteUrl)}
+                  href={withCriticReferralUtm(headerWebsiteLinks[0].url)}
                   target="_blank"
                   rel="noopener"
                   className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/22 transition"
@@ -145,6 +170,19 @@ export function PublicationHubClient({
                   <span>Visit Official Website</span>
                   <ExternalLink className="h-3 w-3" />
                 </a>
+              ) : (
+                headerWebsiteLinks.map((site) => (
+                  <a
+                    key={site.url}
+                    href={withCriticReferralUtm(site.url)}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/22 transition"
+                  >
+                    <span>{site.label}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ))
               )}
             </div>
 
@@ -434,7 +472,7 @@ export function PublicationHubClient({
                         rel="noopener"
                         className="inline-flex items-center gap-1 font-bold text-purple-300 hover:text-purple-200 transition shrink-0"
                       >
-                        <span>Read at {publication.name}</span>
+                        <span>{getReadLinkLabel(rev.externalReviewUrl)}</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     )}

@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import {
+  formatCriticLinkLabel,
   getPublicationSlugForName,
   isGenericPublicationName,
   resolvePublicCriticLinks,
@@ -28,6 +29,7 @@ export interface PublicationSummaryDTO {
   slug: string;
   name: string;
   websiteUrl: string | null;
+  websiteLinks: Array<{ url: string; label: string }>;
   logoUrl: string | null;
   bio: string | null;
   isConfigured: boolean;
@@ -67,34 +69,62 @@ export interface PublicationHubDTO extends PublicationSummaryDTO {
   reviews: PublicationReviewDTO[];
 }
 
-function inferWebsiteFromLinks(
-  links: Array<{ url: string; label: string }>
-): string | null {
-  // Prefer a non-social website domain first
-  const socialHosts = [
-    "youtube.com",
-    "youtu.be",
-    "x.com",
-    "twitter.com",
-    "instagram.com",
-    "tiktok.com",
-    "facebook.com",
-    "bsky.app",
-    "threads.net",
-    "threads.com",
-    "linktr.ee",
-  ];
-  for (const item of links) {
-    try {
-      const host = new URL(item.url).hostname.replace(/^www\./, "").toLowerCase();
-      if (!socialHosts.some((s) => host === s || host.endsWith(`.${s}`))) {
-        return item.url;
-      }
-    } catch {
-      continue;
-    }
+const SOCIAL_HOSTS = [
+  "youtube.com",
+  "youtu.be",
+  "x.com",
+  "twitter.com",
+  "instagram.com",
+  "tiktok.com",
+  "facebook.com",
+  "bsky.app",
+  "threads.net",
+  "threads.com",
+  "linktr.ee",
+];
+
+function normalizeHostKey(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
+  } catch {
+    return null;
   }
-  return links[0]?.url ?? null;
+}
+
+function isSocialHost(host: string): boolean {
+  return SOCIAL_HOSTS.some((s) => host === s || host.endsWith(`.${s}`));
+}
+
+function extractOfficialWebsiteLinks(
+  links: Array<{ url: string; label: string }>
+): Array<{ url: string; label: string }> {
+  const seenHosts = new Set<string>();
+  const nonSocial: Array<{ url: string; label: string }> = [];
+
+  for (const item of links) {
+    const host = normalizeHostKey(item.url);
+    if (!host || isSocialHost(host) || seenHosts.has(host)) continue;
+    seenHosts.add(host);
+    nonSocial.push(item);
+  }
+
+  if (nonSocial.length > 0) return nonSocial;
+  return links[0] ? [links[0]] : [];
+}
+
+function mergeWebsiteLinks(
+  existing: Array<{ url: string; label: string }>,
+  incoming: Array<{ url: string; label: string }>
+): Array<{ url: string; label: string }> {
+  const seenHosts = new Set<string>();
+  const merged: Array<{ url: string; label: string }> = [];
+  for (const item of [...existing, ...incoming]) {
+    const host = normalizeHostKey(item.url);
+    if (!host || seenHosts.has(host)) continue;
+    seenHosts.add(host);
+    merged.push(item);
+  }
+  return merged;
 }
 
 /**
@@ -136,6 +166,7 @@ export async function getAllPublicPublications(): Promise<PublicationSummaryDTO[
       slug: string;
       name: string;
       websiteUrl: string | null;
+      websiteLinks: Array<{ url: string; label: string }>;
       logoUrl: string | null;
       bio: string | null;
       isConfigured: boolean;
@@ -147,11 +178,15 @@ export async function getAllPublicPublications(): Promise<PublicationSummaryDTO[
   const configuredById = new Map<string, string>();
   for (const pub of configuredPubs) {
     configuredById.set(pub.id, pub.slug);
+    const configuredLinks = pub.websiteUrl
+      ? [{ url: pub.websiteUrl, label: formatCriticLinkLabel(pub.websiteUrl) }]
+      : [];
     bySlug.set(pub.slug, {
       id: pub.id,
       slug: pub.slug,
       name: pub.name,
       websiteUrl: pub.websiteUrl,
+      websiteLinks: configuredLinks,
       logoUrl: pub.logoUrl,
       bio: pub.bio,
       isConfigured: true,
@@ -182,11 +217,13 @@ export async function getAllPublicPublications(): Promise<PublicationSummaryDTO[
         c.criticApplications[0]?.portfolioLinks,
         6
       );
+      const officialLinks = extractOfficialWebsiteLinks(publicLinks);
       entry = {
         id: null,
         slug: derivedSlug,
         name: rawPubName!,
-        websiteUrl: inferWebsiteFromLinks(publicLinks),
+        websiteUrl: officialLinks[0]?.url ?? null,
+        websiteLinks: officialLinks,
         logoUrl: null,
         bio: null,
         isConfigured: false,
@@ -194,13 +231,26 @@ export async function getAllPublicPublications(): Promise<PublicationSummaryDTO[
         contributors: [],
       };
       bySlug.set(derivedSlug, entry);
+    } else if (!entry.isConfigured) {
+      const publicLinks = resolvePublicCriticLinks(
+        c.criticProfileLinks,
+        c.criticApplications[0]?.portfolioLinks,
+        6
+      );
+      const officialLinks = extractOfficialWebsiteLinks(publicLinks);
+      entry.websiteLinks = mergeWebsiteLinks(entry.websiteLinks, officialLinks);
+      if (!entry.websiteUrl) {
+        entry.websiteUrl = entry.websiteLinks[0]?.url ?? null;
+      }
     } else if (!entry.websiteUrl) {
       const publicLinks = resolvePublicCriticLinks(
         c.criticProfileLinks,
         c.criticApplications[0]?.portfolioLinks,
         6
       );
-      entry.websiteUrl = inferWebsiteFromLinks(publicLinks);
+      const officialLinks = extractOfficialWebsiteLinks(publicLinks);
+      entry.websiteUrl = officialLinks[0]?.url ?? null;
+      entry.websiteLinks = officialLinks.slice(0, 1);
     }
 
     const reviewCount = c.reviews.length;
@@ -235,6 +285,7 @@ export async function getAllPublicPublications(): Promise<PublicationSummaryDTO[
       slug: entry.slug,
       name: entry.name,
       websiteUrl: entry.websiteUrl,
+      websiteLinks: entry.websiteLinks,
       logoUrl: entry.logoUrl,
       bio: entry.bio,
       isConfigured: entry.isConfigured,
