@@ -22,6 +22,7 @@ import {
   Star,
   Users,
   BarChart3,
+  Info,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { useTheme } from "./ThemeProvider";
@@ -494,6 +495,18 @@ export function Navbar() {
                 <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
               </Link>
 
+              <Link
+                href="/why-cinemontage"
+                onClick={() => setUserMenuOpen(false)}
+                className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/[0.06] hover:text-white transition"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Info className="h-4 w-4 text-emerald-400 shrink-0" />
+                  Why CineMontage
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+              </Link>
+
               {user.role === "ADMIN" && (
                 <>
                   <Link
@@ -855,16 +868,20 @@ export function Navbar() {
           <Link
             href="/critics"
             className={navLinkClass(
-              pathname === "/critics" || pathname.startsWith("/critics/")
+              pathname === "/critics" ||
+                pathname.startsWith("/critics/") ||
+                pathname.startsWith("/publication/")
             )}
           >
             Critics
           </Link>
           <Link
-            href="/why-cinemontage"
-            className={navLinkClass(pathname === "/why-cinemontage")}
+            href="/news"
+            className={navLinkClass(
+              pathname === "/news" || pathname.startsWith("/news/")
+            )}
           >
-            Why CineMontage
+            News
           </Link>
         </nav>
       </div>
@@ -927,6 +944,7 @@ export function Navbar() {
               { href: "/series", label: "TV Series" },
               { href: "/book-tickets", label: "Find Theater" },
               { href: "/critics", label: "Approved Critics" },
+              { href: "/news", label: "News" },
               { href: "/why-cinemontage", label: "Why CineMontage" },
               { href: "/explore", label: "Explore All" },
               { href: "/wrapped", label: "Diary & Wrapped" },

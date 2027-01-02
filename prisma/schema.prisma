@@ -190,6 +190,7 @@ model Title {
   notifications         Notification[]
   diaryEntries          WatchDiaryEntry[]
   criticApiSubmissions  CriticApiSubmission[]
+  newsItems             NewsItem[]
 
   @@unique([tmdbId, type])
   @@index([type])
@@ -436,4 +437,23 @@ model WatchDiaryEntry {
   @@unique([userId, titleId])
   @@index([userId, watchedOn])
   @@index([titleId])
+}
+
+model NewsItem {
+  id             String   @id @default(cuid())
+  url            String   @unique
+  headline       String
+  teaser         String?
+  sourceName     String
+  sourceHost     String
+  category       String   // "HOLLYWOOD" | "BOLLYWOOD" | "ASIAN_WORLD" | "TV_STREAMING" | "PARTNER_OUTLETS"
+  publishedAt    DateTime
+  matchedTitleId String?
+  createdAt      DateTime @default(now())
+
+  matchedTitle Title? @relation(fields: [matchedTitleId], references: [id], onDelete: SetNull)
+
+  @@index([publishedAt])
+  @@index([category, publishedAt])
+  @@index([matchedTitleId])
 }
