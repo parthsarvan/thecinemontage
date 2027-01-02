@@ -108,6 +108,37 @@ export default function CriticsCodeOfConductPage() {
         ))}
       </section>
 
+      {/* Content Licensing, Instant Removal & Zero AI Training */}
+      <section
+        id="content-licensing"
+        className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-6 space-y-3"
+      >
+        <h2 className="text-sm font-extrabold uppercase tracking-wider text-emerald-300">
+          Content Ownership, Instant Removal &amp; Zero AI Training
+        </h2>
+        <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-zinc-200 leading-relaxed">
+          <li>
+            <strong className="text-white">You Keep 100% Ownership:</strong>{" "}
+            Critics and publications retain full copyright over every review.
+            theCineMontage displays only a short excerpt and score alongside a
+            standard, followed HTML link sending readers straight back to the
+            original article on your website — never full-article republication.
+          </li>
+          <li>
+            <strong className="text-white">Full Control &amp; Instant Removal:</strong>{" "}
+            Any individual review or your entire critic profile (along with all
+            imported verdicts) can be edited or permanently removed at any time
+            from Account Settings with zero retention.
+          </li>
+          <li>
+            <strong className="text-white">Zero AI Training Guarantee:</strong>{" "}
+            Imported critic reviews and excerpts are{" "}
+            <strong className="text-white">never</strong> used to train or
+            fine-tune AI models, and are never sold or licensed to third parties.
+          </li>
+        </ul>
+      </section>
+
       {/* Public Directory & Profile Transparency */}
       <section className="rounded-2xl border border-white/10 bg-[#10131d] p-6 space-y-2">
         <h2 className="text-sm font-extrabold uppercase tracking-wider text-yellow-300">

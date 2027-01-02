@@ -58,6 +58,8 @@ model User {
   passwordResetAttempts     Int                @default(0)
   isCritic                  Boolean            @default(false)
   criticPublication         String?
+  publicationId             String?
+  publication               Publication?       @relation(fields: [publicationId], references: [id], onDelete: SetNull)
   criticApprovedAt          DateTime?
   criticBio                 String?
   criticProfileLinks        String?
@@ -79,6 +81,23 @@ model User {
   pendingCriticImports PendingCriticImport[]
   criticApiKeys        CriticApiKey[]
   criticApiSubmissions CriticApiSubmission[]
+
+  @@index([publicationId])
+}
+
+model Publication {
+  id         String   @id @default(cuid())
+  slug       String   @unique
+  name       String
+  websiteUrl String?
+  logoUrl    String?
+  bio        String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  contributors User[]
+
+  @@index([name])
 }
 
 model CriticApplication {

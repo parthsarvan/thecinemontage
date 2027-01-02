@@ -1,0 +1,344 @@
+import { prisma } from "./prisma";
+import {
+  getPublicationSlugForName,
+  isGenericPublicationName,
+  resolvePublicCriticLinks,
+  slugifyPublication,
+} from "./critics";
+import { snapToSteppedScale, type MediaType } from "./scoring";
+
+export {
+  getPublicationSlugForName,
+  isGenericPublicationName,
+  slugifyPublication,
+};
+
+export interface PublicationContributorSummary {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  criticBio: string | null;
+  reviewCount: number;
+  avgScore: number | null;
+  approvedDate: string;
+}
+
+export interface PublicationSummaryDTO {
+  id: string | null;
+  slug: string;
+  name: string;
+  websiteUrl: string | null;
+  logoUrl: string | null;
+  bio: string | null;
+  isConfigured: boolean;
+  contributorCount: number;
+  reviewCount: number;
+  avgScore: number | null;
+  contributors: PublicationContributorSummary[];
+}
+
+export interface PublicationReviewDTO {
+  id: string;
+  score: number;
+  seasonNumber: number;
+  comment: string | null;
+  externalReviewUrl: string | null;
+  createdAt: string;
+  writer: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+  };
+  title: {
+    id: string;
+    slug: string;
+    title: string;
+    type: MediaType;
+    releaseYear: number;
+    releaseDate: string | null;
+    posterUrl: string;
+    isUpcoming: boolean;
+    hasFoundersCut: boolean;
+    foundersCutScore: number;
+  };
+}
+
+export interface PublicationHubDTO extends PublicationSummaryDTO {
+  reviews: PublicationReviewDTO[];
+}
+
+function inferWebsiteFromLinks(
+  links: Array<{ url: string; label: string }>
+): string | null {
+  // Prefer a non-social website domain first
+  const socialHosts = [
+    "youtube.com",
+    "youtu.be",
+    "x.com",
+    "twitter.com",
+    "instagram.com",
+    "tiktok.com",
+    "facebook.com",
+    "bsky.app",
+    "threads.net",
+    "threads.com",
+    "linktr.ee",
+  ];
+  for (const item of links) {
+    try {
+      const host = new URL(item.url).hostname.replace(/^www\./, "").toLowerCase();
+      if (!socialHosts.some((s) => host === s || host.endsWith(`.${s}`))) {
+        return item.url;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return links[0]?.url ?? null;
+}
+
+/**
+ * Returns all public Publication Hubs (configured `Publication` records + any active
+ * Approved Critics grouped cleanly by publication slug).
+ */
+export async function getAllPublicPublications(): Promise<PublicationSummaryDTO[]> {
+  const [configuredPubs, criticsRaw] = await Promise.all([
+    prisma.publication.findMany({
+      orderBy: [{ name: "asc" }],
+    }),
+    prisma.user.findMany({
+      where: { isCritic: true },
+      select: {
+        id: true,
+        name: true,
+        avatarUrl: true,
+        criticBio: true,
+        criticPublication: true,
+        publicationId: true,
+        criticApprovedAt: true,
+        criticProfileLinks: true,
+        createdAt: true,
+        reviews: { select: { score: true } },
+        criticApplications: {
+          where: { status: "APPROVED" },
+          orderBy: { reviewedAt: "desc" },
+          take: 1,
+          select: { publicationName: true, portfolioLinks: true },
+        },
+      },
+    }),
+  ]);
+
+  const bySlug = new Map<
+    string,
+    {
+      id: string | null;
+      slug: string;
+      name: string;
+      websiteUrl: string | null;
+      logoUrl: string | null;
+      bio: string | null;
+      isConfigured: boolean;
+      scores: number[];
+      contributors: PublicationContributorSummary[];
+    }
+  >();
+
+  const configuredById = new Map<string, string>();
+  for (const pub of configuredPubs) {
+    configuredById.set(pub.id, pub.slug);
+    bySlug.set(pub.slug, {
+      id: pub.id,
+      slug: pub.slug,
+      name: pub.name,
+      websiteUrl: pub.websiteUrl,
+      logoUrl: pub.logoUrl,
+      bio: pub.bio,
+      isConfigured: true,
+      scores: [],
+      contributors: [],
+    });
+  }
+
+  const orderedCritics = [...criticsRaw].sort(
+    (a, b) =>
+      (a.criticApprovedAt ?? a.createdAt).getTime() -
+      (b.criticApprovedAt ?? b.createdAt).getTime()
+  );
+
+  for (const c of orderedCritics) {
+    const explicitSlug = c.publicationId ? configuredById.get(c.publicationId) ?? null : null;
+    const rawPubName =
+      c.criticPublication?.trim() ||
+      c.criticApplications[0]?.publicationName?.trim() ||
+      null;
+    const derivedSlug = explicitSlug ?? getPublicationSlugForName(rawPubName);
+    if (!derivedSlug) continue;
+
+    let entry = bySlug.get(derivedSlug);
+    if (!entry) {
+      const publicLinks = resolvePublicCriticLinks(
+        c.criticProfileLinks,
+        c.criticApplications[0]?.portfolioLinks,
+        6
+      );
+      entry = {
+        id: null,
+        slug: derivedSlug,
+        name: rawPubName!,
+        websiteUrl: inferWebsiteFromLinks(publicLinks),
+        logoUrl: null,
+        bio: null,
+        isConfigured: false,
+        scores: [],
+        contributors: [],
+      };
+      bySlug.set(derivedSlug, entry);
+    } else if (!entry.websiteUrl) {
+      const publicLinks = resolvePublicCriticLinks(
+        c.criticProfileLinks,
+        c.criticApplications[0]?.portfolioLinks,
+        6
+      );
+      entry.websiteUrl = inferWebsiteFromLinks(publicLinks);
+    }
+
+    const reviewCount = c.reviews.length;
+    const avgScore =
+      reviewCount > 0
+        ? snapToSteppedScale(
+            c.reviews.reduce((sum, r) => sum + r.score, 0) / reviewCount
+          )
+        : null;
+    for (const r of c.reviews) {
+      entry.scores.push(r.score);
+    }
+
+    entry.contributors.push({
+      id: c.id,
+      name: c.name,
+      avatarUrl: c.avatarUrl ?? null,
+      criticBio: c.criticBio ?? null,
+      reviewCount,
+      avgScore,
+      approvedDate: (c.criticApprovedAt ?? c.createdAt).toLocaleDateString("en-US", {
+        month: "short",
+        year: "numeric",
+      }),
+    });
+  }
+
+  return Array.from(bySlug.values())
+    .filter((entry) => entry.isConfigured || entry.contributors.length > 0)
+    .map((entry) => ({
+      id: entry.id,
+      slug: entry.slug,
+      name: entry.name,
+      websiteUrl: entry.websiteUrl,
+      logoUrl: entry.logoUrl,
+      bio: entry.bio,
+      isConfigured: entry.isConfigured,
+      contributorCount: entry.contributors.length,
+      reviewCount: entry.scores.length,
+      avgScore:
+        entry.scores.length > 0
+          ? snapToSteppedScale(
+              entry.scores.reduce((s, n) => s + n, 0) / entry.scores.length
+            )
+          : null,
+      contributors: entry.contributors,
+    }))
+    .sort((a, b) => {
+      if (b.contributorCount !== a.contributorCount) {
+        return b.contributorCount - a.contributorCount;
+      }
+      if (b.reviewCount !== a.reviewCount) {
+        return b.reviewCount - a.reviewCount;
+      }
+      return a.name.localeCompare(b.name);
+    });
+}
+
+/**
+ * Loads a complete Publication Hub by slug (explicit `Publication` row or dynamically matched
+ * Approved Critics sharing that publication slug), along with all unique verdicts across its contributors.
+ */
+export async function getPublicationHubBySlug(
+  rawSlug: string
+): Promise<PublicationHubDTO | null> {
+  const cleanSlug = slugifyPublication(rawSlug);
+  if (!cleanSlug) return null;
+
+  const all = await getAllPublicPublications();
+  const match = all.find((p) => p.slug === cleanSlug);
+  if (!match) return null;
+
+  const contributorIds = match.contributors.map((c) => c.id);
+  const rawReviews =
+    contributorIds.length > 0
+      ? await prisma.roomReview.findMany({
+          where: { userId: { in: contributorIds } },
+          orderBy: [{ createdAt: "desc" }],
+          select: {
+            id: true,
+            score: true,
+            seasonNumber: true,
+            comment: true,
+            externalReviewUrl: true,
+            createdAt: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatarUrl: true,
+              },
+            },
+            title: {
+              select: {
+                id: true,
+                slug: true,
+                title: true,
+                type: true,
+                releaseYear: true,
+                releaseDate: true,
+                posterUrl: true,
+                isUpcoming: true,
+                hasFoundersCut: true,
+                foundersCutScore: true,
+              },
+            },
+          },
+        })
+      : [];
+
+  const reviews: PublicationReviewDTO[] = rawReviews.map((r) => ({
+    id: r.id,
+    score: r.score,
+    seasonNumber: r.seasonNumber,
+    comment: r.comment,
+    externalReviewUrl: r.externalReviewUrl,
+    createdAt: r.createdAt.toISOString(),
+    writer: {
+      id: r.user.id,
+      name: r.user.name,
+      avatarUrl: r.user.avatarUrl ?? null,
+    },
+    title: {
+      id: r.title.id,
+      slug: r.title.slug,
+      title: r.title.title,
+      type: r.title.type,
+      releaseYear: r.title.releaseYear,
+      releaseDate: r.title.releaseDate?.toISOString() ?? null,
+      posterUrl: r.title.posterUrl,
+      isUpcoming: r.title.isUpcoming,
+      hasFoundersCut: r.title.hasFoundersCut,
+      foundersCutScore: r.title.foundersCutScore,
+    },
+  }));
+
+  return {
+    ...match,
+    reviews,
+  };
+}

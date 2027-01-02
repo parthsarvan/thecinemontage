@@ -36,6 +36,7 @@ import type {
 import { useAuth } from "./AuthProvider";
 import { tierStripeClass, formatRelativeDate } from "./RoomReviewCard";
 import { CriticBadge, VerifiedBadge } from "./VerifiedBadge";
+import { getPublicationSlugForName } from "@/lib/critics";
 import { UserAvatar } from "./UserAvatar";
 import {
   ShareVerdictCardModal,
@@ -389,11 +390,22 @@ export function MemberProfileClient({
                   </span>
                 )}
 
-                {member.isCritic && member.criticPublication && (
-                  <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold text-zinc-200">
-                    {member.criticPublication}
-                  </span>
-                )}
+                {member.isCritic && member.criticPublication && (() => {
+                  const pubSlug = getPublicationSlugForName(member.criticPublication);
+                  return pubSlug ? (
+                    <Link
+                      href={`/publication/${pubSlug}`}
+                      className="rounded-full border border-purple-400/35 bg-purple-500/12 px-2.5 py-0.5 text-[10px] font-bold text-purple-100 hover:border-yellow-400/60 hover:text-yellow-200 transition"
+                      title={`View ${member.criticPublication} Publication Hub`}
+                    >
+                      {member.criticPublication} →
+                    </Link>
+                  ) : (
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold text-zinc-200">
+                      {member.criticPublication}
+                    </span>
+                  );
+                })()}
 
                 {member.tasteMatch && !isBlockedByViewer && (
                   <span

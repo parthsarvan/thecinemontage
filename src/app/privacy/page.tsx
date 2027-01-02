@@ -166,9 +166,38 @@ export default function PrivacyPage() {
           </div>
         </section>
 
+        <section id="content-licensing" className="space-y-2">
+          <h2 className="text-lg font-extrabold text-white">
+            5. Critic &amp; Member Content Ownership — Zero AI Training
+          </h2>
+          <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
+            <li>
+              <strong className="text-white">Full Ownership:</strong> Approved
+              Critics, publications, and members retain 100% copyright and
+              ownership of their reviews. For imported critic reviews, we display
+              only a short pull-quote excerpt and verdict score alongside a
+              standard, followed HTML link sending readers directly to the
+              original publication — we never republish full articles.
+            </li>
+            <li>
+              <strong className="text-white">Remove Anytime:</strong> You can
+              edit or delete any individual review in one click, or delete your
+              entire account and all imported verdicts permanently at any time
+              with zero retention.
+            </li>
+            <li>
+              <strong className="text-white">Zero AI Training:</strong> Imported
+              critic reviews, excerpts, and member submissions are{" "}
+              <strong className="text-white">never</strong> used to train,
+              fine-tune, or feed AI/ML models, and are never sold or licensed to
+              third-party AI datasets.
+            </li>
+          </ul>
+        </section>
+
         <section className="space-y-2">
           <h2 className="text-lg font-extrabold text-white">
-            5. Data Security &amp; Retention
+            6. Data Security &amp; Retention
           </h2>
           <p>
             Passwords are salted and hashed with bcrypt before storage, and
@@ -181,7 +210,7 @@ export default function PrivacyPage() {
 
         <section className="space-y-2">
           <h2 className="text-lg font-extrabold text-white">
-            6. Children&apos;s Privacy
+            7. Children&apos;s Privacy
           </h2>
           <p>
             theCineMontage is not directed toward children under 13, and we do
@@ -190,7 +219,7 @@ export default function PrivacyPage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-lg font-extrabold text-white">7. Contact Us</h2>
+          <h2 className="text-lg font-extrabold text-white">8. Contact Us</h2>
           <p>
             If you have any questions about this Privacy Policy or data removal
             requests, contact us at:

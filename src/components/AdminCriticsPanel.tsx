@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Building2,
   CheckCircle2,
   Clock,
   Copy,
@@ -17,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { formatScore } from "@/lib/scoring";
@@ -110,6 +112,20 @@ interface AdminCriticApiSubmissionItem {
   createdAt: string;
 }
 
+interface AdminPublicationItem {
+  id: string | null;
+  slug: string;
+  name: string;
+  websiteUrl: string | null;
+  logoUrl: string | null;
+  bio: string | null;
+  isConfigured: boolean;
+  contributorCount: number;
+  reviewCount: number;
+  avgScore: number | null;
+  contributors: Array<{ id: string; name: string; reviewCount: number }>;
+}
+
 export interface AdminCriticsSummary {
   pendingApps: number;
   pendingLinks: number;
@@ -122,10 +138,17 @@ export function AdminCriticsPanel({
 }: {
   onSummaryChange?: (summary: AdminCriticsSummary) => void;
 } = {}) {
-  const [subTab, setSubTab] = useState<"applications" | "api" | "queue">("applications");
+  const [subTab, setSubTab] = useState<"applications" | "publications" | "api" | "queue">("applications");
   const [queueFilter, setQueueFilter] = useState("");
   const [applications, setApplications] = useState<AdminCriticApplication[]>([]);
   const [approvedCritics, setApprovedCritics] = useState<ApprovedCriticItem[]>([]);
+  const [publications, setPublications] = useState<AdminPublicationItem[]>([]);
+  const [pubName, setPubName] = useState("");
+  const [pubWebsite, setPubWebsite] = useState("");
+  const [pubLogo, setPubLogo] = useState("");
+  const [pubBio, setPubBio] = useState("");
+  const [pubContributors, setPubContributors] = useState<string[]>([]);
+  const [savingPub, setSavingPub] = useState(false);
   const [pendingImports, setPendingImports] = useState<PendingCriticTitleItem[]>([]);
   const [apiKeys, setApiKeys] = useState<AdminCriticApiKeyItem[]>([]);
   const [recentApiSubmissions, setRecentApiSubmissions] = useState<AdminCriticApiSubmissionItem[]>([]);
@@ -152,10 +175,11 @@ export function AdminCriticsPanel({
   const loadCritics = useCallback(async () => {
     setLoading(true);
     try {
-      const [criticsRes, queueRes, apiKeysRes] = await Promise.all([
+      const [criticsRes, queueRes, apiKeysRes, pubsRes] = await Promise.all([
         fetch("/api/admin/critics", { cache: "no-store" }),
         fetch("/api/admin/critic-imports", { cache: "no-store" }),
         fetch("/api/admin/critics/api-keys", { cache: "no-store" }),
+        fetch("/api/admin/publications", { cache: "no-store" }),
       ]);
       if (criticsRes.ok) {
         const data = await criticsRes.json();
@@ -176,10 +200,74 @@ export function AdminCriticsPanel({
           setApiDailyWriteLimit(kData.dailyWriteLimit);
         }
       }
+      if (pubsRes.ok) {
+        const pData = await pubsRes.json();
+        setPublications(pData.publications ?? []);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleSavePublication = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pubName.trim()) return;
+    setSavingPub(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/publications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: pubName.trim(),
+          websiteUrl: pubWebsite.trim() || null,
+          logoUrl: pubLogo.trim() || null,
+          bio: pubBio.trim() || null,
+          contributorIds: pubContributors,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to save publication hub.");
+        return;
+      }
+      setFeedback(
+        `Saved Publication Hub "${data.publication.name}" (/publication/${data.publication.slug}).`
+      );
+      setPubName("");
+      setPubWebsite("");
+      setPubLogo("");
+      setPubBio("");
+      setPubContributors([]);
+      await loadCritics();
+    } catch {
+      setError("Network error while saving publication.");
+    } finally {
+      setSavingPub(false);
+    }
+  };
+
+  const handleDeletePublication = async (id: string, name: string) => {
+    if (!window.confirm(`Remove custom Publication Hub config for "${name}"? Critics and reviews are NOT deleted.`)) {
+      return;
+    }
+    setBusyId(`pub-${id}`);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/publications", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) {
+        setFeedback(`Removed custom hub settings for "${name}".`);
+        await loadCritics();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleGenerateApiKey = async () => {
     if (!newKeyUserId) return;
@@ -458,6 +546,22 @@ export function AdminCriticsPanel({
               {pendingCount + pendingLinksCount}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab("publications")}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+            subTab === "publications"
+              ? "bg-emerald-500/20 border border-emerald-400/50 text-white"
+              : "border border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.07]"
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5 text-emerald-300" />
+          Publications
+          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-200 tabular-nums">
+            {publications.length}
+          </span>
         </button>
 
         <button
@@ -837,6 +941,222 @@ export function AdminCriticsPanel({
           </div>
             </div>
           )}
+        </div>
+      ) : subTab === "publications" ? (
+        /* Dedicated Publication Hubs Manager */
+        <div className="space-y-5">
+          <form
+            onSubmit={handleSavePublication}
+            className="rounded-xl border border-white/10 bg-[#08090d] p-4 space-y-3"
+          >
+            <div>
+              <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-emerald-300" />
+                Create / Edit Publication Hub
+              </h3>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Configure a dedicated <code>/publication/slug</code> page with official logo, bio, followed homepage link, and linked Approved Critics.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Publication Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={pubName}
+                  onChange={(e) => setPubName(e.target.value)}
+                  placeholder="Asian Movie Pulse"
+                  className="w-full rounded-lg border border-white/15 bg-[#10131d] px-2.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Official Website URL
+                </label>
+                <input
+                  type="text"
+                  value={pubWebsite}
+                  onChange={(e) => setPubWebsite(e.target.value)}
+                  placeholder="https://asianmoviepulse.com"
+                  className="w-full rounded-lg border border-white/15 bg-[#10131d] px-2.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Logo URL (optional)
+                </label>
+                <input
+                  type="text"
+                  value={pubLogo}
+                  onChange={(e) => setPubLogo(e.target.value)}
+                  placeholder="https://.../logo.png"
+                  className="w-full rounded-lg border border-white/15 bg-[#10131d] px-2.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Short Editorial Bio (optional)
+              </label>
+              <textarea
+                rows={2}
+                value={pubBio}
+                onChange={(e) => setPubBio(e.target.value)}
+                placeholder="Independent Asian cinema criticism, festival coverage, and interviews..."
+                className="w-full rounded-lg border border-white/15 bg-[#10131d] px-2.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+
+            {approvedCritics.length > 0 && (
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                  Linked Approved Contributors ({pubContributors.length} selected)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {approvedCritics.map((c) => {
+                    const checked = pubContributors.includes(c.userId);
+                    return (
+                      <label
+                        key={c.userId}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition ${
+                          checked
+                            ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
+                            : "border-white/10 bg-[#10131d] text-zinc-300 hover:border-white/25"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setPubContributors((prev) =>
+                              checked
+                                ? prev.filter((id) => id !== c.userId)
+                                : [...prev, c.userId]
+                            )
+                          }
+                          className="accent-emerald-400"
+                        />
+                        {c.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={savingPub || !pubName.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-black text-black hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
+              >
+                {savingPub ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                Save Publication Hub
+              </button>
+              {pubName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPubName("");
+                    setPubWebsite("");
+                    setPubLogo("");
+                    setPubBio("");
+                    setPubContributors([]);
+                  }}
+                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-300 hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="space-y-2.5">
+            {publications.length === 0 ? (
+              <p className="text-xs text-zinc-500">
+                No publications yet.
+              </p>
+            ) : (
+              publications.map((pub) => (
+                <div
+                  key={pub.slug}
+                  className="rounded-xl border border-white/10 bg-[#08090d] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-extrabold text-white">
+                        {pub.name}
+                      </span>
+                      <code className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                        /publication/{pub.slug}
+                      </code>
+                      {pub.isConfigured ? (
+                        <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                          Custom Hub
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-zinc-400">
+                          Auto-Generated
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-zinc-400">
+                      {pub.contributorCount} contributor{pub.contributorCount === 1 ? "" : "s"} ·{" "}
+                      {pub.reviewCount.toLocaleString()} verdicts
+                      {pub.contributors.length > 0
+                        ? ` (${pub.contributors.map((c) => c.name).join(", ")})`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Link
+                      href={`/publication/${pub.slug}`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 rounded-lg border border-purple-400/35 bg-purple-500/12 px-2.5 py-1.5 text-[11px] font-bold text-purple-200 hover:bg-purple-500/22 transition"
+                    >
+                      Open Hub
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPubName(pub.name);
+                        setPubWebsite(pub.websiteUrl ?? "");
+                        setPubLogo(pub.logoUrl ?? "");
+                        setPubBio(pub.bio ?? "");
+                        setPubContributors(pub.contributors.map((c) => c.id));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-yellow-400/50 hover:text-yellow-300 transition cursor-pointer"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                    {pub.id && (
+                      <button
+                        type="button"
+                        disabled={busyId === `pub-${pub.id}`}
+                        onClick={() => handleDeletePublication(pub.id!, pub.name)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 transition cursor-pointer"
+                        title="Remove custom hub settings"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       ) : subTab === "api" ? (
         /* Critic Publish API v1 — Key Management & Audit Log */

@@ -15,10 +15,13 @@ import { UserAvatar } from "./UserAvatar";
 
 export interface PublicCriticItem {
   id: string;
+  href?: string;
   joinOrder: number;
   name: string;
   avatarUrl?: string | null;
   publication: string;
+  publicationSlug?: string | null;
+  contributorNames?: string[];
   platforms: string[];
   portfolioUrls: Array<{ url: string; label: string }>;
   reviewCount: number;
@@ -45,7 +48,8 @@ export function CriticsDirectoryClient({
       ? critics.filter(
           (c) =>
             c.name.toLowerCase().includes(q) ||
-            c.publication.toLowerCase().includes(q)
+            c.publication.toLowerCase().includes(q) ||
+            (c.contributorNames ?? []).some((n) => n.toLowerCase().includes(q))
         )
       : critics;
 
@@ -132,106 +136,123 @@ export function CriticsDirectoryClient({
         </div>
       </div>
 
-      {/* Compact 3-Column Scalable Grid */}
+      {/* Unified 3-Column Roster Grid (Critics & Publications Together, #1, #2, #3...) */}
       {pageItems.length === 0 ? (
         <div className="rounded-2xl border border-white/10 bg-[#10131d] py-10 text-center text-xs text-zinc-400">
           No critics matched &ldquo;{search}&rdquo;.
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {pageItems.map((critic) => (
-            <article
-              key={critic.id}
-              className="group relative overflow-hidden rounded-2xl border border-purple-400/20 bg-gradient-to-br from-[#131626] via-[#0f121e] to-[#0b0d16] p-4 shadow-lg hover:border-purple-400/50 transition flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-2.5">
-                {/* Compact Identity Row */}
-                <div className="flex items-start justify-between gap-2">
-                  <Link
-                    href={`/member/${critic.id}`}
-                    className="flex items-center gap-2.5 min-w-0 group/link"
-                  >
-                    <UserAvatar
-                      name={critic.name}
-                      avatarUrl={critic.avatarUrl}
-                      sizeClass="h-10 w-10"
-                      shapeClass="rounded-xl"
-                      ringClass="ring-1 ring-purple-400/40"
-                      gradientClass="bg-gradient-to-br from-purple-500 to-indigo-600"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-sm font-black text-white group-hover/link:text-yellow-300 transition truncate">
-                          {critic.name}
-                        </h3>
-                        <Star className="h-3 w-3 shrink-0 fill-purple-400 text-purple-300" />
+          {pageItems.map((critic) => {
+            const targetHref = critic.href ?? `/member/${critic.id}`;
+            return (
+              <article
+                key={critic.id}
+                className="group relative overflow-hidden rounded-2xl border border-purple-400/20 bg-gradient-to-br from-[#131626] via-[#0f121e] to-[#0b0d16] p-4 shadow-lg hover:border-purple-400/50 transition flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2.5">
+                  {/* Compact Identity Row */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Link href={targetHref} className="shrink-0">
+                        <UserAvatar
+                          name={critic.name}
+                          avatarUrl={critic.avatarUrl}
+                          sizeClass="h-10 w-10"
+                          shapeClass="rounded-xl"
+                          ringClass="ring-1 ring-purple-400/40"
+                          gradientClass="bg-gradient-to-br from-purple-500 to-indigo-600"
+                        />
+                      </Link>
+                      <div className="min-w-0">
+                        <Link
+                          href={targetHref}
+                          className="flex items-center gap-1.5 group/link"
+                        >
+                          <h3 className="text-sm font-black text-white group-hover/link:text-yellow-300 transition truncate">
+                            {critic.name}
+                          </h3>
+                          <Star className="h-3 w-3 shrink-0 fill-purple-400 text-purple-300" />
+                        </Link>
+                        {critic.publicationSlug ? (
+                          <Link
+                            href={`/publication/${critic.publicationSlug}`}
+                            className="text-xs font-bold text-yellow-300/90 hover:text-yellow-200 hover:underline transition truncate block"
+                          >
+                            {critic.publication}
+                          </Link>
+                        ) : (
+                          <Link
+                            href={targetHref}
+                            className="text-xs font-bold text-yellow-300/90 hover:text-yellow-200 transition truncate block"
+                          >
+                            {critic.publication}
+                          </Link>
+                        )}
                       </div>
-                      <p className="text-xs font-bold text-yellow-300/90 truncate">
-                        {critic.publication}
-                      </p>
                     </div>
-                  </Link>
 
-                  <span
-                    title={`Approved Critic #${critic.joinOrder} · Joined ${critic.approvedDate}`}
-                    className="rounded-md border border-purple-400/30 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-black tabular-nums text-purple-200 shrink-0"
-                  >
-                    #{critic.joinOrder}
-                  </span>
-                </div>
-
-                {/* Compact Portfolio Link Pills */}
-                {critic.portfolioUrls.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {critic.portfolioUrls.map((item) => (
-                      <a
-                        key={item.url}
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-full border border-purple-400/25 bg-purple-500/10 px-2 py-0.5 text-[10px] font-bold text-purple-200 hover:bg-purple-500/20 hover:text-white transition max-w-full"
-                      >
-                        <span className="truncate">{item.label}</span>
-                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Slim Footer Bar */}
-              <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10 text-[11px]">
-                <div className="flex items-center gap-2 text-zinc-400 font-semibold">
-                  <span>
-                    <strong className="text-white tabular-nums">
-                      {critic.reviewCount}
-                    </strong>{" "}
-                    {critic.reviewCount === 1 ? "verdict" : "verdicts"}
-                  </span>
-                  {critic.avgScore !== null && (
-                    <span>
-                      ·{" "}
-                      <strong className="text-yellow-300 tabular-nums">
-                        {critic.avgScore}/5
-                      </strong>
+                    <span
+                      title={`#${critic.joinOrder} · Joined ${critic.approvedDate}`}
+                      className="rounded-md border border-purple-400/30 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-black tabular-nums text-purple-200 shrink-0"
+                    >
+                      #{critic.joinOrder}
                     </span>
+                  </div>
+
+                  {/* Compact Portfolio Link Pills */}
+                  {critic.portfolioUrls.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {critic.portfolioUrls.map((item) => (
+                        <a
+                          key={item.url}
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-purple-400/25 bg-purple-500/10 px-2 py-0.5 text-[10px] font-bold text-purple-200 hover:bg-purple-500/20 hover:text-white transition max-w-full"
+                        >
+                          <span className="truncate">{item.label}</span>
+                          <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                        </a>
+                      ))}
+                    </div>
                   )}
                 </div>
 
-                <Link
-                  href={`/member/${critic.id}`}
-                  className="inline-flex items-center gap-1 font-extrabold text-yellow-300 hover:text-yellow-200 transition shrink-0"
-                >
-                  View Reviews
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-            </article>
-          ))}
+                {/* Slim Footer Bar */}
+                <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10 text-[11px]">
+                  <div className="flex items-center gap-2 text-zinc-400 font-semibold">
+                    <span>
+                      <strong className="text-white tabular-nums">
+                        {critic.reviewCount}
+                      </strong>{" "}
+                      {critic.reviewCount === 1 ? "verdict" : "verdicts"}
+                    </span>
+                    {critic.avgScore !== null && (
+                      <span>
+                        ·{" "}
+                        <strong className="text-yellow-300 tabular-nums">
+                          {critic.avgScore}/5
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+
+                  <Link
+                    href={targetHref}
+                    className="inline-flex items-center gap-1 font-extrabold text-yellow-300 hover:text-yellow-200 transition shrink-0"
+                  >
+                    View Reviews
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
-      {/* Auto-Pagination Controls (appears automatically when > 24 critics) */}
+      {/* Auto-Pagination Controls (appears automatically when > 24 roster items) */}
       {totalPages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-4">
           <button

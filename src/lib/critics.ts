@@ -110,3 +110,42 @@ export function formatCriticLinkLabel(url: string): string {
     return "Website";
   }
 }
+
+const GENERIC_PUBLICATION_NAMES = new Set([
+  "",
+  "independent",
+  "independent critic",
+  "independent reviewer",
+  "freelance",
+  "freelance critic",
+  "freelancer",
+  "self-published",
+  "self published",
+  "personal blog",
+  "none",
+  "n/a",
+]);
+
+export function slugifyPublication(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+export function isGenericPublicationName(name: string | null | undefined): boolean {
+  if (!name) return true;
+  return GENERIC_PUBLICATION_NAMES.has(name.trim().toLowerCase());
+}
+
+export function getPublicationSlugForName(
+  name: string | null | undefined
+): string | null {
+  if (isGenericPublicationName(name)) return null;
+  const slug = slugifyPublication(name!.trim());
+  return slug.length >= 2 ? slug : null;
+}
