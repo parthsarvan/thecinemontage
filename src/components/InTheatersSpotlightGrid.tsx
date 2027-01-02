@@ -226,7 +226,7 @@ export function InTheatersSpotlightGrid({
             region={region}
             counts={regionCounts}
             onChange={handleRegionChange}
-            align="right"
+            align="responsive-right"
             size="sm"
           />
 
