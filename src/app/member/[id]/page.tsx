@@ -1,7 +1,10 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { loadPublicMemberProfile } from "@/lib/memberProfile";
+import {
+  loadPublicMemberMetadata,
+  loadPublicMemberProfilePaginated,
+} from "@/lib/memberProfile";
 import { MemberProfileClient } from "@/components/MemberProfileClient";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const member = await loadPublicMemberProfile(id);
+  const member = await loadPublicMemberMetadata(id);
   if (!member) {
     return { title: "Member Not Found — theCineMontage" };
   }
@@ -32,9 +35,16 @@ export default async function MemberProfilePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const member = await loadPublicMemberProfile(id);
+  const member = await loadPublicMemberProfilePaginated(id, 24);
   if (!member) {
     notFound();
   }
-  return <MemberProfileClient member={member} />;
+  return (
+    <MemberProfileClient
+      member={member}
+      serverPaginated
+      initialTotal={member.initialTotal}
+      initialTotalPages={member.initialTotalPages}
+    />
+  );
 }

@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
-import { buildHomeFeed } from "@/lib/feed";
+import { getCachedFeedBundle, type FeedMode } from "@/lib/feedCache";
 import { isNativeIosAppUserAgent, recordTrafficHits } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
@@ -31,24 +29,15 @@ export async function GET(request: Request) {
       }
       void recordTrafficHits(entries).catch(() => {});
     }
-    const where =
-      typeParam === "MOVIE" || typeParam === "TV_SERIES"
-        ? { type: typeParam as "MOVIE" | "TV_SERIES" }
-        : {};
+    const mode: FeedMode =
+      typeParam === "MOVIE" || typeParam === "TV_SERIES" ? typeParam : "ALL";
 
-    const dbTitles = await prisma.title.findMany({
-      where,
-      select: PUBLIC_FEED_SELECT,
-      orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
-    });
-    const feed = buildHomeFeed(
-      dbTitles.map((row) => toPublicCardTitle(row, { includeCompactSeasons: true }))
-    );
+    const { feed } = await getCachedFeedBundle(mode);
     return NextResponse.json(
       { feed },
       {
         headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
         },
       }
     );

@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { snapToSteppedScale } from "./scoring";
 import { parseStoredSeasons } from "./seasons";
+import { invalidateFeedCache } from "./feedCache";
 
 function computePerUserWeightedAverage(
   rows: Array<{ userId: string; score: number }>
@@ -89,7 +90,7 @@ export async function recalculateTitleScores(titleId: string) {
     }
   }
 
-  return prisma.title.update({
+  const updated = await prisma.title.update({
     where: { id: titleId },
     data: {
       criticScore,
@@ -99,6 +100,8 @@ export async function recalculateTitleScores(titleId: string) {
       ...(updatedSeasons !== undefined ? { seasons: updatedSeasons } : {}),
     },
   });
+  invalidateFeedCache();
+  return updated;
 }
 
 /**

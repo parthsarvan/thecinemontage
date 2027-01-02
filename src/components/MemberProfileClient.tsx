@@ -57,8 +57,14 @@ interface ConnectionUser {
 
 export function MemberProfileClient({
   member,
+  serverPaginated = false,
+  initialTotal,
+  initialTotalPages,
 }: {
   member: MemberPublicProfileDTO;
+  serverPaginated?: boolean;
+  initialTotal?: number;
+  initialTotalPages?: number;
 }) {
   const {
     user,
@@ -78,6 +84,18 @@ export function MemberProfileClient({
   >("release_newest");
   const [writtenOnly, setWrittenOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [serverReviews, setServerReviews] = useState<MemberPublicReviewDTO[]>(
+    member.reviews
+  );
+  const [serverTotal, setServerTotal] = useState<number>(
+    initialTotal ?? member.reviewCount
+  );
+  const [serverTotalPages, setServerTotalPages] = useState<number>(
+    initialTotalPages ?? Math.max(1, Math.ceil(member.reviewCount / 24))
+  );
+  const [loadingPage, setLoadingPage] = useState(false);
+  const isFirstServerRender = useRef(true);
   const feedTopRef = useRef<HTMLDivElement | null>(null);
   const [showEmbedModal, setShowEmbedModal] = useState(false);
   const [embedTheme, setEmbedTheme] = useState<"dark" | "light">("dark");
@@ -118,7 +136,59 @@ export function MemberProfileClient({
 
   const PAGE_SIZE = 24;
 
+  useEffect(() => {
+    if (!serverPaginated) return;
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(t);
+  }, [serverPaginated, searchQuery]);
+
+  useEffect(() => {
+    if (!serverPaginated) return;
+    if (isFirstServerRender.current) {
+      isFirstServerRender.current = false;
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingPage(true);
+
+    const qs = new URLSearchParams({
+      page: String(page),
+      limit: String(PAGE_SIZE),
+      tab,
+      tier: tierFilter,
+      sort: sortBy,
+      writtenOnly: String(writtenOnly),
+    });
+    if (debouncedSearch) qs.set("q", debouncedSearch);
+
+    fetch(`/api/members/${member.id}/reviews?${qs.toString()}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setServerReviews(data.items ?? []);
+        setServerTotal(data.total ?? 0);
+        setServerTotalPages(data.totalPages ?? 1);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingPage(false));
+
+    return () => controller.abort();
+  }, [
+    serverPaginated,
+    member.id,
+    page,
+    tab,
+    tierFilter,
+    sortBy,
+    writtenOnly,
+    debouncedSearch,
+  ]);
+
   const filtered = useMemo(() => {
+    if (serverPaginated) return serverReviews;
     const q = searchQuery.trim().toLowerCase();
     const matched = member.reviews.filter((r) => {
       if (tab !== "ALL" && r.title.type !== tab) return false;
@@ -175,15 +245,17 @@ export function MemberProfileClient({
       sorted.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     }
     return sorted;
-  }, [member.reviews, tab, searchQuery, writtenOnly, tierFilter, sortBy]);
+  }, [serverPaginated, serverReviews, member.reviews, tab, searchQuery, writtenOnly, tierFilter, sortBy]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalMatchingCount = serverPaginated ? serverTotal : filtered.length;
+  const totalPages = serverPaginated
+    ? serverTotalPages
+    : Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageStartIndex = (safePage - 1) * PAGE_SIZE;
-  const paginatedReviews = filtered.slice(
-    pageStartIndex,
-    pageStartIndex + PAGE_SIZE
-  );
+  const paginatedReviews = serverPaginated
+    ? serverReviews
+    : filtered.slice(pageStartIndex, pageStartIndex + PAGE_SIZE);
 
   const goToPage = (nextPage: number) => {
     const clamped = Math.max(1, Math.min(totalPages, nextPage));
@@ -789,19 +861,20 @@ export function MemberProfileClient({
                 </button>
               </div>
 
-              {filtered.length > 0 && (
+              {totalMatchingCount > 0 && (
                 <p className="text-[11px] font-semibold text-zinc-500 tabular-nums">
                   Showing {pageStartIndex + 1}–
-                  {Math.min(pageStartIndex + PAGE_SIZE, filtered.length)} of{" "}
-                  <strong className="text-zinc-300">{filtered.length}</strong>{" "}
+                  {Math.min(pageStartIndex + PAGE_SIZE, totalMatchingCount)} of{" "}
+                  <strong className="text-zinc-300">{totalMatchingCount}</strong>{" "}
                   {member.isCritic ? "verdicts" : "reviews"}
+                  {loadingPage ? " · Loading…" : ""}
                 </p>
               )}
             </div>
           </div>
 
           {/* Member Review Feed */}
-          {filtered.length === 0 ? (
+          {totalMatchingCount === 0 && !loadingPage ? (
             <div className="rounded-2xl border border-white/10 bg-[#10131d]/70 p-12 text-center space-y-2">
               <p className="text-base font-bold text-white">
                 No matching verdicts found

@@ -1,7 +1,10 @@
 import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getPublicationHubBySlug } from "@/lib/publications";
+import {
+  getPaginatedPublicationReviews,
+  getPublicationSummaryBySlug,
+} from "@/lib/publications";
 import { PublicationHubClient } from "@/components/PublicationHubClient";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const hub = await getPublicationHubBySlug(slug);
+  const hub = await getPublicationSummaryBySlug(slug);
   if (!hub) {
     return { title: "Publication Not Found — theCineMontage" };
   }
@@ -33,9 +36,24 @@ export default async function PublicationHubPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const hub = await getPublicationHubBySlug(slug);
-  if (!hub) {
+  const summary = await getPublicationSummaryBySlug(slug);
+  if (!summary) {
     notFound();
   }
-  return <PublicationHubClient publication={hub} />;
+
+  const initialPage = await getPaginatedPublicationReviews({
+    contributorIds: summary.contributors.map((c) => c.id),
+    page: 1,
+    pageSize: 24,
+    sort: "release_newest",
+  });
+
+  return (
+    <PublicationHubClient
+      publication={summary}
+      initialReviews={initialPage.items}
+      initialTotal={initialPage.total}
+      initialTotalPages={initialPage.totalPages}
+    />
+  );
 }

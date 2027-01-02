@@ -1,10 +1,8 @@
 import React from "react";
 import Link from "next/link";
 import { Award, Tv, Users, Sparkles } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { PUBLIC_FEED_SELECT, toPublicCardTitle } from "@/lib/serializers";
 import { getVerdict, type MediaType } from "@/lib/scoring";
-import { buildHomeFeed, getReleaseTimestamp } from "@/lib/feed";
+import { getCachedFeedBundle } from "@/lib/feedCache";
 import { getServerTicketRegion } from "@/lib/serverRegion";
 import { InTheatersSpotlightGrid } from "./InTheatersSpotlightGrid";
 import { PosterRow } from "./PosterRow";
@@ -17,36 +15,17 @@ interface CatalogShowcaseProps {
 }
 
 export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
-  const where = mode === "ALL" ? {} : { type: mode };
-  const [allDbTitles, initialRegion] = await Promise.all([
-    prisma.title.findMany({
-      where,
-      select: PUBLIC_FEED_SELECT,
-      orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
-    }),
+  const [bundle, initialRegion] = await Promise.all([
+    getCachedFeedBundle(mode),
     getServerTicketRegion(),
   ]);
 
-  const titles = allDbTitles.map((row) =>
-    toPublicCardTitle(row, { includeCompactSeasons: true })
-  );
-  const feed = buildHomeFeed(titles);
-
-  // Server-precompute default Tonight's Pick (minScore >= 3.5, any platform/mood)
-  // so jumping to #tonights-pick renders 4 real cards immediately with zero loading flash.
-  const initialTonightsCandidates =
-    mode === "ALL"
-      ? titles
-          .filter((t) => !t.isUpcoming && t.foundersCutScore >= 3.5)
-          .sort((a, b) => {
-            if (Math.abs(b.foundersCutScore - a.foundersCutScore) > 1e-6) {
-              return b.foundersCutScore - a.foundersCutScore;
-            }
-            return getReleaseTimestamp(b) - getReleaseTimestamp(a);
-          })
-      : [];
-  const initialTonightsPicks = initialTonightsCandidates.slice(0, 24);
-  const initialTonightsTotal = initialTonightsCandidates.length;
+  const {
+    feed,
+    totalCount,
+    tonightsPicks: initialTonightsPicks,
+    tonightsTotal: initialTonightsTotal,
+  } = bundle;
 
   const isMovieOnly = mode === "MOVIE";
   const isSeriesOnly = mode === "TV_SERIES";
@@ -107,7 +86,7 @@ export async function CatalogShowcase({ mode }: CatalogShowcaseProps) {
 
   return (
     <div className="pb-12">
-      {titles.length === 0 ? (
+      {totalCount === 0 ? (
         <section className="pt-32 pb-20 px-6 text-center max-w-2xl mx-auto">
           <h1 className="text-4xl font-black text-white">
             {isMovieOnly

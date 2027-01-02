@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Loader2,
   Search,
   Star,
   Users,
@@ -17,85 +18,77 @@ import {
 import { UserAvatar } from "./UserAvatar";
 import { formatScore } from "@/lib/scoring";
 import { withCriticReferralUtm } from "@/lib/critics";
-import type { PublicationHubDTO } from "@/lib/publications";
-
-type SortMode =
-  | "release_newest"
-  | "release_oldest"
-  | "newest_reviewed"
-  | "highest"
-  | "lowest";
+import type {
+  PublicationReviewDTO,
+  PublicationReviewSort,
+  PublicationSummaryDTO,
+} from "@/lib/publications";
 
 const PAGE_SIZE = 24;
 
-function getReleaseTimestamp(releaseDate: string | null, releaseYear: number): number {
-  if (releaseDate) {
-    const ms = Date.parse(releaseDate);
-    if (!Number.isNaN(ms)) return ms;
-  }
-  return Date.UTC(releaseYear, 0, 1);
-}
-
 export function PublicationHubClient({
   publication,
+  initialReviews,
+  initialTotal,
+  initialTotalPages,
 }: {
-  publication: PublicationHubDTO;
+  publication: PublicationSummaryDTO;
+  initialReviews: PublicationReviewDTO[];
+  initialTotal: number;
+  initialTotalPages: number;
 }) {
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [mediaTab, setMediaTab] = useState<"ALL" | "MOVIE" | "TV_SERIES">("ALL");
   const [selectedWriterId, setSelectedWriterId] = useState<string>("ALL");
-  const [sortBy, setSortBy] = useState<SortMode>("release_newest");
+  const [sortBy, setSortBy] = useState<PublicationReviewSort>("release_newest");
   const [page, setPage] = useState(1);
 
-  const filteredReviews = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const matched = publication.reviews.filter((r) => {
-      if (mediaTab !== "ALL" && r.title.type !== mediaTab) return false;
-      if (selectedWriterId !== "ALL" && r.writer.id !== selectedWriterId) return false;
-      if (q) {
-        const hitTitle = r.title.title.toLowerCase().includes(q);
-        const hitWriter = r.writer.name.toLowerCase().includes(q);
-        const hitComment = (r.comment ?? "").toLowerCase().includes(q);
-        if (!hitTitle && !hitWriter && !hitComment) return false;
-      }
-      return true;
-    });
+  const [reviews, setReviews] = useState<PublicationReviewDTO[]>(initialReviews);
+  const [total, setTotal] = useState<number>(initialTotal);
+  const [totalPages, setTotalPages] = useState<number>(initialTotalPages);
+  const [loadingPage, setLoadingPage] = useState(false);
 
-    const sorted = [...matched];
-    sorted.sort((a, b) => {
-      if (sortBy === "release_newest") {
-        const diff =
-          getReleaseTimestamp(b.title.releaseDate, b.title.releaseYear) -
-          getReleaseTimestamp(a.title.releaseDate, a.title.releaseYear);
-        return diff !== 0 ? diff : Date.parse(b.createdAt) - Date.parse(a.createdAt);
-      }
-      if (sortBy === "release_oldest") {
-        const diff =
-          getReleaseTimestamp(a.title.releaseDate, a.title.releaseYear) -
-          getReleaseTimestamp(b.title.releaseDate, b.title.releaseYear);
-        return diff !== 0 ? diff : Date.parse(a.createdAt) - Date.parse(b.createdAt);
-      }
-      if (sortBy === "newest_reviewed") {
-        return Date.parse(b.createdAt) - Date.parse(a.createdAt);
-      }
-      if (sortBy === "highest") {
-        return b.score !== a.score
-          ? b.score - a.score
-          : Date.parse(b.createdAt) - Date.parse(a.createdAt);
-      }
-      return a.score !== b.score
-        ? a.score - b.score
-        : Date.parse(b.createdAt) - Date.parse(a.createdAt);
-    });
-    return sorted;
-  }, [publication.reviews, search, mediaTab, selectedWriterId, sortBy]);
+  const isFirstRender = useRef(true);
 
-  const totalPages = Math.max(1, Math.ceil(filteredReviews.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageReviews = filteredReviews.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  );
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingPage(true);
+
+    const qs = new URLSearchParams({
+      page: String(page),
+      limit: String(PAGE_SIZE),
+      type: mediaTab,
+      writer: selectedWriterId,
+      sort: sortBy,
+    });
+    if (debouncedSearch) qs.set("q", debouncedSearch);
+
+    fetch(`/api/publications/${publication.slug}/reviews?${qs.toString()}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setReviews(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setTotalPages(data.totalPages ?? 1);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingPage(false));
+
+    return () => controller.abort();
+  }, [publication.slug, page, mediaTab, selectedWriterId, sortBy, debouncedSearch]);
 
   const initials = publication.name
     .split(/\s+/)
@@ -253,7 +246,7 @@ export function PublicationHubClient({
                           <Star className="h-3 w-3 shrink-0 fill-purple-400 text-purple-300" />
                         </p>
                         <p className="text-[11px] text-zinc-400">
-                          {writer.reviewCount}{" "}
+                          {writer.reviewCount.toLocaleString()}{" "}
                           {writer.reviewCount === 1 ? "verdict" : "verdicts"}
                           {writer.avgScore !== null
                             ? ` · Avg ${formatScore(writer.avgScore)}/5`
@@ -300,7 +293,7 @@ export function PublicationHubClient({
         )}
       </section>
 
-      {/* Unified Reviews Archive */}
+      {/* Unified Server-Paginated Reviews Archive */}
       <section className="space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -309,8 +302,11 @@ export function PublicationHubClient({
               Published Verdicts
             </h2>
             <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-bold text-zinc-200 tabular-nums">
-              {filteredReviews.length.toLocaleString()}
+              {total.toLocaleString()}
             </span>
+            {loadingPage && (
+              <Loader2 className="h-4 w-4 animate-spin text-purple-300" />
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +350,7 @@ export function PublicationHubClient({
             <select
               value={sortBy}
               onChange={(e) => {
-                setSortBy(e.target.value as SortMode);
+                setSortBy(e.target.value as PublicationReviewSort);
                 setPage(1);
               }}
               aria-label="Sort publication verdicts"
@@ -369,24 +365,26 @@ export function PublicationHubClient({
           </div>
         </div>
 
-        {pageReviews.length === 0 ? (
+        {reviews.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-[#10131d] py-12 text-center text-xs text-zinc-400">
             No verdicts match the current filter.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {pageReviews.map((rev) => (
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 gap-3.5 transition-opacity ${
+              loadingPage ? "opacity-60" : "opacity-100"
+            }`}
+          >
+            {reviews.map((rev) => (
               <article
                 key={rev.id}
                 className="rounded-2xl border border-white/10 bg-[#10131d] p-4 hover:border-purple-400/35 transition flex gap-3.5"
               >
-                <Link
-                  href={`/title/${rev.title.slug}`}
-                  className="shrink-0"
-                >
+                <Link href={`/title/${rev.title.slug}`} className="shrink-0">
                   <img
                     src={rev.title.posterUrl}
                     alt={rev.title.title}
+                    loading="lazy"
                     className="h-28 w-20 rounded-xl object-cover border border-white/10"
                   />
                 </Link>
@@ -451,7 +449,7 @@ export function PublicationHubClient({
           <div className="flex items-center justify-center gap-3 pt-3">
             <button
               type="button"
-              disabled={safePage <= 1}
+              disabled={page <= 1 || loadingPage}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-zinc-200 hover:border-purple-400/50 hover:text-white disabled:opacity-35 transition cursor-pointer"
             >
@@ -459,11 +457,11 @@ export function PublicationHubClient({
               Prev
             </button>
             <span className="text-xs font-bold text-zinc-400 tabular-nums">
-              Page {safePage} of {totalPages}
+              Page {page} of {totalPages}
             </span>
             <button
               type="button"
-              disabled={safePage >= totalPages}
+              disabled={page >= totalPages || loadingPage}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-zinc-200 hover:border-purple-400/50 hover:text-white disabled:opacity-35 transition cursor-pointer"
             >
