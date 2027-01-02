@@ -20,8 +20,12 @@ function getJwtSecretBytes(): Uint8Array | null {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // 1. Origin/CSRF check on browser state-changing API requests
-  if (pathname.startsWith("/api/") && MUTATING_METHODS.has(request.method)) {
+  // 1. Origin/CSRF check on browser state-changing API requests (skip /api/v1/* which uses Bearer API keys, never cookies)
+  if (
+    pathname.startsWith("/api/") &&
+    !pathname.startsWith("/api/v1/") &&
+    MUTATING_METHODS.has(request.method)
+  ) {
     const origin = request.headers.get("origin");
     const host = request.headers.get("host");
     if (origin && host) {

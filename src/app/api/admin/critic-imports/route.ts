@@ -38,6 +38,9 @@ export async function GET() {
         mediaType: item.mediaType,
         seasonNumber: item.seasonNumber,
         releaseYear: item.releaseYear,
+        imdbId: item.imdbId,
+        tmdbId: item.tmdbId,
+        origin: item.origin,
         originalRating: item.originalRating,
         score: item.score,
         excerpt: item.excerpt,
@@ -73,6 +76,13 @@ export async function PATCH(request: Request) {
       await prisma.pendingCriticImport.update({
         where: { id },
         data: { status: "DISMISSED" },
+      });
+      await prisma.criticApiSubmission.updateMany({
+        where: { pendingImportId: id },
+        data: {
+          status: "DISMISSED",
+          statusMessage: "Dismissed by editorial team.",
+        },
       });
       return NextResponse.json({ ok: true });
     }
@@ -111,6 +121,8 @@ export async function POST() {
         title: true,
         type: true,
         releaseYear: true,
+        imdbId: true,
+        tmdbId: true,
         seasons: true,
       },
     });

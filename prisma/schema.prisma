@@ -24,6 +24,19 @@ enum CriticApplicationStatus {
   REVOKED
 }
 
+enum CriticApiKeyMode {
+  DRY_RUN_ONLY
+  LIVE
+}
+
+enum CriticApiSubmissionStatus {
+  PUBLISHED
+  SKIPPED
+  QUEUED
+  NEEDS_VERIFICATION
+  DISMISSED
+}
+
 model User {
   id                        String             @id @default(cuid())
   email                     String             @unique
@@ -64,6 +77,8 @@ model User {
   diaryEntries         WatchDiaryEntry[]
   criticApplications   CriticApplication[]
   pendingCriticImports PendingCriticImport[]
+  criticApiKeys        CriticApiKey[]
+  criticApiSubmissions CriticApiSubmission[]
 }
 
 model CriticApplication {
@@ -155,6 +170,7 @@ model Title {
   interestedUsers       UpcomingInterest[]
   notifications         Notification[]
   diaryEntries          WatchDiaryEntry[]
+  criticApiSubmissions  CriticApiSubmission[]
 
   @@unique([tmdbId, type])
   @@index([type])
@@ -186,27 +202,86 @@ model RoomReview {
 }
 
 model PendingCriticImport {
-  id             String     @id @default(cuid())
+  id             String               @id @default(cuid())
   userId         String
   sourceUrl      String
   rawTitle       String
   extractedTitle String
   mediaType      MediaType?
-  seasonNumber   Int        @default(0)
+  seasonNumber   Int                  @default(0)
   releaseYear    Int?
+  imdbId         String?
+  tmdbId         Int?
+  origin         String               @default("IMPORTER") // IMPORTER | CSV | API
   originalRating String?
   score          Float?
   excerpt        String?
   publishedAt    DateTime?
-  status         String     @default("PENDING") // PENDING | ATTACHED | DISMISSED
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  status         String               @default("PENDING") // PENDING | ATTACHED | DISMISSED
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiSubmission CriticApiSubmission?
 
   @@unique([userId, sourceUrl])
   @@index([userId, status])
   @@index([status, createdAt])
+  @@index([imdbId])
+  @@index([tmdbId])
+}
+
+model CriticApiKey {
+  id         String           @id @default(cuid())
+  userId     String
+  label      String
+  keyPrefix  String
+  keyHash    String           @unique
+  mode       CriticApiKeyMode @default(DRY_RUN_ONLY)
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  submissions CriticApiSubmission[]
+
+  @@index([userId])
+  @@index([revokedAt])
+}
+
+model CriticApiSubmission {
+  id              String                    @id @default(cuid())
+  userId          String
+  apiKeyId        String
+  idempotencyKey  String?
+  imdbId          String?
+  tmdbId          Int?
+  rawTitle        String
+  mediaType       MediaType?
+  seasonNumber    Int                       @default(0)
+  releaseYear     Int?
+  score           Float
+  reviewUrl       String?
+  excerpt         String?
+  publishedAt     DateTime?
+  status          CriticApiSubmissionStatus
+  statusMessage   String?
+  titleId         String?
+  reviewId        String?
+  pendingImportId String?                   @unique
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiKey        CriticApiKey         @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  title         Title?               @relation(fields: [titleId], references: [id], onDelete: SetNull)
+  pendingImport PendingCriticImport? @relation(fields: [pendingImportId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([apiKeyId, createdAt])
+  @@index([status])
 }
 
 model DailyTrafficStat {

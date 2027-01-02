@@ -7,10 +7,13 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  KeyRound,
   Link2,
   Loader2,
   Pencil,
+  Plus,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Star,
@@ -62,9 +65,48 @@ interface PendingCriticTitleItem {
   mediaType: "MOVIE" | "TV_SERIES" | null;
   seasonNumber: number;
   releaseYear: number | null;
+  imdbId: string | null;
+  tmdbId: number | null;
+  origin: string;
   originalRating: string | null;
   score: number | null;
   excerpt: string | null;
+  createdAt: string;
+}
+
+interface AdminCriticApiKeyItem {
+  id: string;
+  userId: string;
+  criticName: string;
+  criticEmail: string;
+  criticPublication: string | null;
+  criticActive: boolean;
+  label: string;
+  keyPrefix: string;
+  mode: "DRY_RUN_ONLY" | "LIVE";
+  totalSubmissions: number;
+  todayWrites: number;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+interface AdminCriticApiSubmissionItem {
+  id: string;
+  criticName: string;
+  criticPublication: string | null;
+  keyLabel: string;
+  keyPrefix: string;
+  rawTitle: string;
+  imdbId: string | null;
+  tmdbId: number | null;
+  mediaType: "MOVIE" | "TV_SERIES" | null;
+  seasonNumber: number;
+  score: number;
+  status: "PUBLISHED" | "SKIPPED" | "QUEUED" | "NEEDS_VERIFICATION" | "DISMISSED";
+  statusMessage: string | null;
+  titleSlug: string | null;
+  matchedTitle: string | null;
   createdAt: string;
 }
 
@@ -72,6 +114,19 @@ export function AdminCriticsPanel() {
   const [applications, setApplications] = useState<AdminCriticApplication[]>([]);
   const [approvedCritics, setApprovedCritics] = useState<ApprovedCriticItem[]>([]);
   const [pendingImports, setPendingImports] = useState<PendingCriticTitleItem[]>([]);
+  const [apiKeys, setApiKeys] = useState<AdminCriticApiKeyItem[]>([]);
+  const [recentApiSubmissions, setRecentApiSubmissions] = useState<AdminCriticApiSubmissionItem[]>([]);
+  const [apiDailyWriteLimit, setApiDailyWriteLimit] = useState(200);
+  const [newKeyUserId, setNewKeyUserId] = useState("");
+  const [newKeyLabel, setNewKeyLabel] = useState("Production Studio");
+  const [newlyIssuedKey, setNewlyIssuedKey] = useState<{
+    rawKey: string;
+    criticName: string;
+    label: string;
+    mode: "DRY_RUN_ONLY" | "LIVE";
+  } | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [issuingKey, setIssuingKey] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncingQueue, setSyncingQueue] = useState(false);
@@ -84,23 +139,117 @@ export function AdminCriticsPanel() {
   const loadCritics = useCallback(async () => {
     setLoading(true);
     try {
-      const [criticsRes, queueRes] = await Promise.all([
+      const [criticsRes, queueRes, apiKeysRes] = await Promise.all([
         fetch("/api/admin/critics", { cache: "no-store" }),
         fetch("/api/admin/critic-imports", { cache: "no-store" }),
+        fetch("/api/admin/critics/api-keys", { cache: "no-store" }),
       ]);
       if (criticsRes.ok) {
         const data = await criticsRes.json();
         setApplications(data.applications ?? []);
-        setApprovedCritics(data.approvedCritics ?? []);
+        const criticsList: ApprovedCriticItem[] = data.approvedCritics ?? [];
+        setApprovedCritics(criticsList);
+        setNewKeyUserId((prev) => prev || criticsList[0]?.userId || "");
       }
       if (queueRes.ok) {
         const qData = await queueRes.json();
         setPendingImports(qData.items ?? []);
       }
+      if (apiKeysRes.ok) {
+        const kData = await apiKeysRes.json();
+        setApiKeys(kData.keys ?? []);
+        setRecentApiSubmissions(kData.recentSubmissions ?? []);
+        if (typeof kData.dailyWriteLimit === "number") {
+          setApiDailyWriteLimit(kData.dailyWriteLimit);
+        }
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleGenerateApiKey = async () => {
+    if (!newKeyUserId) return;
+    setIssuingKey(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/critics/api-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: newKeyUserId,
+          label: newKeyLabel.trim() || "Production Studio",
+          mode: "DRY_RUN_ONLY",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to generate API key.");
+        return;
+      }
+      setNewlyIssuedKey({
+        rawKey: data.rawKey,
+        criticName: data.key.criticName,
+        label: data.key.label,
+        mode: data.key.mode,
+      });
+      setCopiedKey(false);
+      setFeedback(
+        `Issued sandbox (DRY_RUN_ONLY) API key for ${data.key.criticName}. Copy it now — it will not be shown again.`
+      );
+      await loadCritics();
+    } catch {
+      setError("Network error while generating API key.");
+    } finally {
+      setIssuingKey(false);
+    }
+  };
+
+  const handleApiKeyAction = async (
+    id: string,
+    action: "SET_LIVE" | "SET_DRY_RUN" | "REVOKE"
+  ) => {
+    if (
+      action === "REVOKE" &&
+      !window.confirm("Revoke this API key immediately? Requests using it will fail instantly.")
+    ) {
+      return;
+    }
+    if (
+      action === "SET_LIVE" &&
+      !window.confirm("Switch this API key to LIVE mode? It will be allowed to publish Approved Critic verdicts directly to production.")
+    ) {
+      return;
+    }
+    setBusyId(`apikey-${id}`);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/critics/api-keys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update API key.");
+        return;
+      }
+      setFeedback(
+        action === "REVOKE"
+          ? "API key revoked immediately."
+          : action === "SET_LIVE"
+            ? "API key switched to LIVE mode."
+            : "API key switched back to DRY_RUN_ONLY sandbox mode."
+      );
+      await loadCritics();
+    } catch {
+      setError("Network error while updating API key.");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleDismissPendingImport = async (id: string) => {
     setBusyId(id);
@@ -596,6 +745,267 @@ export function AdminCriticsPanel() {
         </div>
       )}
 
+      {/* Critic Publish API v1 — Key Management & Audit Log */}
+      {approvedCritics.length > 0 && (
+        <div className="pt-4 border-t border-white/10 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-sky-300" />
+                Critic Publish API v1 Keys ({apiKeys.filter((k) => !k.revokedAt).length} active)
+              </h3>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Issue revocable Bearer keys for external critic studios. Every new key starts in{" "}
+                <strong className="text-amber-300">DRY_RUN_ONLY</strong> sandbox mode (zero DB writes) until you flip it to{" "}
+                <strong className="text-emerald-300">LIVE</strong>. Rate-limited to 30 req/min &amp; {apiDailyWriteLimit} writes/day.
+              </p>
+            </div>
+          </div>
+
+          {/* Issue New Key Form */}
+          <div className="rounded-xl border border-white/10 bg-[#08090d] p-3.5 flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
+            <div className="flex-1 min-w-0">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Approved Critic
+              </label>
+              <select
+                value={newKeyUserId}
+                onChange={(e) => setNewKeyUserId(e.target.value)}
+                className="w-full rounded-lg border border-white/15 bg-[#10131d] px-2.5 py-2 text-xs text-white focus:border-yellow-400 focus:outline-none"
+              >
+                {approvedCritics.map((c) => (
+                  <option key={c.userId} value={c.userId}>
+                    {c.name}
+                    {c.publication ? ` (${c.publication})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:w-52">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Key Label
+              </label>
+              <input
+                type="text"
+                value={newKeyLabel}
+                onChange={(e) => setNewKeyLabel(e.target.value)}
+                placeholder="Production Studio"
+                maxLength={80}
+                className="w-full rounded-lg border border-white/15 bg-[#10131d] px-2.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={issuingKey || !newKeyUserId}
+              onClick={handleGenerateApiKey}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-black text-black hover:bg-sky-400 disabled:opacity-50 transition cursor-pointer shrink-0"
+            >
+              {issuingKey ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              Generate Sandbox Key
+            </button>
+          </div>
+
+          {/* One-Time Key Display Banner */}
+          {newlyIssuedKey && (
+            <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-amber-200">
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  Copy this API key now — it is hashed in PostgreSQL and cannot be viewed again!
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNewlyIssuedKey(null)}
+                  className="text-[11px] font-bold text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <p className="text-[11px] text-amber-100/80">
+                Issued to <strong>{newlyIssuedKey.criticName}</strong> ({newlyIssuedKey.label}) in{" "}
+                <strong>{newlyIssuedKey.mode}</strong> mode:
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 overflow-x-auto rounded-lg border border-amber-400/35 bg-black/60 px-3 py-2 text-xs font-mono text-amber-200 select-all">
+                  {newlyIssuedKey.rawKey}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(newlyIssuedKey.rawKey);
+                    setCopiedKey(true);
+                    setTimeout(() => setCopiedKey(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-2 text-xs font-black text-black hover:bg-amber-300 transition cursor-pointer shrink-0"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedKey ? "Copied!" : "Copy Key"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Issued Keys List */}
+          {apiKeys.length > 0 && (
+            <div className="space-y-2">
+              {apiKeys.map((k) => {
+                const isBusy = busyId === `apikey-${k.id}`;
+                const isRevoked = Boolean(k.revokedAt);
+                return (
+                  <div
+                    key={k.id}
+                    className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      isRevoked
+                        ? "border-white/5 bg-black/30 opacity-60"
+                        : k.mode === "LIVE"
+                          ? "border-emerald-400/30 bg-[#08090d]"
+                          : "border-amber-400/25 bg-[#08090d]"
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-white">
+                          {k.criticName}
+                        </span>
+                        {k.criticPublication && (
+                          <span className="text-[11px] text-zinc-400">
+                            ({k.criticPublication})
+                          </span>
+                        )}
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-zinc-200">
+                          {k.keyPrefix}…
+                        </span>
+                        <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
+                          {k.label}
+                        </span>
+                        {isRevoked ? (
+                          <span className="rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-extrabold text-rose-300">
+                            REVOKED
+                          </span>
+                        ) : k.mode === "LIVE" ? (
+                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                            LIVE
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
+                            DRY_RUN_ONLY
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-zinc-400">
+                        Today: {k.todayWrites}/{apiDailyWriteLimit} writes · Total: {k.totalSubmissions} ·{" "}
+                        {k.lastUsedAt
+                          ? `Last used ${new Date(k.lastUsedAt).toLocaleString()}`
+                          : "Never used yet"}
+                      </p>
+                    </div>
+
+                    {!isRevoked && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {k.mode === "DRY_RUN_ONLY" ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleApiKeyAction(k.id, "SET_LIVE")}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-emerald-500 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                            Switch to LIVE
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleApiKeyAction(k.id, "SET_DRY_RUN")}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            Back to Sandbox
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleApiKeyAction(k.id, "REVOKE")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Revoke
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Recent API Submissions Audit Log */}
+          {recentApiSubmissions.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
+                Recent Live API Submissions ({recentApiSubmissions.length})
+              </p>
+              <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
+                {recentApiSubmissions.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase ${
+                          sub.status === "PUBLISHED"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : sub.status === "QUEUED"
+                              ? "bg-sky-500/20 text-sky-300"
+                              : sub.status === "NEEDS_VERIFICATION"
+                                ? "bg-amber-500/20 text-amber-200"
+                                : "bg-white/10 text-zinc-300"
+                        }`}
+                      >
+                        {sub.status}
+                      </span>
+                      {sub.titleSlug ? (
+                        <Link
+                          href={`/title/${sub.titleSlug}`}
+                          className="font-bold text-white hover:text-yellow-300 transition truncate"
+                        >
+                          {sub.matchedTitle || sub.rawTitle}
+                        </Link>
+                      ) : (
+                        <span className="font-bold text-white truncate">
+                          {sub.rawTitle}
+                        </span>
+                      )}
+                      <span className="text-purple-200 font-bold">
+                        {formatScore(sub.score)}/5
+                      </span>
+                      {sub.imdbId && (
+                        <span className="font-mono text-[10px] text-zinc-400">
+                          {sub.imdbId}
+                        </span>
+                      )}
+                      {sub.tmdbId && (
+                        <span className="font-mono text-[10px] text-zinc-400">
+                          TMDB:{sub.tmdbId}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-zinc-500 shrink-0">
+                      {sub.criticName} · {new Date(sub.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Pending Critic Title Requests Queue (Titles Critics Reviewed That Aren't in Our DB Yet) */}
       <div className="pt-4 border-t border-white/10 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -656,6 +1066,21 @@ export function AdminCriticsPanel() {
                         S{item.seasonNumber}
                       </span>
                     )}
+                    {item.origin === "API" && (
+                      <span className="rounded bg-sky-500/20 border border-sky-400/35 px-1.5 py-0.5 text-[10px] font-black text-sky-200">
+                        API
+                      </span>
+                    )}
+                    {item.imdbId && (
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-zinc-300">
+                        {item.imdbId}
+                      </span>
+                    )}
+                    {item.tmdbId && (
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-zinc-300">
+                        TMDB:{item.tmdbId}
+                      </span>
+                    )}
                     {item.score !== null && (
                       <span className="rounded bg-purple-500/20 border border-purple-400/35 px-1.5 py-0.5 text-[10px] font-black text-purple-200">
                         {formatScore(item.score)} / 5
@@ -683,6 +1108,10 @@ export function AdminCriticsPanel() {
                       <ExternalLink className="h-3 w-3" />
                       Source review
                     </a>
+                  ) : item.origin === "API" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                      Queued via Critic Publish API
+                    </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">
                       Queued from CSV / Spreadsheet

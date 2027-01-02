@@ -1953,6 +1953,8 @@ export async function attachPendingCriticImportsForTitle(title: {
   title: string;
   type: MediaType | string;
   releaseYear: number;
+  imdbId?: string | null;
+  tmdbId?: number | null;
   seasons?: unknown;
 }): Promise<number> {
   const pendingRows = await prisma.pendingCriticImport.findMany({
@@ -1963,6 +1965,8 @@ export async function attachPendingCriticImportsForTitle(title: {
   });
   if (pendingRows.length === 0) return 0;
 
+  const targetImdb = title.imdbId?.trim().toLowerCase() ?? null;
+  const targetTmdb = typeof title.tmdbId === "number" ? title.tmdbId : null;
   const targetNorm = normalizeForMatching(title.title);
   const targetNoArt = stripLeadingArticle(targetNorm);
   const parsedSeasons =
@@ -1971,6 +1975,24 @@ export async function attachPendingCriticImportsForTitle(title: {
   const matching = pendingRows.filter((row) => {
     if (!row.user.isCritic) return false;
     if (row.mediaType && row.mediaType !== title.type) return false;
+
+    // Strict ID-only matching for API-queued items (or any item carrying imdbId/tmdbId)
+    if (row.origin === "API" || row.imdbId || row.tmdbId) {
+      if (row.imdbId && targetImdb && row.imdbId.trim().toLowerCase() === targetImdb) {
+        return true;
+      }
+      if (
+        row.tmdbId !== null &&
+        targetTmdb !== null &&
+        row.tmdbId === targetTmdb &&
+        (!row.mediaType || row.mediaType === title.type)
+      ) {
+        return true;
+      }
+      // Never fuzzy-match API rows by title text
+      return false;
+    }
+
     if (
       row.releaseYear &&
       Math.abs(row.releaseYear - title.releaseYear) > 2
@@ -2022,12 +2044,14 @@ export async function attachPendingCriticImportsForTitle(title: {
         : 0;
 
     const cleanComment = row.excerpt
-      ? isHttpExternalUrl
-        ? row.excerpt.slice(0, 360)
-        : row.excerpt.slice(0, 10000)
+      ? row.origin === "API"
+        ? row.excerpt.slice(0, 1500)
+        : isHttpExternalUrl
+          ? row.excerpt.slice(0, 360)
+          : row.excerpt.slice(0, 10000)
       : null;
 
-    await prisma.roomReview.upsert({
+    const upsertedReview = await prisma.roomReview.upsert({
       where: {
         titleId_userId_seasonNumber: {
           titleId: title.id,
@@ -2047,13 +2071,27 @@ export async function attachPendingCriticImportsForTitle(title: {
         score: row.score,
         comment: cleanComment,
         externalReviewUrl: isHttpExternalUrl ? row.sourceUrl : null,
+        ...(row.publishedAt ? { createdAt: row.publishedAt } : {}),
       },
+      select: { id: true },
     });
 
     await prisma.pendingCriticImport.update({
       where: { id: row.id },
       data: { status: "ATTACHED" },
     });
+
+    // If this queued row came from the Critic Publish API, promote its tracking status to PUBLISHED!
+    await prisma.criticApiSubmission.updateMany({
+      where: { pendingImportId: row.id },
+      data: {
+        status: "PUBLISHED",
+        titleId: title.id,
+        reviewId: upsertedReview.id,
+        statusMessage: "Title added to catalog and verdict published live.",
+      },
+    });
+
     attachedCount += 1;
   }
 
