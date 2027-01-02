@@ -483,7 +483,7 @@ struct RoomReviewDTO: Codable, Hashable, Identifiable {
               let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http" else { return nil }
-        return url
+        return CineReferralUTM.append(to: url)
     }
     var externalHostLabel: String? {
         guard let host = resolvedExternalReviewURL?.host?.lowercased() else { return nil }
@@ -644,7 +644,7 @@ struct CriticPortfolioLinkDTO: Codable, Hashable, Identifiable {
         guard let parsed = URL(string: url),
               let scheme = parsed.scheme?.lowercased(),
               scheme == "https" || scheme == "http" else { return nil }
-        return parsed
+        return CineReferralUTM.append(to: parsed)
     }
 }
 
@@ -872,7 +872,7 @@ struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {
               let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http" else { return nil }
-        return url
+        return CineReferralUTM.append(to: url)
     }
 }
 
@@ -1272,4 +1272,145 @@ enum CineSearchMatcher {
         }
         return Array(scored.prefix(limit).map(\.item))
     }
+}
+
+// MARK: - Outbound Critic & News Referral UTM Helper (v1.12 Parity)
+
+enum CineReferralUTM {
+    static func append(to url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return url
+        }
+        var items = components.queryItems ?? []
+        if !items.contains(where: { $0.name.lowercased() == "utm_source" }) {
+            items.append(URLQueryItem(name: "utm_source", value: "thecinemontage"))
+        }
+        if !items.contains(where: { $0.name.lowercased() == "utm_medium" }) {
+            items.append(URLQueryItem(name: "utm_medium", value: "referral"))
+        }
+        components.queryItems = items
+        return components.url ?? url
+    }
+}
+
+// MARK: - Cinema & TV News DTOs (v1.12)
+
+struct NewsCategoryDTO: Codable, Hashable, Identifiable {
+    var id: String { key }
+    let key: String
+    let label: String
+    let shortLabel: String?
+    let description: String?
+}
+
+struct NewsMatchedTitleDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let slug: String
+    let title: String
+    let type: MediaType
+    let releaseYear: Int
+    let posterUrl: String
+    let backdropUrl: String?
+    let genres: [String]?
+    let isUpcoming: Bool
+    let hasFoundersCut: Bool
+    let foundersCutScore: Double
+    let criticScore: Double?
+    let criticReviewCount: Int?
+    let roomScore: Double?
+    let roomReviewCount: Int?
+    let verdictLabel: String?
+
+    var criticCount: Int { criticReviewCount ?? 0 }
+    var roomCount: Int { roomReviewCount ?? 0 }
+    var genresList: [String] { genres ?? [] }
+
+    var showCriticScore: Bool {
+        guard let s = criticScore else { return false }
+        return criticCount > 0 && s >= 0
+    }
+
+    var showRoomScore: Bool {
+        guard !isUpcoming, let s = roomScore else { return false }
+        return roomCount > 0 && s >= 0
+    }
+}
+
+struct NewsItemDTO: Codable, Hashable, Identifiable {
+    let id: String
+    let url: String
+    let outboundUrl: String
+    let headline: String
+    let teaser: String?
+    let sourceName: String
+    let sourceHost: String
+    let category: String
+    let topicTag: String?
+    let publishedAt: String
+    let matchedTitle: NewsMatchedTitleDTO?
+
+    var destinationURL: URL? {
+        if let direct = URL(string: outboundUrl) { return direct }
+        if let fallback = URL(string: url) { return CineReferralUTM.append(to: fallback) }
+        return nil
+    }
+
+    var relativeTime: String {
+        guard let date = CineDateFormatters.parseISO(publishedAt) else { return "" }
+        let diff = max(0, Date().timeIntervalSince(date))
+        let mins = Int(diff / 60)
+        if mins < 1 { return "Just now" }
+        if mins < 60 { return "\(mins)m ago" }
+        let hrs = mins / 60
+        if hrs < 24 { return "\(hrs)h ago" }
+        let days = hrs / 24
+        if days < 7 { return "\(days)d ago" }
+        return CineDateFormatters.formatShortMonthDay(date)
+    }
+
+    var sourceInitials: String {
+        let stripped = sourceName.replacingOccurrences(
+            of: "^the\\s+",
+            with: "",
+            options: [.regularExpression, .caseInsensitive]
+        )
+        let words = stripped.split(separator: " ").filter { !$0.isEmpty }
+        if words.isEmpty { return "N" }
+        if words.count == 1 { return String(words[0].prefix(2)).uppercased() }
+        let first = words[0].first.map(String.init) ?? ""
+        let second = words[1].first.map(String.init) ?? ""
+        return (first + second).uppercased()
+    }
+}
+
+struct NewsSpotlightClusterDTO: Codable, Hashable, Identifiable {
+    var id: String { title.id }
+    let title: NewsMatchedTitleDTO
+    let leadStory: NewsItemDTO
+    let relatedStories: [NewsItemDTO]
+    let totalStories: Int
+}
+
+struct NewsSectionBriefingDTO: Codable, Hashable, Identifiable {
+    var id: String { category }
+    let category: String
+    let label: String
+    let totalCount: Int
+    let stories: [NewsItemDTO]
+}
+
+struct NewsFeedResponse: Codable {
+    let items: [NewsItemDTO]
+    let spotlightClusters: [NewsSpotlightClusterDTO]?
+    let partnerDispatches: [NewsItemDTO]?
+    let sectionBriefings: [NewsSectionBriefingDTO]?
+    let categories: [NewsCategoryDTO]?
+    let categoryCounts: [String: Int]?
+    let total: Int
+    let page: Int
+    let pageSize: Int
+    let hasMore: Bool
+    let lastSyncedAt: String?
 }

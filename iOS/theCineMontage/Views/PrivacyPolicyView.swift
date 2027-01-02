@@ -32,13 +32,18 @@ struct PrivacyPolicyView: View {
                 )
 
                 section(
-                    "4. Security & Storage",
+                    "4. Content Ownership & Zero AI Training",
+                    "Members and Approved Critics retain 100% copyright and ownership of their reviews. We never republish full external articles, honor instant permanent removal with zero retention, and never use member or critic reviews to train, fine-tune, or feed AI models."
+                )
+
+                section(
+                    "5. Security & Storage",
                     "Your iOS session token is stored securely in the Apple Keychain, passwords are salted and hashed with bcrypt, and all API communication uses HTTPS."
                 )
 
                 section(
-                    "5. Contact",
-                    "Questions or data requests: parth.sarvan@icloud.com"
+                    "6. Contact",
+                    "Questions, publisher feed requests, or data requests: parth.sarvan@icloud.com"
                 )
 
                 if let url = URL(string: "https://thecinemontage.com/privacy") {

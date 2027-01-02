@@ -21,7 +21,7 @@ struct RootTabView: View {
         case home
         case theaters
         case critics
-        case why
+        case news
         case more
     }
 
@@ -263,8 +263,10 @@ struct RootTabView: View {
             selectedTab = .home
         case "book-tickets":
             selectedTab = .theaters
-        case "critics", "for-critics":
+        case "critics", "for-critics", "publication":
             selectedTab = .critics
+        case "news":
+            selectedTab = .news
         case "explore":
             appState.showExploreSheet = true
         case "account":
@@ -272,7 +274,7 @@ struct RootTabView: View {
         case "founder":
             showFounderSheet = true
         case "why-cinemontage", "methodology":
-            selectedTab = .why
+            showWhySheet = true
         case "wrapped":
             appState.showWrappedSheet = true
         case "member":
@@ -344,10 +346,8 @@ struct RootTabView: View {
             Tab("Critics", systemImage: "star.fill", value: AppTab.critics) {
                 CriticsDirectoryView()
             }
-            Tab("Why", systemImage: "crown.fill", value: AppTab.why) {
-                NavigationStack {
-                    WhyCineMontageView()
-                }
+            Tab("News", systemImage: "newspaper.fill", value: AppTab.news) {
+                NewsView()
             }
             Tab("More", systemImage: "ellipsis", value: AppTab.more) {
                 MoreMenuView()
@@ -446,8 +446,26 @@ private struct MoreMenuView: View {
                         }
                     }
 
-                    // 5. About, Critics Code of Conduct, Privacy Policy & Socials
+                    // 5. Why CineMontage, About, Critics Code of Conduct, Privacy Policy & Socials
                     VStack(spacing: 0) {
+                        NavigationLink {
+                            WhyCineMontageView()
+                        } label: {
+                            HStack {
+                                Label("Why CineMontage", systemImage: "crown.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.goldText)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textMuted)
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+
+                        Divider().overlay(CinemaTheme.subtleBorder)
+
                         NavigationLink {
                             FounderView()
                         } label: {

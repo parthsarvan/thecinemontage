@@ -361,7 +361,7 @@ struct CriticsDirectoryView: View {
                             if let url = URL(string: urlStr) {
                                 Button {
                                     Haptics.light()
-                                    openURL(url)
+                                    openURL(CineReferralUTM.append(to: url))
                                 } label: {
                                     HStack(spacing: 4) {
                                         Text(shortHostLabel(url))
@@ -462,6 +462,7 @@ struct CriticsCodeOfConductSheet: View {
         RuleItem(id: "4", icon: "scale.3d", title: "4. Critique the Work, Not the Person", color: CinemaTheme.emeraldText, bodyText: "Sharp criticism of filmmaking is welcome. Hate speech, slurs, harassment, or personal attacks are never allowed."),
         RuleItem(id: "5", icon: "rosette", title: "5. Conflict of Interest Disclosure", color: .orange, bodyText: "Abstain or clearly disclose if you worked on a title or hold a financial/personal stake in its creators."),
         RuleItem(id: "6", icon: "star.fill", title: "6. Fair Moderation", color: CinemaTheme.indigo, bodyText: "Approved Critic (★) status is free and merit-based. theCineMontage may remove reviews or revoke status for violations."),
+        RuleItem(id: "7", icon: "lock.shield.fill", title: "7. Content Ownership, Removal & Zero AI Training", color: CinemaTheme.emeraldText, bodyText: "Critics retain 100% copyright and ownership of their work. We display only short pull-quote excerpts linking directly to your publication, honor 1-click deletion anytime with zero retention, and never use critic reviews to train AI models or sell to third-party datasets."),
     ]
 
     var body: some View {

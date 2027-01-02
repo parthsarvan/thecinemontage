@@ -684,4 +684,28 @@ actor APIClient {
         )
         return try await send(req)
     }
+
+    // MARK: - Cinema & TV News (v1.12)
+    func fetchNews(
+        category: String = "ALL",
+        query: String = "",
+        page: Int = 1,
+        limit: Int = 28
+    ) async throws -> NewsFeedResponse {
+        var comps = URLComponents()
+        comps.path = "/api/news"
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "category", value: category),
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "limit", value: String(limit)),
+        ]
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            items.append(URLQueryItem(name: "q", value: trimmed))
+        }
+        comps.queryItems = items
+        let path = comps.string ?? "/api/news"
+        let req = try makeRequest(path: path)
+        return try await send(req)
+    }
 }
