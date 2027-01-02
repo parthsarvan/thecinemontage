@@ -295,12 +295,11 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
         nowPlayingRegions ?? []
     }
 
+    /// Mirrors web `shouldUseHomeMovieVerdict`:
+    /// Theatrical labels (IMAX / Dolby, Big Screen) ONLY when actively in theaters or Upcoming;
+    /// released out-of-theater movies switch to timeless home/streaming labels (Must-Watch, Big-TV Pick).
     var isClassicMovie: Bool {
-        CineScoring.isCatalogClassicMovie(
-            type: type,
-            releaseYear: releaseYear,
-            inTheaters: isInTheatersFlag
-        )
+        type == .movie && !isUpcomingRelease && !isInTheatersNow
     }
 
     private static let indianTheatricalLanguages: Set<String> = [
@@ -340,11 +339,11 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
         return ageDays <= 10 && !digitalAlreadyOut && bud >= 1_000_000
     }
 
-    /// Mirrors web `isMovieInTheatersForRegion`:
+    /// Mirrors web `isMovieInTheatersForRegion` across all 20 global cinema markets + GLOBAL:
     /// - Wide / domestic releases: up to 60 days
-    /// - Non-English diaspora releases in US/UK: 14-day window
-    /// - Opening-week / holdover fallback when TMDB `nowPlayingRegions` is empty:
-    ///   Indian languages -> IN only; English -> US or GB.
+    /// - Non-English diaspora releases in English-core markets: 14-day window
+    /// - Opening-week fallback when TMDB `nowPlayingRegions` is empty:
+    ///   Indian languages -> IN only; English -> English-core markets.
     func isInTheaters(for region: TicketRegionCode) -> Bool {
         guard isInTheatersNow else { return false }
         if region == .global { return true }
@@ -357,13 +356,13 @@ struct PublicTitleDTO: Codable, Hashable, Identifiable {
                 return region == .india
             }
             if lang == "english" {
-                return region == .us || region == .gb
+                return region.isEnglishCoreMarket
             }
             return false
         }
 
         guard regions.contains(region.rawValue) else { return false }
-        if region == .us || region == .gb {
+        if region.isEnglishCoreMarket {
             if lang != "english" {
                 let ageDays = (Date().timeIntervalSince1970 - releaseTimestamp) / 86_400.0
                 if ageDays > 14 { return false }
@@ -828,13 +827,27 @@ struct MemberReviewTitleDTO: Codable, Hashable {
     let title: String
     let type: MediaType
     let releaseYear: Int
+    let releaseDate: String?
     let posterUrl: String
     let language: String
+    let isUpcoming: Bool?
     let hasFoundersCut: Bool?
     let foundersCutScore: Double
     let foundersCutVerdict: VerdictInfo
 
-    var hasFoundersCutScore: Bool { hasFoundersCut ?? true }
+    var isUpcomingRelease: Bool { isUpcoming ?? false }
+    var hasFoundersCutScore: Bool { !isUpcomingRelease && (hasFoundersCut ?? true) }
+
+    var releaseTimestamp: TimeInterval {
+        if let releaseDate, let d = CineDateFormatters.parseYMD(releaseDate) {
+            return d.timeIntervalSince1970
+        }
+        var comps = DateComponents()
+        comps.year = releaseYear
+        comps.month = 1
+        comps.day = 1
+        return Calendar(identifier: .gregorian).date(from: comps)?.timeIntervalSince1970 ?? 0
+    }
 }
 
 struct MemberPublicReviewDTO: Codable, Hashable, Identifiable {

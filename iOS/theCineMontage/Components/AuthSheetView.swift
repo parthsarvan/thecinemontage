@@ -7,6 +7,11 @@ struct AuthSheetView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     @State private var mode: AppState.AuthSheetMode = .login
+    @State private var isForgotFlow = false
+    @State private var forgotStepConfirm = false
+    @State private var resetCode = ""
+    @State private var resetNewPassword = ""
+    @State private var resetInfoMessage: String?
     @State private var name = ""
     @State private var email = ""
     @State private var password = ""
@@ -31,14 +36,20 @@ struct AuthSheetView: View {
                             )
                             .shadow(color: CinemaTheme.gold.opacity(0.2), radius: 12, y: 4)
 
-                        Text(mode == .login ? "Sign in to theCineMontage" : "Join The Room")
-                            .font(.title2.weight(.black))
-                            .foregroundStyle(CinemaTheme.textPrimary)
+                        Text(
+                            isForgotFlow
+                                ? "Reset Your Password"
+                                : (mode == .login ? "Sign in to theCineMontage" : "Join The Room")
+                        )
+                        .font(.title2.weight(.black))
+                        .foregroundStyle(CinemaTheme.textPrimary)
 
                         Text(
-                            mode == .login
-                                ? "Access your Watchlist, Diary, Wrapped, and rate titles on our stepped scale."
-                                : "Create a free account to rate movies & TV shows in The Room."
+                            isForgotFlow
+                                ? "Enter your account email and we'll send a 6-digit reset code."
+                                : (mode == .login
+                                    ? "Access your Watchlist, Diary, Wrapped, and rate titles on our stepped scale."
+                                    : "Create a free account to rate movies & TV shows in The Room.")
                         )
                         .font(.footnote)
                         .foregroundStyle(CinemaTheme.textSecondary)
@@ -46,6 +57,9 @@ struct AuthSheetView: View {
                     }
                     .padding(.top, 6)
 
+                    if isForgotFlow {
+                        forgotPasswordSection
+                    } else {
                     // 1-Tap Native Sign in with Apple & Google
                     VStack(spacing: 10) {
                         SignInWithAppleButton(.continue) { request in
@@ -114,9 +128,41 @@ struct AuthSheetView: View {
                                 .autocorrectionDisabled()
                         }
 
-                        inputField(title: "Password", icon: "lock") {
-                            SecureField("Minimum 6 characters", text: $password)
-                                .textContentType(mode == .login ? .password : .newPassword)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Password")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.textSecondary)
+                                Spacer()
+                                if mode == .login {
+                                    Button("Forgot password?") {
+                                        Haptics.light()
+                                        isForgotFlow = true
+                                        forgotStepConfirm = false
+                                        resetCode = ""
+                                        resetNewPassword = ""
+                                        resetInfoMessage = nil
+                                        errorMessage = nil
+                                    }
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.goldText)
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            HStack(spacing: 10) {
+                                Image(systemName: "lock")
+                                    .foregroundStyle(CinemaTheme.textMuted)
+                                    .frame(width: 18)
+                                SecureField("Minimum 6 characters", text: $password)
+                                    .textContentType(mode == .login ? .password : .newPassword)
+                                    .foregroundStyle(CinemaTheme.textPrimary)
+                            }
+                            .padding(13)
+                            .background(CinemaTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(CinemaTheme.subtleBorder, lineWidth: 1)
+                            )
                         }
                     }
 
@@ -158,6 +204,7 @@ struct AuthSheetView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(CinemaTheme.goldText)
                     }
+                    }
                 }
                 .padding(22)
             }
@@ -181,6 +228,12 @@ struct AuthSheetView: View {
             }
             .onAppear {
                 mode = appState.authSheetInitialMode
+                isForgotFlow = false
+                forgotStepConfirm = false
+                resetCode = ""
+                resetNewPassword = ""
+                resetInfoMessage = nil
+                errorMessage = nil
             }
             .onChange(of: appState.user?.userId) { _, newId in
                 if newId != nil {
@@ -189,6 +242,166 @@ struct AuthSheetView: View {
             }
         }
         .preferredColorScheme(appState.theme.colorScheme)
+    }
+
+    @ViewBuilder
+    private var forgotPasswordSection: some View {
+        VStack(spacing: 14) {
+            if !forgotStepConfirm {
+                inputField(title: "Account Email Address", icon: "envelope") {
+                    TextField("you@example.com", text: $email)
+                        .textContentType(.emailAddress)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.dangerText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(CinemaTheme.dangerFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                Button {
+                    Task { await requestResetCode() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isSubmitting { ProgressView().tint(.black) }
+                        Text("Send 6-Digit Reset Code")
+                            .font(.headline.weight(.bold))
+                    }
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(isSubmitting || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.plain)
+            } else {
+                if let resetInfoMessage {
+                    Text(resetInfoMessage)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.emeraldText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(CinemaTheme.emeraldText.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                inputField(title: "6-Digit Reset Code", icon: "number") {
+                    TextField("123456", text: $resetCode)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .onChange(of: resetCode) { _, newValue in
+                            let digits = newValue.filter(\.isNumber)
+                            if digits != newValue || digits.count > 6 {
+                                resetCode = String(digits.prefix(6))
+                            }
+                        }
+                }
+
+                inputField(title: "New Password", icon: "lock") {
+                    SecureField("Minimum 6 characters", text: $resetNewPassword)
+                        .textContentType(.newPassword)
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CinemaTheme.dangerText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(CinemaTheme.dangerFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                Button {
+                    Task { await confirmResetPassword() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isSubmitting { ProgressView().tint(.black) }
+                        Text("Reset Password & Sign In")
+                            .font(.headline.weight(.bold))
+                    }
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(CinemaTheme.gold, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(isSubmitting || resetCode.count != 6 || resetNewPassword.count < 6)
+                .buttonStyle(.plain)
+
+                HStack {
+                    Button("Resend code") {
+                        Task { await requestResetCode() }
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CinemaTheme.goldText)
+                    .disabled(isSubmitting)
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button("Use different email") {
+                        forgotStepConfirm = false
+                        resetCode = ""
+                        resetInfoMessage = nil
+                        errorMessage = nil
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Button("← Back to Sign In") {
+                isForgotFlow = false
+                forgotStepConfirm = false
+                resetCode = ""
+                resetNewPassword = ""
+                resetInfoMessage = nil
+                errorMessage = nil
+            }
+            .font(.caption.weight(.bold))
+            .foregroundStyle(CinemaTheme.textSecondary)
+            .padding(.top, 4)
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func requestResetCode() async {
+        errorMessage = nil
+        resetInfoMessage = nil
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            let res = try await APIClient.shared.requestPasswordReset(
+                email: email.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            forgotStepConfirm = true
+            resetInfoMessage = res.message ?? "We sent a 6-digit password reset code to your email."
+            Haptics.success()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func confirmResetPassword() async {
+        errorMessage = nil
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            try await appState.resetPassword(
+                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                code: resetCode.trimmingCharacters(in: .whitespacesAndNewlines),
+                newPassword: resetNewPassword
+            )
+            Haptics.success()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     @ViewBuilder

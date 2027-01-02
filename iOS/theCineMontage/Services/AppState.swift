@@ -172,6 +172,21 @@ final class AppState {
         await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
     }
 
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        let res = try await APIClient.shared.resetPassword(
+            email: email,
+            code: code,
+            newPassword: newPassword
+        )
+        if let token = res.token {
+            KeychainHelper.saveToken(token)
+        }
+        self.user = res.user
+        self.showAuthSheet = false
+        await refreshUserLibrary()
+        await PushNotificationManager.shared.syncCachedTokenIfSignedIn()
+    }
+
     func signInWithApple(identityToken: String, name: String?) async throws {
         let res = try await APIClient.shared.signInWithAppleNative(
             identityToken: identityToken,

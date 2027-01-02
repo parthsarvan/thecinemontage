@@ -157,8 +157,17 @@ struct ExploreView: View {
                 return $0.item.foundersCutScore > $1.item.foundersCutScore
             }
         } else if releaseStatus == .upcoming {
+            // Float ALL critic-rated Coming Soon titles to the front first (dated before undated, soonest first),
+            // matching Web and /api/feed!
             keyed.sort {
+                let c0 = $0.item.criticCount > 0
+                let c1 = $1.item.criticCount > 0
+                if c0 != c1 { return c0 }
+                let d0 = ($0.item.releaseDate?.isEmpty == false)
+                let d1 = ($1.item.releaseDate?.isEmpty == false)
+                if d0 != d1 { return d0 }
                 if $0.ts != $1.ts { return $0.ts < $1.ts }
+                if $0.item.criticCount != $1.item.criticCount { return $0.item.criticCount > $1.item.criticCount }
                 return $0.item.waitingCount > $1.item.waitingCount
             }
         } else if selectedTier == .skip && sortOption == .newest {

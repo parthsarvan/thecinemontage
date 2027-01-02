@@ -245,40 +245,27 @@ struct FindTheaterView: View {
                     .lineSpacing(3)
             }
 
-            // Region Switcher
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CinemaTheme.goldText)
-
-                    ForEach(TicketRegionCode.allCases) { opt in
-                        let active = activeRegion == opt
-                        let c = count(for: opt)
-                        Button {
-                            Haptics.light()
-                            appState.selectedTicketRegion = opt
-                            selectedLanguage = "ALL"
-                        } label: {
-                            Text(c > 0 ? "\(opt.shortLabel) (\(c))" : opt.shortLabel)
-                                .font(.caption.weight(.heavy).monospacedDigit())
-                                .foregroundStyle(active ? .black : CinemaTheme.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(
-                                    active ? CinemaTheme.gold : CinemaTheme.subtleFill,
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule().strokeBorder(
-                                        active ? CinemaTheme.gold : CinemaTheme.subtleBorder,
-                                        lineWidth: 0.8
-                                    )
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+            // Country Picker (20 Global Markets + Search)
+            let regionCounts: [TicketRegionCode: Int] = Dictionary(
+                uniqueKeysWithValues: TicketRegionCode.allCases.map { opt in
+                    (opt, count(for: opt))
                 }
+            )
+            HStack(spacing: 8) {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CinemaTheme.goldText)
+                Text("Country:")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CinemaTheme.textSecondary)
+                CountryRegionPickerButton(
+                    selectedRegion: activeRegion,
+                    counts: regionCounts
+                ) { next in
+                    appState.selectedTicketRegion = next
+                    selectedLanguage = "ALL"
+                }
+                Spacer(minLength: 0)
             }
 
             // Inline Search Box

@@ -181,6 +181,35 @@ actor APIClient {
         return try await send(req)
     }
 
+    struct ForgotPasswordResponse: Codable {
+        let ok: Bool?
+        let message: String?
+        let expiresInMinutes: Int?
+        let cooldownSeconds: Int?
+    }
+
+    func requestPasswordReset(email: String) async throws -> ForgotPasswordResponse {
+        let req = try makeRequest(
+            path: "/api/auth/forgot-password",
+            method: "POST",
+            body: ["email": email]
+        )
+        return try await send(req)
+    }
+
+    func resetPassword(email: String, code: String, newPassword: String) async throws -> AuthResponse {
+        let req = try makeRequest(
+            path: "/api/auth/reset-password",
+            method: "POST",
+            body: [
+                "email": email,
+                "code": code,
+                "newPassword": newPassword,
+            ]
+        )
+        return try await send(req)
+    }
+
     // MARK: - The Room & Critic Reviews (Supports Per-Season TV Reviews!)
     func submitReview(
         slug: String,

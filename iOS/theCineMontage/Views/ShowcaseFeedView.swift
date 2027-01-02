@@ -50,9 +50,16 @@ struct ShowcaseFeedView: View {
         var id: String { rawValue }
     }
 
+    private enum MovieGuideContext: String, CaseIterable, Identifiable {
+        case theaters = "In Theaters"
+        case streaming = "Streaming & Home"
+        var id: String { rawValue }
+    }
+
     @State private var feedsByMode: [ShowcaseMode: HomeFeedDTO] = [:]
     @State private var loadingMode: ShowcaseMode? = nil
     @State private var errorMessage: String?
+    @State private var movieGuideContext: MovieGuideContext = .theaters
     @State private var selectedTitle: PublicTitleDTO?
     @State private var showWrapped = false
     @State private var theaterSortMode: TheaterSortMode = .latest
@@ -679,35 +686,23 @@ struct ShowcaseFeedView: View {
                     .buttonStyle(.plain)
                 }
 
-                // Region Switcher Strip
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(TicketRegionCode.allCases) { opt in
-                            let active = region == opt
-                            let c = opt == .global ? allMovies.count : allMovies.filter { $0.isInTheaters(for: opt) }.count
-                            Button {
-                                Haptics.light()
-                                appState.selectedTicketRegion = opt
-                            } label: {
-                                Text(c > 0 && opt != .global ? "\(opt.shortLabel) (\(c))" : opt.shortLabel)
-                                    .font(.caption2.weight(.heavy).monospacedDigit())
-                                    .foregroundStyle(active ? .black : CinemaTheme.textSecondary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5.5)
-                                    .background(
-                                        active ? CinemaTheme.gold : CinemaTheme.surface,
-                                        in: Capsule()
-                                    )
-                                    .overlay(
-                                        Capsule().strokeBorder(
-                                            active ? CinemaTheme.gold : CinemaTheme.subtleBorder,
-                                            lineWidth: 0.8
-                                        )
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                // Flag + Country Dropdown Picker (20 Global Markets + Search)
+                let regionCounts: [TicketRegionCode: Int] = Dictionary(
+                    uniqueKeysWithValues: TicketRegionCode.allCases.map { opt in
+                        let c = opt == .global
+                            ? allMovies.count
+                            : allMovies.filter { $0.isInTheaters(for: opt) }.count
+                        return (opt, c)
                     }
+                )
+                HStack {
+                    CountryRegionPickerButton(
+                        selectedRegion: region,
+                        counts: regionCounts
+                    ) { next in
+                        appState.selectedTicketRegion = next
+                    }
+                    Spacer(minLength: 0)
                 }
             }
             .padding(.horizontal, hPad)
@@ -795,14 +790,60 @@ struct ShowcaseFeedView: View {
             ("Below 2.0", 1.0)
         ]
 
+        let isStreamingMovie = (type == .movie && movieGuideContext == .streaming)
+
         return VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(CinemaTheme.textPrimary)
+            if type == .movie {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Label(title, systemImage: icon)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                        Spacer(minLength: 4)
+                        HStack(spacing: 2) {
+                            ForEach(MovieGuideContext.allCases) { ctx in
+                                let active = movieGuideContext == ctx
+                                Button {
+                                    Haptics.light()
+                                    movieGuideContext = ctx
+                                } label: {
+                                    Text(ctx.rawValue)
+                                        .font(.system(size: 10, weight: .heavy))
+                                        .foregroundStyle(
+                                            active
+                                                ? (ctx == .theaters ? CinemaTheme.emeraldText : CinemaTheme.goldText)
+                                                : CinemaTheme.textSecondary
+                                        )
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            active
+                                                ? (ctx == .theaters ? CinemaTheme.emeraldText.opacity(0.16) : CinemaTheme.gold.opacity(0.16))
+                                                : Color.clear,
+                                            in: Capsule()
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(2)
+                        .background(CinemaTheme.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.7))
+                    }
+                    Text("Automatically switches to Streaming & Home tags once a movie leaves cinemas.")
+                        .font(.caption2)
+                        .foregroundStyle(CinemaTheme.textMuted)
+                }
                 .padding(.bottom, 2)
+            } else {
+                Label(title, systemImage: icon)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CinemaTheme.textPrimary)
+                    .padding(.bottom, 2)
+            }
 
             ForEach(rows, id: \.0) { range, score in
-                let v = CineScoring.verdict(for: score, type: type)
+                let v = CineScoring.verdict(for: score, type: type, isClassic: isStreamingMovie)
                 HStack(alignment: .center, spacing: 10) {
                     Text(range)
                         .font(.caption2.weight(.black).monospacedDigit())
@@ -814,10 +855,17 @@ struct ShowcaseFeedView: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(v.tier.badgeBorder, lineWidth: 0.9)
                         )
-                    Text(v.message)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(CinemaTheme.textPrimary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        if type == .movie {
+                            Text(v.shortTag)
+                                .font(.caption2.weight(.heavy))
+                                .foregroundStyle(CinemaTheme.textSecondary)
+                        }
+                        Text(v.message)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CinemaTheme.textPrimary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 5)
             }

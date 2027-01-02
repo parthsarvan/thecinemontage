@@ -19,7 +19,7 @@ struct MemberProfileView: View {
     @State private var mediaTab: ProfileMediaTab = .all
     @State private var searchQuery = ""
     @State private var tierFilter: VerdictTier? = nil
-    @State private var sortOption: ProfileSortOption = .newest
+    @State private var sortOption: ProfileSortOption = .releaseNewest
     @State private var writtenOnly = false
     @State private var readerReview: MemberPublicReviewDTO?
 
@@ -66,7 +66,9 @@ struct MemberProfileView: View {
     }
 
     enum ProfileSortOption: String, CaseIterable, Identifiable {
-        case newest = "Newest"
+        case releaseNewest = "Release Date (Newest)"
+        case releaseOldest = "Release Date (Oldest)"
+        case newest = "Newest Reviewed"
         case highest = "Highest Score"
         case lowest = "Lowest Score"
         case az = "Title (A–Z)"
@@ -103,12 +105,32 @@ struct MemberProfileView: View {
         }
 
         switch sortOption {
+        case .releaseNewest:
+            list.sort {
+                let t0 = $0.title.releaseTimestamp
+                let t1 = $1.title.releaseTimestamp
+                if t0 != t1 { return t0 > t1 }
+                return $0.updatedAt > $1.updatedAt
+            }
+        case .releaseOldest:
+            list.sort {
+                let t0 = $0.title.releaseTimestamp
+                let t1 = $1.title.releaseTimestamp
+                if t0 != t1 { return t0 < t1 }
+                return $0.updatedAt > $1.updatedAt
+            }
         case .newest:
-            break
+            list.sort { $0.updatedAt > $1.updatedAt }
         case .highest:
-            list.sort { $0.score > $1.score }
+            list.sort {
+                if $0.score != $1.score { return $0.score > $1.score }
+                return $0.title.releaseTimestamp > $1.title.releaseTimestamp
+            }
         case .lowest:
-            list.sort { $0.score < $1.score }
+            list.sort {
+                if $0.score != $1.score { return $0.score < $1.score }
+                return $0.title.releaseTimestamp > $1.title.releaseTimestamp
+            }
         case .az:
             list.sort { $0.title.title.localizedCaseInsensitiveCompare($1.title.title) == .orderedAscending }
         }
@@ -735,9 +757,23 @@ struct MemberProfileView: View {
                             .foregroundStyle(CinemaTheme.textPrimary)
                             .multilineTextAlignment(.leading)
 
-                        Text("\(review.title.type.displayName) • \(String(review.title.releaseYear)) • \(review.title.language)")
-                            .font(.caption2)
-                            .foregroundStyle(CinemaTheme.textMuted)
+                        HStack(spacing: 6) {
+                            Text("\(review.title.type.displayName) • \(String(review.title.releaseYear)) • \(review.title.language)")
+                                .font(.caption2)
+                                .foregroundStyle(CinemaTheme.textMuted)
+                            if review.title.isUpcomingRelease {
+                                Text("Coming Soon")
+                                    .font(.system(size: 9.5, weight: .heavy))
+                                    .foregroundStyle(CinemaTheme.goldText)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(CinemaTheme.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            .strokeBorder(CinemaTheme.goldText.opacity(0.4), lineWidth: 0.7)
+                                    )
+                            }
+                        }
 
                         HStack(spacing: 6) {
                             Text("\(CineScoring.format(review.score)) / 5")
