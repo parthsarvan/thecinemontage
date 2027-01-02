@@ -1431,21 +1431,6 @@ export function extractJsonLdReviewRating(
     }
   }
 
-  // Fallback: Elementor / accessible star widget aria-label="Rated 3.5 out of 5"
-  const ariaRating = pageHtml.match(
-    /aria-label=["'][^"']*\bRated\s+(\d(?:\.\d{1,2})?)\s+out\s+of\s+(5|4|10)\b[^"']*["']/i
-  );
-  if (ariaRating) {
-    const val = parseFloat(ariaRating[1]);
-    const best = parseFloat(ariaRating[2]);
-    if (Number.isFinite(val) && Number.isFinite(best) && best > 0 && val >= 0 && val <= best) {
-      return {
-        originalRating: `${val} / ${best} stars`,
-        convertedScore: snapToSteppedScale((val / best) * 5),
-      };
-    }
-  }
-
   return null;
 }
 
