@@ -1431,6 +1431,23 @@ export function extractJsonLdReviewRating(
     }
   }
 
+  // Fallback for sites whose TV/feature reviews use Elementor's top star widget without JSON-LD reviewRating:
+  // Inspect ONLY the FIRST widget (the article's own header rating). If it's "Rated 0 out of 5", stop immediately
+  // so related-post cards further down the page can NEVER false-match an unrated article!
+  const firstAriaRating = pageHtml.match(
+    /aria-label=["'][^"']*\bRated\s+(\d(?:\.\d{1,2})?)\s+out\s+of\s+(5|4|10)\b[^"']*["']/i
+  );
+  if (firstAriaRating) {
+    const val = parseFloat(firstAriaRating[1]);
+    const best = parseFloat(firstAriaRating[2]);
+    if (Number.isFinite(val) && Number.isFinite(best) && best > 0 && val > 0 && val <= best) {
+      return {
+        originalRating: `${val} / ${best} stars`,
+        convertedScore: snapToSteppedScale((val / best) * 5),
+      };
+    }
+  }
+
   return null;
 }
 
