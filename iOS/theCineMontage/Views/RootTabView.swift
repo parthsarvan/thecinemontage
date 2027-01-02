@@ -364,9 +364,10 @@ struct RootTabView: View {
     }
 }
 
-/// Clean full-page More tab containing Account, Review Alerts, Diary & Wrapped, and Appearance toggle.
+/// Clean full-page More tab containing Account, Review Alerts, Diary & Wrapped, Appearance toggle, and About/Legal links.
 private struct MoreMenuView: View {
     @Environment(AppState.self) private var appState
+    @State private var showCodeOfConduct = false
 
     var body: some View {
         NavigationStack {
@@ -444,6 +445,85 @@ private struct MoreMenuView: View {
                             appState.toggleTheme()
                         }
                     }
+
+                    // 5. About, Critics Code of Conduct, Privacy Policy & Socials
+                    VStack(spacing: 0) {
+                        NavigationLink {
+                            FounderView()
+                        } label: {
+                            HStack {
+                                Label("About the Founders — The Sarvan Brothers", systemImage: "film.stack")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.textPrimary)
+                                    .multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textMuted)
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+
+                        Divider().overlay(CinemaTheme.subtleBorder)
+
+                        Button {
+                            Haptics.light()
+                            showCodeOfConduct = true
+                        } label: {
+                            HStack {
+                                Label("Critics Code of Conduct", systemImage: "scale.3d")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.purpleAccent)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textMuted)
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().overlay(CinemaTheme.subtleBorder)
+
+                        NavigationLink {
+                            PrivacyPolicyView()
+                        } label: {
+                            HStack {
+                                Label("Privacy Policy", systemImage: "hand.raised.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CinemaTheme.textPrimary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CinemaTheme.textMuted)
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+
+                        Divider().overlay(CinemaTheme.subtleBorder)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("Follow theCineMontage", systemImage: "megaphone.fill")
+                                .font(.caption.weight(.black))
+                                .foregroundStyle(CinemaTheme.goldText)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    socialPill("X", url: "https://x.com/thecinemontage")
+                                    socialPill("Bluesky", url: "https://bsky.app/profile/thecinemontage.com")
+                                    socialPill("Instagram", url: "https://www.instagram.com/thecinemontage")
+                                    socialPill("Threads", url: "https://www.threads.com/@thecinemontage")
+                                    socialPill("Facebook", url: "https://www.facebook.com/theCineMontage")
+                                }
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .cinemaCard(cornerRadius: 18)
+                    .padding(.top, 4)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -455,6 +535,29 @@ private struct MoreMenuView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     SearchToolbarButton()
+                }
+            }
+            .sheet(isPresented: $showCodeOfConduct) {
+                CriticsCodeOfConductSheet()
+            }
+        }
+    }
+
+    private func socialPill(_ label: String, url: String) -> some View {
+        Group {
+            if let dest = URL(string: url) {
+                Link(destination: dest) {
+                    HStack(spacing: 4) {
+                        Text(label)
+                            .font(.caption.weight(.bold))
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(CinemaTheme.textPrimary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.subtleFill, in: Capsule())
+                    .overlay(Capsule().strokeBorder(CinemaTheme.subtleBorder, lineWidth: 0.8))
                 }
             }
         }
