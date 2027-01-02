@@ -642,17 +642,51 @@ export function extractRatingFromPost(
     }
   }
 
-  // 4. Classic newspaper 4-star scale (require explicit label + "stars" or "/4" after label)
+  // 4. Classic newspaper 4-star scale (numeric OR spelled-out English words, e.g. "Three-and-a-half out of four stars", "Two out of four stars", "3.5 out of 4 stars")
   const outOf4 = combinedText.match(
-    /\b(?:score|rating|verdict)\s*:\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*4(?:\s*stars?)?\b/i
+    /(?:\b(?:score|rating|verdict)\s*:\s*(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*4(?:\s*stars?)?|\b(\d(?:\.\d{1,2})?)\s*(?:out of|\/)\s*(?:4|four)\s*stars?)\b/i
   );
   if (outOf4) {
-    const val = parseFloat(outOf4[1]);
+    const val = parseFloat(outOf4[1] ?? outOf4[2]);
     if (Number.isFinite(val) && val >= 0 && val <= 4) {
       return {
-        originalRating: `${val} / 4`,
+        originalRating: `${val} / 4 stars`,
         convertedScore: snapToSteppedScale((val / 4) * 5),
       };
+    }
+  }
+
+  // 4b. Spelled-out English star prose (e.g. "Two out of four stars", "Three-and-a-half out of four stars", "Four and a half out of five stars", "Half a star out of four")
+  const wordStarMatch = combinedText.match(
+    /\b(zero|a\s+half|half(?:\s+a\s+star)?|one|two|three|four|five)(?:(?:\s*[-\s]\s*and\s*[-\s]\s*a\s*[-\s]\s*half))?\s+out\s+of\s+(four|five|4|5)(?:\s*stars?)?\b/i
+  );
+  if (wordStarMatch && /\bstars?\b/i.test(wordStarMatch[0])) {
+    const rawPhrase = wordStarMatch[0].toLowerCase();
+    const baseWord = wordStarMatch[1].toLowerCase().replace(/\s+/g, " ").trim();
+    const wordValues: Record<string, number> = {
+      zero: 0,
+      half: 0.5,
+      "a half": 0.5,
+      "half a star": 0.5,
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+    };
+    const baseVal = wordValues[baseWord];
+    const hasHalf = /and[\s-]+a[\s-]+half/.test(rawPhrase) && baseVal !== 0.5;
+    const maxRaw = wordStarMatch[2].toLowerCase();
+    const maxScale = maxRaw === "four" || maxRaw === "4" ? 4 : 5;
+    if (baseVal !== undefined) {
+      const val = baseVal + (hasHalf ? 0.5 : 0);
+      if (val >= 0 && val <= maxScale) {
+        const scaled = maxScale === 4 ? (val / 4) * 5 : val;
+        return {
+          originalRating: `${val} / ${maxScale} stars`,
+          convertedScore: snapToSteppedScale(scaled),
+        };
+      }
     }
   }
 
@@ -813,6 +847,29 @@ export function extractTitleMetadata(
   );
   if (quotedMatch) {
     const candidate = quotedMatch[1]
+      .replace(/\s+Season\s+\d+.*$/i, "")
+      .replace(/\s*\(\d{4}\)\s*$/, "")
+      .trim();
+    if (candidate.length >= 2) {
+      return {
+        rawTitle,
+        extractedTitle: candidate,
+        seasonNumber,
+        releaseYearHint,
+        inferredType,
+        isSpoilerVariant,
+        directorHint,
+      };
+    }
+  }
+
+  // Priority 2b: Newspaper/column prefix followed by a quoted title
+  // e.g. "Movies With Tarek – ‘The Hunger Games: Sunrise on the Reaping’"
+  const columnQuotedMatch = rawTitle.match(
+    /^[^‘’'“”"]{2,45}\s*[:–—-]\s*[‘’'“”"]([^’'”"]{2,100})[’'”"]/
+  );
+  if (columnQuotedMatch) {
+    const candidate = columnQuotedMatch[1]
       .replace(/\s+Season\s+\d+.*$/i, "")
       .replace(/\s*\(\d{4}\)\s*$/, "")
       .trim();
