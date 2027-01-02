@@ -821,10 +821,25 @@ function buildTitleMatcher(
     (a, b) => b.normTitle.length - a.normTitle.length || b.releaseYear - a.releaseYear
   );
 
+  const currentYear = new Date().getUTCFullYear();
+
   return function matchStoryToTitleId(
     headline: string,
     teaser: string | null
   ): string | null {
+    const candidates = new Map<
+      string,
+      { entry: MatchableTitle; baseScore: number }
+    >();
+
+    const recordCandidate = (entry: MatchableTitle, baseScore: number) => {
+      const existing = candidates.get(entry.id);
+      if (!existing || baseScore > existing.baseScore) {
+        candidates.set(entry.id, { entry, baseScore });
+      }
+    };
+
+    // Pass 1: Quoted titles in headline
     const quoteMatches = [
       ...headline.matchAll(/[‘“"']([^‘’“”"']{3,70})[’”"']/g),
     ];
@@ -836,17 +851,18 @@ function buildTitleMatcher(
       }
       if (GENERIC_MULTI_WORD_STOP.has(candidate)) continue;
       const hit = quotedMap.get(candidate);
-      if (hit) return hit.id;
+      if (hit) recordCandidate(hit, 30);
     }
 
+    // Pass 2: Unquoted distinctive/multi-word titles in headline
     const normHeadline = normalizeTitleForMatch(headline);
     for (const candidate of unquotedCandidates) {
       if (candidate.regex && candidate.regex.test(normHeadline)) {
-        return candidate.id;
+        recordCandidate(candidate, 20);
       }
     }
 
-    // Pass 3: In teasers, match ONLY explicitly quoted titles (avoids false positives like "the domestic box office")
+    // Pass 3: Explicitly quoted titles in teaser (e.g. headline says 'Spider-Man,' teaser says "Spider-Man: Brand New Day,")
     if (teaser) {
       const teaserQuotes = [
         ...teaser.matchAll(/[‘“"']([^‘’“”"']{4,70})[’”"']/g),
@@ -859,11 +875,54 @@ function buildTitleMatcher(
         }
         if (GENERIC_MULTI_WORD_STOP.has(candidate)) continue;
         const hit = quotedMap.get(candidate);
-        if (hit) return hit.id;
+        if (hit) recordCandidate(hit, 26);
       }
     }
 
-    return null;
+    if (candidates.size === 0) return null;
+
+    // Extract any explicit 4-digit years mentioned in headline or teaser
+    const mentionedYears = new Set<number>(
+      [...`${headline} ${teaser ?? ""}`.matchAll(/\b(19\d{2}|20\d{2})\b/g)].map(
+        (m) => Number(m[1])
+      )
+    );
+
+    const allCandidates = Array.from(candidates.values());
+    let bestId: string | null = null;
+    let bestScore = -Infinity;
+
+    for (const { entry, baseScore } of allCandidates) {
+      let score = baseScore + Math.min(30, entry.normTitle.length);
+
+      // Prefer a more specific subtitle match over shorthand (e.g. "Spider-Man: Brand New Day" > "Spider-Man")
+      const extendsShorter = allCandidates.some(
+        (other) =>
+          other.entry.id !== entry.id &&
+          entry.normTitle.length > other.entry.normTitle.length &&
+          (entry.normTitle.startsWith(`${other.entry.normTitle}:`) ||
+            entry.normTitle.startsWith(`${other.entry.normTitle} `))
+      );
+      if (extendsShorter) score += 25;
+
+      // Strong breaking-news recency preference unless an older year is explicitly named
+      if (mentionedYears.has(entry.releaseYear)) {
+        score += 45;
+      } else if (entry.releaseYear >= currentYear - 1) {
+        score += 35;
+      } else if (entry.releaseYear >= currentYear - 3) {
+        score += 15;
+      } else if (entry.releaseYear < currentYear - 5) {
+        score -= 25;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestId = entry.id;
+      }
+    }
+
+    return bestId;
   };
 }
 

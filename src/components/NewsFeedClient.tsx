@@ -255,7 +255,7 @@ function TitleScorePill({
         <span className="inline-flex items-center rounded-full border border-amber-400/45 bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
           {compact ? "Soon" : "Coming Soon"}
         </span>
-        {title.criticScore !== null && (
+        {title.criticScore != null && (title.criticReviewCount ?? 0) > 0 && (
           <span
             title={`Approved Critics (${title.criticReviewCount} ${title.criticReviewCount === 1 ? "verdict" : "verdicts"})`}
             className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/40 bg-purple-500/25 px-2 py-0.5 text-[10px] font-extrabold text-purple-100 tabular-nums"
@@ -274,8 +274,10 @@ function TitleScorePill({
   }
 
   const showFounder = title.hasFoundersCut;
-  const showCritic = title.criticScore !== null;
-  const showRoom = title.roomScore !== null;
+  const showCritic =
+    title.criticScore != null && (title.criticReviewCount ?? 0) > 0;
+  const showRoom =
+    title.roomScore != null && (title.roomReviewCount ?? 0) > 0;
 
   if (!showFounder && !showCritic && !showRoom) return null;
 
