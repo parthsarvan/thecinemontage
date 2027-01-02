@@ -428,7 +428,7 @@ struct NewsView: View {
             )
             .shadow(color: CinemaTheme.cardShadow, radius: 10, y: 4)
 
-            // Secondary Spotlight Horizontal Snap Carousel (compact mobile height!)
+            // Secondary Spotlight Horizontal Snap Carousel (resets to card #1 whenever tab changes!)
             if !secondary.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
@@ -441,6 +441,7 @@ struct NewsView: View {
                     .padding(.vertical, 2)
                 }
                 .scrollTargetBehavior(.viewAligned)
+                .id("spotlight-carousel-\(activeCategory)")
             }
         }
     }
@@ -987,39 +988,38 @@ struct NewsView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Footer row: source host link + optional matched title + all available score pillars
-                HStack(spacing: 8) {
+                // Source host link
+                Button {
+                    openNewsItem(item)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(item.sourceHost)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.textMuted)
+                }
+                .buttonStyle(.plain)
+
+                // Dedicated clean row for matched title + all available score pillars (never squishes!)
+                if let mt = item.matchedTitle {
                     Button {
-                        openNewsItem(item)
+                        Haptics.light()
+                        appState.pendingDeepLinkSlug = mt.slug
                     } label: {
-                        HStack(spacing: 3) {
-                            Text(item.sourceHost)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 9, weight: .bold))
+                        HStack(spacing: 6) {
+                            Text(mt.title)
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundStyle(CinemaTheme.goldText)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            titleScorePills(title: mt, overHero: false)
+                                .layoutPriority(1)
                         }
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(CinemaTheme.textMuted)
                     }
                     .buttonStyle(.plain)
 
-                    if let mt = item.matchedTitle {
-                        Button {
-                            Haptics.light()
-                            appState.pendingDeepLinkSlug = mt.slug
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text(mt.title)
-                                    .font(.system(size: 11, weight: .heavy))
-                                    .foregroundStyle(CinemaTheme.goldText)
-                                    .lineLimit(1)
-                                titleScorePills(title: mt, overHero: false)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                if let mt = item.matchedTitle {
                     personalBadge(titleId: mt.id, overHero: false)
                 }
             }
@@ -1128,6 +1128,7 @@ struct NewsView: View {
         }()
         return Text(tag.uppercased())
             .font(.system(size: 8.5, weight: .black))
+            .lineLimit(1)
             .foregroundStyle(color)
             .padding(.horizontal, 5.5)
             .padding(.vertical, 2)
@@ -1136,6 +1137,7 @@ struct NewsView: View {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .strokeBorder(color.opacity(0.3), lineWidth: 0.6)
             )
+            .fixedSize(horizontal: true, vertical: false)
     }
 
     @ViewBuilder
@@ -1181,6 +1183,7 @@ struct NewsView: View {
             HStack(spacing: 4) {
                 Text("Soon")
                     .font(.system(size: 9.5, weight: .black))
+                    .lineLimit(1)
                     .foregroundStyle(overHero ? Color(red: 0.99, green: 0.90, blue: 0.54) : CinemaTheme.goldText)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -1191,21 +1194,25 @@ struct NewsView: View {
                     .overlay(
                         Capsule().strokeBorder(CinemaTheme.gold.opacity(0.45), lineWidth: 0.8)
                     )
+                    .fixedSize(horizontal: true, vertical: false)
 
                 if title.showCriticScore, let cs = title.criticScore {
                     criticPill(score: cs, count: title.criticCount, overHero: overHero)
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
         } else {
             HStack(spacing: 4) {
                 if title.hasFoundersCut {
                     let tier = CineScoring.verdict(for: title.foundersCutScore, type: title.type).tier
                     Text("\(CineScoring.format(title.foundersCutScore))/5")
                         .font(.system(size: 9.5, weight: .black).monospacedDigit())
+                        .lineLimit(1)
                         .foregroundStyle(tier.scoreBadgeText)
                         .padding(.horizontal, 6.5)
                         .padding(.vertical, 3)
                         .background(tier.scoreBadgeFill, in: Capsule())
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 if title.showCriticScore, let cs = title.criticScore {
@@ -1216,6 +1223,7 @@ struct NewsView: View {
                     roomPill(score: rs, count: title.roomCount, type: title.type, overHero: overHero)
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -1224,9 +1232,11 @@ struct NewsView: View {
             Image(systemName: "star.fill")
                 .font(.system(size: 8))
             Text(CineScoring.format(score))
+                .lineLimit(1)
             if count > 0 {
                 Text("(\(count))")
                     .font(.system(size: 8.5, weight: .bold))
+                    .lineLimit(1)
                     .opacity(0.85)
             }
         }
@@ -1244,6 +1254,7 @@ struct NewsView: View {
                 lineWidth: 0.7
             )
         )
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func roomPill(score: Double, count: Int, type: MediaType, overHero: Bool) -> some View {
@@ -1252,9 +1263,11 @@ struct NewsView: View {
             Image(systemName: "person.2.fill")
                 .font(.system(size: 8))
             Text(CineScoring.format(score))
+                .lineLimit(1)
             if count > 0 {
                 Text("(\(count))")
                     .font(.system(size: 8.5, weight: .bold))
+                    .lineLimit(1)
                     .opacity(0.85)
             }
         }
@@ -1272,6 +1285,7 @@ struct NewsView: View {
                 lineWidth: 0.7
             )
         )
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Loading & Error
