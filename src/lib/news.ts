@@ -92,6 +92,8 @@ interface RssNewsFeedConfig {
   maxItems: number;
   /** Optional keyword gate for general feeds */
   requireCinemaKeywords?: boolean;
+  /** Strictly require Indian/Bollywood/South cinema relevance (for multi-region feeds under Bollywood) */
+  requireIndiaKeywords?: boolean;
   /** Strictly exclude Indian/Bollywood stories (used on Asian tab since Bollywood is separate) */
   excludeIndia?: boolean;
 }
@@ -172,7 +174,7 @@ export const NEWS_RSS_FEEDS: RssNewsFeedConfig[] = [
     sourceHost: "bollywoodhungama.com",
     url: "https://www.bollywoodhungama.com/feed/",
     category: "BOLLYWOOD",
-    maxItems: 18,
+    maxItems: 14,
   },
   {
     id: "ie-bollywood",
@@ -180,7 +182,7 @@ export const NEWS_RSS_FEEDS: RssNewsFeedConfig[] = [
     sourceHost: "indianexpress.com",
     url: "https://indianexpress.com/section/entertainment/bollywood/feed/",
     category: "BOLLYWOOD",
-    maxItems: 14,
+    maxItems: 10,
   },
   {
     id: "ie-regional",
@@ -188,7 +190,71 @@ export const NEWS_RSS_FEEDS: RssNewsFeedConfig[] = [
     sourceHost: "indianexpress.com",
     url: "https://indianexpress.com/section/entertainment/regional/feed/",
     category: "BOLLYWOOD",
+    maxItems: 10,
+  },
+  {
+    id: "ht-bollywood",
+    sourceName: "Hindustan Times",
+    sourceHost: "hindustantimes.com",
+    url: "https://www.hindustantimes.com/feeds/rss/entertainment/bollywood/rssfeed.xml",
+    category: "BOLLYWOOD",
     maxItems: 12,
+    requireCinemaKeywords: true,
+  },
+  {
+    id: "ht-tamil",
+    sourceName: "Hindustan Times",
+    sourceHost: "hindustantimes.com",
+    url: "https://www.hindustantimes.com/feeds/rss/entertainment/tamil-cinema/rssfeed.xml",
+    category: "BOLLYWOOD",
+    maxItems: 6,
+  },
+  {
+    id: "ht-telugu",
+    sourceName: "Hindustan Times",
+    sourceHost: "hindustantimes.com",
+    url: "https://www.hindustantimes.com/feeds/rss/entertainment/telugu-cinema/rssfeed.xml",
+    category: "BOLLYWOOD",
+    maxItems: 6,
+  },
+  {
+    id: "toi-entertainment",
+    sourceName: "Times of India",
+    sourceHost: "timesofindia.indiatimes.com",
+    url: "https://timesofindia.indiatimes.com/rssfeeds/1081479906.cms",
+    category: "BOLLYWOOD",
+    maxItems: 10,
+    requireCinemaKeywords: true,
+    requireIndiaKeywords: true,
+  },
+  {
+    id: "pinkvilla",
+    sourceName: "Pinkvilla",
+    sourceHost: "pinkvilla.com",
+    url: "https://www.pinkvilla.com/rss.xml",
+    category: "BOLLYWOOD",
+    maxItems: 12,
+    requireCinemaKeywords: true,
+    requireIndiaKeywords: true,
+  },
+  {
+    id: "koimoi",
+    sourceName: "Koimoi",
+    sourceHost: "koimoi.com",
+    url: "https://www.koimoi.com/feed/",
+    category: "BOLLYWOOD",
+    maxItems: 12,
+    requireCinemaKeywords: true,
+    requireIndiaKeywords: true,
+  },
+  {
+    id: "filmfare",
+    sourceName: "Filmfare",
+    sourceHost: "filmfare.com",
+    url: "https://www.filmfare.com/feeds/feeds-news.xml",
+    category: "BOLLYWOOD",
+    maxItems: 10,
+    requireCinemaKeywords: true,
   },
 
   // 4. Asian (East & Southeast Asian Cinema/TV — strictly excluding India)
@@ -400,10 +466,16 @@ const CINEMA_TV_KEYWORD_RE =
   /\b(film|movie|cinema|drama|series|season|episode|trailer|teaser|poster|cast|casting|actor|actress|director|box office|netflix|disney\+|apple tv|prime video|hbo|streaming|theaters|theatrical|premiere|festival|anime|k-drama|kdrama)\b/i;
 
 const INDIA_CINEMA_RE =
-  /\b(bollywood|tollywood|kollywood|mollywood|sandalwood|hindi film|indian film|indian cinema|mumbai|telugu|tamil|malayalam|kannada|shah rukh|salman khan|aamir khan|akshay kumar|ranbir kapoor|ranveer singh|deepika padukone|alia bhatt|hrithik|prabhas|allu arjun|rajinikanth|vijay thalapathy|ss rajamouli|bhansali|crore)\b/i;
+  /\b(bollywood|tollywood|kollywood|mollywood|sandalwood|hindi film|indian film|indian cinema|mumbai|telugu|tamil|malayalam|kannada|marathi|pan-india|shah rukh|srk|salman khan|aamir khan|akshay kumar|ranbir kapoor|ranveer singh|deepika padukone|alia bhatt|hrithik|prabhas|allu arjun|rajinikanth|kamal haasan|vijay|ajith|suriya|dhanush|vikram|mahesh babu|ntr|ram charan|yash|rishab shetty|mammootty|mohanlal|ss rajamouli|bhansali|rohit shetty|karan johar|yash raj|yrf|dharma|maddock|jiocinema|hotstar|zee5|sonyliv|crore|rs\.?\s*\d+)\b/i;
 
 const TABLOID_GOSSIP_RE =
-  /\b(paparazzi|funeral|airport look|gym look|spotted at|dating rumors?|breakup|divorce|wedding pics?|baby bump|pregnancy|net worth|plastic surgery|trolled for|slams trolls|recalls living in|birthday wishes|bikini|vacation pics?|hospitali[sz]ed|rashmika.*vijay|paps?)\b/i;
+  /\b(paparazzi|funeral|airport look|gym look|spotted at|dating rumors?|breakup|divorce|wedding pics?|baby bump|pregnancy|net worth|plastic surgery|trolled for|slams trolls|recalls living in|birthday wishes|bikini|vacation pics?|hospitali[sz]ed|insta official|makes relationship|gets engaged|engaged to boyfriend|engaged to girlfriend|paps?)\b/i;
+
+const RETROSPECTIVE_SIGNAL_RE =
+  /\b(anniversary|retrospective|revisit(?:s|ing)?|turns\s+\d+|at\s+\d+|classic|restoration|4k|criterion|blu-ray|archive|throwback|legacy of)\b/i;
+
+const ROUNDUP_HEADLINE_RE =
+  /\b(most anticipated|best movies|best films|top \d+|new to streaming|coming to netflix|coming to prime|what to watch|weekend read|movies of 20\d\d|films of 20\d\d)\b/i;
 
 const STRONG_PRODUCTION_RE =
   /\b(box office|trailer|teaser|review|release date|premiere|in theaters|streaming|netflix|prime video|disney\+|hbo|apple tv|season \d|oscars?|golden globes?|bafta|cannes|sundance|sequel|remake|biopic|soundtrack|casting|directed by|filmmaker|showrunner)\b/i;
@@ -825,8 +897,13 @@ function buildTitleMatcher(
 
   return function matchStoryToTitleId(
     headline: string,
-    teaser: string | null
+    teaser: string | null,
+    options?: { isPartnerOutlet?: boolean }
   ): string | null {
+    const isPartnerOutlet = Boolean(options?.isPartnerOutlet);
+    const isRoundupHeadline = ROUNDUP_HEADLINE_RE.test(headline);
+    const hasRetrospectiveSignal = RETROSPECTIVE_SIGNAL_RE.test(headline);
+
     const candidates = new Map<
       string,
       { entry: MatchableTitle; baseScore: number }
@@ -862,8 +939,8 @@ function buildTitleMatcher(
       }
     }
 
-    // Pass 3: Explicitly quoted titles in teaser (e.g. headline says 'Spider-Man,' teaser says "Spider-Man: Brand New Day,")
-    if (teaser) {
+    // Rule 3: Skip teaser-only guessing on broad roundups (e.g. "The Most Anticipated Movies of 2027")
+    if (teaser && !isRoundupHeadline) {
       const teaserQuotes = [
         ...teaser.matchAll(/[‘“"']([^‘’“”"']{4,70})[’”"']/g),
       ];
@@ -887,16 +964,53 @@ function buildTitleMatcher(
         (m) => Number(m[1])
       )
     );
+    const recentMentionedYears = Array.from(mentionedYears).filter(
+      (y) => y >= currentYear - 1
+    );
+    const minRecentYear =
+      recentMentionedYears.length > 0
+        ? Math.min(...recentMentionedYears)
+        : null;
 
-    const allCandidates = Array.from(candidates.values());
+    // Apply Rule 1 (Strict Year-Conflict Guard) and Rule 2 (Modern News Window for general industry feeds)
+    const eligibleCandidates = Array.from(candidates.values()).filter(
+      ({ entry }) => {
+        const exactYearMentioned = mentionedYears.has(entry.releaseYear);
+
+        // Rule 1: If article explicitly talks about 2026/2027/2028, hard-block vintage remakes (>2 yrs older)
+        if (
+          minRecentYear !== null &&
+          !exactYearMentioned &&
+          entry.releaseYear < minRecentYear - 2
+        ) {
+          return false;
+        }
+
+        // Rule 2: For non-partner industry feeds, require modern news window (currentYear - 3)
+        // unless headline signals a classic/retrospective or explicitly mentions the older release year
+        if (
+          !isPartnerOutlet &&
+          !hasRetrospectiveSignal &&
+          !exactYearMentioned &&
+          entry.releaseYear < currentYear - 3
+        ) {
+          return false;
+        }
+
+        return true;
+      }
+    );
+
+    if (eligibleCandidates.length === 0) return null;
+
     let bestId: string | null = null;
     let bestScore = -Infinity;
 
-    for (const { entry, baseScore } of allCandidates) {
+    for (const { entry, baseScore } of eligibleCandidates) {
       let score = baseScore + Math.min(30, entry.normTitle.length);
 
       // Prefer a more specific subtitle match over shorthand (e.g. "Spider-Man: Brand New Day" > "Spider-Man")
-      const extendsShorter = allCandidates.some(
+      const extendsShorter = eligibleCandidates.some(
         (other) =>
           other.entry.id !== entry.id &&
           entry.normTitle.length > other.entry.normTitle.length &&
@@ -905,7 +1019,7 @@ function buildTitleMatcher(
       );
       if (extendsShorter) score += 25;
 
-      // Strong breaking-news recency preference unless an older year is explicitly named
+      // Strong breaking-news recency preference
       if (mentionedYears.has(entry.releaseYear)) {
         score += 45;
       } else if (entry.releaseYear >= currentYear - 1) {
@@ -1000,6 +1114,11 @@ export async function syncNewsFeeds(): Promise<NewsSyncSummary> {
               (e.teaser ? CINEMA_TV_KEYWORD_RE.test(e.teaser) : false)
           );
         }
+        if (feed.requireIndiaKeywords) {
+          entries = entries.filter((e) =>
+            INDIA_CINEMA_RE.test(`${e.headline} ${e.teaser ?? ""}`)
+          );
+        }
         if (feed.excludeIndia) {
           entries = entries.filter(
             (e) => !INDIA_CINEMA_RE.test(`${e.headline} ${e.teaser ?? ""}`)
@@ -1041,7 +1160,9 @@ export async function syncNewsFeeds(): Promise<NewsSyncSummary> {
         ) {
           continue;
         }
-        const matchedTitleId = matchHeadline(entry.headline, entry.teaser);
+        const matchedTitleId = matchHeadline(entry.headline, entry.teaser, {
+          isPartnerOutlet: res.feed.category === "PARTNER_OUTLETS",
+        });
         deduped.set(entry.url, {
           url: entry.url,
           headline: entry.headline,
@@ -1079,6 +1200,38 @@ export async function syncNewsFeeds(): Promise<NewsSyncSummary> {
           });
           upsertedCount += 1;
         })
+      );
+    }
+
+    // Re-evaluate existing non-pruned NewsItems against current catalog & matching rules
+    // (automatically fixes stale matches and links newly imported 2027 titles!)
+    const existingMatched = await prisma.newsItem.findMany({
+      where: { matchedTitleId: { not: null } },
+      select: {
+        id: true,
+        headline: true,
+        teaser: true,
+        category: true,
+        matchedTitleId: true,
+      },
+    });
+    const rematches = existingMatched
+      .map((item) => ({
+        id: item.id,
+        oldId: item.matchedTitleId,
+        newId: matchHeadline(item.headline, item.teaser, {
+          isPartnerOutlet: item.category === "PARTNER_OUTLETS",
+        }),
+      }))
+      .filter((r) => r.newId !== r.oldId);
+    if (rematches.length > 0) {
+      await Promise.all(
+        rematches.map((r) =>
+          prisma.newsItem.update({
+            where: { id: r.id },
+            data: { matchedTitleId: r.newId },
+          })
+        )
       );
     }
 
