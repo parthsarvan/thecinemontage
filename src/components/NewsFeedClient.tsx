@@ -258,7 +258,7 @@ function TitleScorePill({
         {title.criticScore != null && (title.criticReviewCount ?? 0) > 0 && (
           <span
             title={`Approved Critics (${title.criticReviewCount} ${title.criticReviewCount === 1 ? "verdict" : "verdicts"})`}
-            className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/40 bg-purple-500/25 px-2 py-0.5 text-[10px] font-extrabold text-purple-100 tabular-nums"
+            className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/35 bg-purple-500/20 px-2 py-0.5 text-[10px] font-extrabold text-purple-200 tabular-nums"
           >
             <Star className="h-2.5 w-2.5 fill-current" />
             <span>{formatScore(title.criticScore)}</span>
@@ -297,7 +297,7 @@ function TitleScorePill({
       {showCritic && (
         <span
           title={`Approved Critics (${title.criticReviewCount} ${title.criticReviewCount === 1 ? "verdict" : "verdicts"})`}
-          className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/40 bg-purple-500/25 px-2 py-0.5 text-[10px] font-extrabold text-purple-100 tabular-nums"
+          className="inline-flex items-center gap-0.5 rounded-full border border-purple-400/35 bg-purple-500/20 px-2 py-0.5 text-[10px] font-extrabold text-purple-200 tabular-nums"
         >
           <Star className="h-2.5 w-2.5 fill-current" />
           <span>{formatScore(title.criticScore!)}</span>
@@ -313,7 +313,7 @@ function TitleScorePill({
           title={`The Room (${title.roomReviewCount} ${title.roomReviewCount === 1 ? "review" : "reviews"})`}
           className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
             title.roomVerdictBadgeClass ??
-            "border-sky-400/35 bg-sky-500/20 text-sky-200"
+            "border-sky-400/35 bg-sky-500/20 text-sky-300"
           }`}
         >
           <Users className="h-2.5 w-2.5" />
