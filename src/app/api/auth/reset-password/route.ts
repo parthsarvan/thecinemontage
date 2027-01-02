@@ -70,7 +70,12 @@ export async function POST(request: Request) {
       },
     });
 
-    if (!user || !user.passwordResetCodeHash || !user.passwordResetExpiresAt) {
+    if (
+      !user ||
+      user.role === "ADMIN" ||
+      !user.passwordResetCodeHash ||
+      !user.passwordResetExpiresAt
+    ) {
       return NextResponse.json(
         { error: "Invalid or expired reset code. Please request a new code." },
         { status: 400 }

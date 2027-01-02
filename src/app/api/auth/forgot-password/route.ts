@@ -49,12 +49,13 @@ export async function POST(request: Request) {
         id: true,
         email: true,
         name: true,
+        role: true,
         passwordResetLastSentAt: true,
       },
     });
 
-    // Never reveal whether an email is registered
-    if (!user) {
+    // Never reveal whether an email is registered, and block public password resets for ADMIN accounts
+    if (!user || user.role === "ADMIN") {
       return NextResponse.json(genericSuccess);
     }
 

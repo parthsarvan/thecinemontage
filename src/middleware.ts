@@ -82,9 +82,18 @@ export async function middleware(request: NextRequest) {
 
   const response = NextResponse.next();
 
-  // Prevent search engines from indexing private/admin routes
-  if (pathname.startsWith("/admin") || pathname.startsWith("/account")) {
+  // Prevent search engines & CDN/browser caches from indexing or caching private/admin routes
+  if (
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/api/admin") ||
+    pathname.startsWith("/account")
+  ) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, private, max-age=0"
+    );
+    response.headers.set("Pragma", "no-cache");
   }
 
   return response;

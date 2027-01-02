@@ -162,7 +162,7 @@ export async function completeOAuthLogin(params: {
     role: user.role,
   });
   if (params.setCookie !== false) {
-    await setSessionCookie(token);
+    await setSessionCookie(token, user.role);
   }
 
   return { user, token };

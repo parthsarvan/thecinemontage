@@ -51,6 +51,8 @@ export interface SessionPayload {
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
+  // Shorter 24h session window for ADMIN accounts; 14d for standard members
+  const ttl = payload.role === "ADMIN" ? "24h" : "14d";
   return new SignJWT({
     email: payload.email,
     name: payload.name,
@@ -59,7 +61,7 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)
     .setIssuedAt()
-    .setExpirationTime("14d")
+    .setExpirationTime(ttl)
     .sign(getJwtSecret());
 }
 
@@ -126,14 +128,21 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
   };
 }
 
-export async function setSessionCookie(token: string) {
+export async function setSessionCookie(
+  token: string,
+  role: "MEMBER" | "ADMIN" = "MEMBER"
+) {
   const cookieStore = await cookies();
+  const isSecure =
+    process.env.COOKIE_SECURE === "true" ||
+    (process.env.NODE_ENV === "production" &&
+      process.env.COOKIE_SECURE !== "false");
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: isSecure,
     path: "/",
-    maxAge: 60 * 60 * 24 * 14,
+    maxAge: role === "ADMIN" ? 60 * 60 * 24 : 60 * 60 * 24 * 14,
   });
 }
 

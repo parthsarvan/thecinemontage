@@ -15,12 +15,19 @@ export async function POST(request: Request) {
 
     const ip = getClientIp(request);
     const limit = checkRateLimit(`login:${ip}:${email}`, 10, 15 * 60 * 1000);
-    if (!limit.allowed) {
+    const accountLimit = email
+      ? checkRateLimit(`login-account:${email}`, 15, 15 * 60 * 1000)
+      : { allowed: true, retryAfterSeconds: 0 };
+    if (!limit.allowed || !accountLimit.allowed) {
+      const retryAfter = Math.max(
+        limit.retryAfterSeconds ?? 0,
+        accountLimit.retryAfterSeconds ?? 0
+      );
       return NextResponse.json(
         { error: "Too many sign-in attempts. Please try again later." },
         {
           status: 429,
-          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+          headers: { "Retry-After": String(retryAfter || 60) },
         }
       );
     }
@@ -54,7 +61,7 @@ export async function POST(request: Request) {
       name: user.name,
       role: user.role,
     });
-    await setSessionCookie(token);
+    await setSessionCookie(token, user.role);
 
     return NextResponse.json({
       token,

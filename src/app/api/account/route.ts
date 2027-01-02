@@ -291,7 +291,7 @@ export async function PATCH(request: Request) {
       name: updated.name,
       role: updated.role,
     });
-    await setSessionCookie(token);
+    await setSessionCookie(token, updated.role);
 
     return NextResponse.json({
       user: {
